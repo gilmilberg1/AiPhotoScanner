@@ -8,6 +8,8 @@ import android.Manifest.permission
 import android.content.pm.PackageManager
 import android.graphics.*
 import android.net.Uri
+import android.util.Size
+import android.view.WindowManager
 import android.provider.DocumentsContract as DC
 import android.provider.DocumentsContract.Document as D
 import io.flutter.embedding.android.FlutterActivity
@@ -22,6 +24,13 @@ import kotlin.math.*
 
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
+    // Thumbnails and searches run beside the scan so the grid stays smooth.
+    private val thumbs = Executors.newFixedThreadPool(3)
+    private val searcher = Executors.newSingleThreadExecutor()
+    private val ui by lazy { getSharedPreferences("ui", MODE_PRIVATE) }
+    // In-memory copy of the vectors, so a search does not read every row again.
+    private val cacheLock = Any()
+    private var cache: LinkedHashMap<String, FloatArray>? = null
     private val prefs by lazy { getSharedPreferences("local", MODE_PRIVATE) }
     private val db by lazy {
         openOrCreateDatabase("clips", MODE_PRIVATE, null).apply {
@@ -123,6 +132,37 @@ class MainActivity : FlutterActivity() {
                         .addOnSuccessListener {r.success(true)}.addOnFailureListener {r.error("model","model",null)}
                     "translate" -> client.value.translate(call.arguments as String)
                         .addOnSuccessListener {r.success(it)}.addOnFailureListener {r.error("model","model",null)}
+                    "awake" -> {
+                        if(call.arguments==true) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        r.success(null)
+                    }
+                    "pref" -> {
+                        val key=call.argument<String>("key")!!
+                        if(call.hasArgument("value")) ui.edit().putString(key,call.argument<String>("value")).apply()
+                        r.success(ui.getString(key,null))
+                    }
+                    "share","open" -> {
+                        val uri=Uri.parse(call.arguments as String)
+                        val intent=if(call.method=="share")
+                            Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*")
+                                .putExtra(Intent.EXTRA_STREAM,uri).addFlags(read),null)
+                        else Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/*").addFlags(read)
+                        startActivity(intent.addFlags(read))
+                        r.success(true)
+                    }
+                    "preview" -> thumbs.execute {
+                        try { r.success(preview(call.argument<String>("uri")!!,call.argument<Int>("size")!!)) }
+                        catch(e:SecurityException){r.error("permission","permission",null)}
+                        catch(e:Exception){r.error("io","io",null)}
+                        catch(e:OutOfMemoryError){r.error("memory","memory",null)}
+                    }
+                    "rank","recent" -> searcher.execute {
+                        try { r.success(if(call.method=="rank") rank(call.arguments as ByteArray) else recent()) }
+                        catch(e:SecurityException){r.error("permission","permission",null)}
+                        catch(e:Exception){r.error("io","io",null)}
+                        catch(e:OutOfMemoryError){r.error("memory","memory",null)}
+                    }
                     else -> {
                         if(call.method=="scan") cancelled=false
                         worker.execute {
@@ -159,20 +199,17 @@ class MainActivity : FlutterActivity() {
             "tensor" -> tensor(c.arguments as String)
             "save" -> {
                 val u=c.argument<String>("uri")!!
-                db.execSQL("UPDATE photos SET vector=? WHERE uri=?",arrayOf(c.argument<ByteArray>("data")!!,u))
+                val data=c.argument<ByteArray>("data")!!
+                db.execSQL("UPDATE photos SET vector=? WHERE uri=?",arrayOf(data,u))
+                synchronized(cacheLock){ cache?.put(u,floats(data)) }
                 null
-            }
-            "rank" -> rank(c.arguments as ByteArray)
-            "preview" -> {
-                val bmp=decode(c.argument<String>("uri")!!,c.argument<Int>("size")!!,false)
-                try { ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG,88,it);it.toByteArray() } }
-                finally {bmp.recycle()}
             }
             else -> error("unknown")
         }
     }
     private fun scan(root:Uri):List<Any> {
         prefs.edit().putBoolean("pending",true).commit()
+        synchronized(cacheLock){ cache=null }
         val pending=ArrayList<String>()
         val seen=HashSet<String>()
         val dirs=java.util.ArrayDeque<String>()
@@ -253,23 +290,60 @@ class MainActivity : FlutterActivity() {
         for(k in 0..2)for(p in pixels)out.putFloat((((p shr (16-8*k)) and 255)/255f-mean[k])/std[k])
         return out.array()
     }
-    private fun rank(q:ByteArray):List<Any> {
-        val a=ByteBuffer.wrap(q).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-        val scores=ArrayList<Pair<String,Float>>()
-        db.rawQuery("SELECT uri,vector FROM photos WHERE vector IS NOT NULL",null).use {
-            while(it.moveToNext()){
-                val b=ByteBuffer.wrap(it.getBlob(1)).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-                var score=0f
-                for(i in 0 until 512)score+=a[i]*b[i]
-                scores.add(it.getString(0) to score)
+    private fun floats(bytes:ByteArray):FloatArray {
+        val out=FloatArray(bytes.size/4)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out)
+        return out
+    }
+    private fun vectors():Map<String,FloatArray> = synchronized(cacheLock) {
+        cache ?: LinkedHashMap<String,FloatArray>().also { map ->
+            db.rawQuery("SELECT uri,vector FROM photos WHERE vector IS NOT NULL",null).use {
+                while(it.moveToNext()) map[it.getString(0)]=floats(it.getBlob(1))
             }
+            cache=map
+        }.let { LinkedHashMap(it) }
+    }
+    // Every scanned photo, best match first, with its score.
+    private fun rank(q:ByteArray):List<Any> {
+        tree()
+        val a=floats(q)
+        val all=vectors()
+        val uris=arrayOfNulls<String>(all.size)
+        val scores=FloatArray(all.size)
+        var n=0
+        for((u,b) in all){
+            var score=0f
+            for(i in 0 until min(a.size,b.size))score+=a[i]*b[i]
+            uris[n]=u;scores[n]=score;n++
         }
-        scores.sortByDescending { it.second }
-        val threshold=max(.27f,(scores.firstOrNull()?.second ?: 0f)-.012f)
-        return listOf(scores.count { it.second>=threshold },scores.map {it.first})
+        val order=(0 until n).sortedByDescending { scores[it] }
+        val out=ByteBuffer.allocate(n*4).order(ByteOrder.LITTLE_ENDIAN)
+        for(i in order)out.putFloat(scores[i])
+        return listOf(order.map { uris[it]!! },out.array())
+    }
+    // Photos in the index, newest first, for the home grid.
+    private fun recent():List<String> {
+        tree()
+        val out=ArrayList<String>()
+        db.rawQuery("SELECT uri FROM photos ORDER BY CAST(substr(stamp,1,instr(stamp,':')-1) AS INTEGER) DESC",null).use {
+            while(it.moveToNext())out.add(it.getString(0))
+        }
+        return out
+    }
+    private fun preview(u:String,size:Int):ByteArray {
+        val uri=Uri.parse(u)
+        val bmp=if(size<=512 && Build.VERSION.SDK_INT>=29)
+            runCatching { contentResolver.loadThumbnail(uri,Size(size,size),null) }.getOrNull()
+                ?: decode(u,size,false)
+        else decode(u,size,false)
+        try { return ByteArrayOutputStream().use {
+            bmp.compress(Bitmap.CompressFormat.JPEG,if(size<=512) 82 else 90,it);it.toByteArray() } }
+        finally {bmp.recycle()}
     }
     override fun onDestroy() {
         if(client.isInitialized()) client.value.close()
+        thumbs.shutdown()
+        searcher.shutdown()
         worker.execute {db.close()}
         worker.shutdown()
         super.onDestroy()

@@ -10,3 +10,4 @@ android/.gradle/
 *.keystore
 assets/models/*.onnx
 assets/models/*.part
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java

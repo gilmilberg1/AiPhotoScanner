@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A photo with a magnifying glass. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFE0F2F1" android:pathData="M35,33h28a6,6 0,0 1,6 6v22a6,6 0,0 1,-6 6h-28a6,6 0,0 1,-6 -6v-22a6,6 0,0 1,6 -6z" />
+    <path android:fillColor="#FFFFB74D" android:pathData="M39,43m-4,0a4,4 0,1 1,8 0a4,4 0,1 1,-8 0" />
+    <path android:fillColor="#FF4DB6AC" android:pathData="M29,61L42,48L50,56L56,51L69,63L69,61Q69,67 63,67L35,67Q29,67 29,61Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M71.5,71.5L80,80" />
+    <path android:fillColor="#FF00695C" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.5" android:pathData="M64,64m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+</vector>
