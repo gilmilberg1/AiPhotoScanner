@@ -133,7 +133,13 @@ class Scan {
 
 /// A finished search.
 class SearchResult {
-  const SearchResult(this.uris, this.scores, this.english, this.good);
+  const SearchResult(
+    this.uris,
+    this.scores,
+    this.english,
+    this.good, {
+    this.source,
+  });
   final List<String> uris;
   final Float32List scores;
 
@@ -142,6 +148,9 @@ class SearchResult {
 
   /// How many of the first results are clearly better than the rest.
   final int good;
+
+  /// The photo whose look-alikes these are, for a "find similar" search.
+  final String? source;
 }
 
 Float32List _average(List<Float32List> vectors) {
@@ -197,4 +206,56 @@ Future<SearchResult> searchLocal(String query) async {
   );
   final shown = extra.isEmpty ? english : '$english · $extra';
   return SearchResult(uris, scores, shown, goodCount(scores));
+}
+
+/// Photo-to-photo scores run much higher than text-to-photo ones, so a
+/// look-alike is counted as good above a fixed level.
+const similarCut = 0.75;
+
+int similarGood(Float32List scores) {
+  var n = 0;
+  while (n < scores.length && scores[n] >= similarCut) {
+    n++;
+  }
+  return n;
+}
+
+/// Photos that look like [uri], closest first, without [uri] itself.
+/// A photo the scan has not reached yet is read and encoded on the spot.
+Future<SearchResult> similarLocal(String uri) async {
+  final stored = await bridge.invokeMethod<Uint8List>('vector', uri);
+  Float32List vector;
+  if (stored != null) {
+    vector = Float32List.view(
+      Uint8List.fromList(stored).buffer,
+      0,
+      stored.lengthInBytes ~/ 4,
+    );
+  } else {
+    await prepare();
+    final tensor = await local<Uint8List>('tensor', uri);
+    vector = await OrtEngine.instance.encodeImage(
+      Float32List.view(Uint8List.fromList(tensor).buffer),
+    );
+  }
+  final ranked = await local<List>(
+    'rank',
+    l2Normalize(vector).buffer.asUint8List(),
+  );
+  final all = (ranked[0] as List).cast<String>();
+  final raw = ranked[1] as Uint8List;
+  final allScores = Float32List.view(
+    Uint8List.fromList(raw).buffer,
+    0,
+    raw.lengthInBytes ~/ 4,
+  );
+  final uris = <String>[];
+  final kept = <double>[];
+  for (var i = 0; i < all.length; i++) {
+    if (all[i] == uri) continue;
+    uris.add(all[i]);
+    kept.add(allScores[i]);
+  }
+  final scores = Float32List.fromList(kept);
+  return SearchResult(uris, scores, '', similarGood(scores), source: uri);
 }

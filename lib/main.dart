@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'src/actions.dart';
 import 'src/engine/api.dart';
 
-const appVersion = '0.2.0';
+const appVersion = '0.2.1';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -143,6 +144,10 @@ class _HomeState extends State<Home> {
   int shown = 0;
   String message = '';
   int revision = 0;
+
+  // Choosing several photos to share at once.
+  bool selecting = false;
+  final selected = <String>{};
 
   bool get scanning => scan != null;
 
@@ -360,13 +365,72 @@ class _HomeState extends State<Home> {
     }
   }
 
+  /// Shows the photos that look like [uri].
+  Future<void> similar(String uri) async {
+    if (searching) return;
+    final key = '\u0000similar:$uri';
+    query.clear();
+    focus.unfocus();
+    endSelect();
+    searching = true;
+    message = '';
+    asked = key;
+    refresh();
+    try {
+      final r = await similarLocal(uri);
+      if (asked != key) return;
+      result = r;
+      shown = r.uris.length.clamp(0, 60);
+      revision++;
+      if (r.uris.isEmpty) message = 'אין עדיין תמונות סרוקות להשוואה.';
+      if (scroll.hasClients) scroll.jumpTo(0);
+    } catch (e) {
+      result = null;
+      handle(e);
+    } finally {
+      searching = false;
+      refresh();
+    }
+  }
+
+  void startSelect([String? uri]) {
+    setState(() {
+      selecting = true;
+      if (uri != null) selected.add(uri);
+    });
+  }
+
+  void endSelect() {
+    if (!selecting && selected.isEmpty) return;
+    selecting = false;
+    selected.clear();
+    refresh();
+  }
+
+  void toggle(String uri) {
+    setState(() {
+      if (!selected.remove(uri)) selected.add(uri);
+    });
+  }
+
+  void actions(String uri) => showPhotoActions(
+    context,
+    uri,
+    onSimilar: () => similar(uri),
+    onSelect: () => startSelect(uri),
+  );
+
   void openViewer(List<String> uris, int index) {
     Navigator.of(context).push(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 260),
         reverseTransitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (_, _, _) =>
-            Viewer(uris: uris, index: index, revision: revision),
+        pageBuilder: (_, _, _) => Viewer(
+          uris: uris,
+          index: index,
+          revision: revision,
+          onSimilar: similar,
+        ),
         transitionsBuilder: (_, a, _, child) => FadeTransition(
           opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
           child: child,
@@ -396,33 +460,73 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          controller: scroll,
-          slivers: [
-            _appBar(scheme),
-            if (folder == null)
-              SliverFillRemaining(hasScrollBody: false, child: _welcome(scheme))
-            else ...[
-              SliverPersistentHeader(
-                pinned: true,
-                delegate: _Pinned(
-                  height: 72,
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: _searchBar(scheme),
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) endSelect();
+      },
+      child: Scaffold(
+        bottomNavigationBar: selecting ? _selectionBar(scheme) : null,
+        body: SafeArea(
+          bottom: false,
+          child: CustomScrollView(
+            controller: scroll,
+            slivers: [
+              _appBar(scheme),
+              if (folder == null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _welcome(scheme),
+                )
+              else ...[
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _Pinned(
+                    height: 72,
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: _searchBar(scheme),
+                  ),
                 ),
-              ),
-              SliverToBoxAdapter(child: _panels(scheme)),
-              ..._content(scheme),
-              const SliverToBoxAdapter(child: SizedBox(height: 32)),
+                SliverToBoxAdapter(child: _panels(scheme)),
+                ..._content(scheme),
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _selectionBar(ColorScheme scheme) => BottomAppBar(
+    height: 68,
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: 'ביטול הבחירה',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: endSelect,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            selected.isEmpty
+                ? 'הקישו על תמונות כדי לבחור'
+                : '${formatCount(selected.length)} נבחרו',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: selected.isEmpty
+              ? null
+              : () => sharePhotos(context, selected.toList()),
+          icon: const Icon(Icons.share_outlined),
+          label: const Text('שיתוף'),
+        ),
+      ],
+    ),
+  );
 
   Widget _appBar(ColorScheme scheme) => SliverAppBar(
     floating: true,
@@ -451,6 +555,14 @@ class _HomeState extends State<Home> {
       ],
     ),
     actions: [
+      if (folder != null &&
+          !selecting &&
+          (result?.uris.isNotEmpty ?? recent.isNotEmpty))
+        IconButton(
+          tooltip: 'בחירת תמונות',
+          icon: const Icon(Icons.checklist_rounded),
+          onPressed: () => startSelect(),
+        ),
       PopupMenuButton<String>(
         tooltip: 'עוד',
         icon: const Icon(Icons.more_vert),
@@ -832,27 +944,41 @@ class _HomeState extends State<Home> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (r.source != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: PhotoTile(r.source!, key: ValueKey(r.source)),
+                  ),
+                ),
               Text(
                 r.uris.isEmpty
                     ? 'אין תוצאות'
+                    : r.source != null
+                    ? (r.good > 0
+                          ? '${formatCount(r.good)} תמונות דומות'
+                          : 'התמונות הכי דומות')
                     : r.good > 0
                     ? '${formatCount(r.good)} התאמות טובות'
                     : 'התמונות הכי קרובות',
                 style: Theme.of(context).textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
-              Tooltip(
-                message: 'הטקסט שהתמונות הושוו אליו',
-                child: Chip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(Icons.translate, size: 16),
-                  label: Text(
-                    r.english,
-                    textDirection: TextDirection.ltr,
-                    style: const TextStyle(fontSize: 12.5),
+              if (r.source == null)
+                Tooltip(
+                  message: 'הטקסט שהתמונות הושוו אליו',
+                  child: Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.translate, size: 16),
+                    label: Text(
+                      r.english,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -918,14 +1044,44 @@ class _HomeState extends State<Home> {
         itemBuilder: (_, i) {
           final index = from + i;
           final uri = uris[index];
+          final chosen = selected.contains(uri);
           return GestureDetector(
-            onTap: () => openViewer(uris, index),
-            child: Hero(
-              tag: 'photo:$revision:$uri',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: PhotoTile(uri, key: ValueKey('$revision:$uri')),
-              ),
+            onTap: () => selecting ? toggle(uri) : openViewer(uris, index),
+            onLongPress: () => selecting
+                ? toggle(uri)
+                : copyPhoto(context, uri, more: () => actions(uri)),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedPadding(
+                  duration: const Duration(milliseconds: 140),
+                  padding: EdgeInsets.all(chosen ? 8 : 0),
+                  child: Hero(
+                    tag: 'photo:$revision:$uri',
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: PhotoTile(uri, key: ValueKey('$revision:$uri')),
+                    ),
+                  ),
+                ),
+                if (selecting)
+                  PositionedDirectional(
+                    top: 4,
+                    start: 4,
+                    child: Icon(
+                      chosen
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 24,
+                      color: chosen
+                          ? Theme.of(context).colorScheme.primary
+                          : Colors.white,
+                      shadows: const [
+                        Shadow(color: Colors.black54, blurRadius: 4),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           );
         },
@@ -1052,10 +1208,12 @@ class Viewer extends StatefulWidget {
     required this.uris,
     required this.index,
     required this.revision,
+    this.onSimilar,
   });
   final List<String> uris;
   final int index;
   final int revision;
+  final ValueChanged<String>? onSimilar;
   @override
   State<Viewer> createState() => _ViewerState();
 }
@@ -1072,15 +1230,12 @@ class _ViewerState extends State<Viewer> {
     super.dispose();
   }
 
-  Future<void> action(String method) async {
-    try {
-      await bridge.invokeMethod(method, widget.uris[index]);
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('לא הצלחתי לפתוח את התמונה')),
-      );
-    }
+  String get uri => widget.uris[index];
+
+  void similar() {
+    final u = uri;
+    Navigator.of(context).pop();
+    widget.onSimilar?.call(u);
   }
 
   @override
@@ -1093,6 +1248,7 @@ class _ViewerState extends State<Viewer> {
           children: [
             GestureDetector(
               onTap: () => setState(() => chrome = !chrome),
+              onLongPress: () => copyPhoto(context, uri),
               child: PageView.builder(
                 controller: pages,
                 physics: zoomed
@@ -1137,16 +1293,57 @@ class _ViewerState extends State<Viewer> {
                         ),
                         const Spacer(),
                         IconButton(
+                          tooltip: 'העתקה',
+                          color: Colors.white,
+                          icon: const Icon(Icons.copy_rounded),
+                          onPressed: () => copyPhoto(context, uri),
+                        ),
+                        IconButton(
                           tooltip: 'שיתוף',
                           color: Colors.white,
                           icon: const Icon(Icons.share_outlined),
-                          onPressed: () => action('share'),
+                          onPressed: () => sharePhotos(context, [uri]),
                         ),
-                        IconButton(
-                          tooltip: 'פתיחה בגלריה',
-                          color: Colors.white,
-                          icon: const Icon(Icons.open_in_new_rounded),
-                          onPressed: () => action('open'),
+                        PopupMenuButton<String>(
+                          tooltip: 'עוד',
+                          iconColor: Colors.white,
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (v) {
+                            switch (v) {
+                              case 'open':
+                                openPhoto(context, uri);
+                              case 'similar':
+                                similar();
+                              case 'details':
+                                showDetails(context, uri);
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'open',
+                              child: ListTile(
+                                leading: Icon(Icons.open_in_new_rounded),
+                                title: Text('פתיחה בגלריה'),
+                              ),
+                            ),
+                            if (widget.onSimilar != null)
+                              const PopupMenuItem(
+                                value: 'similar',
+                                child: ListTile(
+                                  leading: Icon(
+                                    Icons.auto_awesome_mosaic_outlined,
+                                  ),
+                                  title: Text('מצא תמונות דומות'),
+                                ),
+                              ),
+                            const PopupMenuItem(
+                              value: 'details',
+                              child: ListTile(
+                                leading: Icon(Icons.info_outline),
+                                title: Text('פרטי התמונה'),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(width: 4),
                       ],

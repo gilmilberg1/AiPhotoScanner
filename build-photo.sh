@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 : "${ANDROID_HOME:?Set ANDROID_HOME to Android SDK}"
 bash models.sh
 flutter pub get --enforce-lockfile
-printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.buildMode=release\nflutter.versionCode=3\nflutter.versionName=0.2.0\n' "$ANDROID_HOME" "$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")" >android/local.properties
+printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.buildMode=release\nflutter.versionCode=4\nflutter.versionName=0.2.1\n' "$ANDROID_HOME" "$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")" >android/local.properties
 # Compile the plugin against the pinned SDK in an isolated build directory.
 python3 - <<'PY'
 import json,pathlib,shutil

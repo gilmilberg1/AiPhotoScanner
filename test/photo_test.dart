@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picquery_app/main.dart';
+import 'package:picquery_app/src/actions.dart';
 import 'package:picquery_app/src/engine/api.dart';
 import 'package:picquery_app/src/hebrew.dart';
 
@@ -215,5 +216,105 @@ void main() {
     await running;
     expect(calls, ['scan', 'cancel']);
     expect(events.single, contains('הופסקה'));
+  });
+
+  Future<void> home(
+    WidgetTester tester,
+    List<String> photos, {
+    Object? Function(MethodCall)? extra,
+  }) async {
+    messenger.setMockMethodCallHandler(bridge, (call) async {
+      calls.add(call.method);
+      if (call.method == 'info') {
+        return ['כל התמונות', 'נסרקו 2 מתוך 2', false, true, false];
+      }
+      if (call.method == 'recent') return photos;
+      if (call.method == 'preview') throw PlatformException(code: 'io');
+      return extra?.call(call);
+    });
+    await tester.pumpWidget(const PhotoSearch());
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('long press copies the photo', (tester) async {
+    Object? copied;
+    await home(
+      tester,
+      ['a', 'b'],
+      extra: (call) {
+        if (call.method == 'copy') copied = call.arguments;
+        return true;
+      },
+    );
+    await tester.longPress(find.byType(PhotoTile).first);
+    await tester.pumpAndSettle();
+    expect(copied, 'a');
+    expect(find.textContaining('התמונה הועתקה'), findsOneWidget);
+    await tester.tap(find.text('עוד פעולות'));
+    await tester.pumpAndSettle();
+    expect(find.text('מצא תמונות דומות'), findsOneWidget);
+    expect(find.text('פרטי התמונה'), findsOneWidget);
+  });
+
+  testWidgets('several photos can be shared together', (tester) async {
+    Object? shared;
+    await home(
+      tester,
+      ['a', 'b', 'c'],
+      extra: (call) {
+        if (call.method == 'shareMany') shared = call.arguments;
+        return true;
+      },
+    );
+    await tester.tap(find.byIcon(Icons.checklist_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PhotoTile).at(0));
+    await tester.tap(find.byType(PhotoTile).at(2));
+    await tester.pumpAndSettle();
+    expect(find.text('2 נבחרו'), findsOneWidget);
+    await tester.tap(find.text('שיתוף'));
+    await tester.pumpAndSettle();
+    expect(shared, ['a', 'c']);
+    expect(calls, isNot(contains('copy')));
+  });
+
+  test('find similar leaves out the photo itself', () async {
+    messenger.setMockMethodCallHandler(bridge, (call) async {
+      calls.add(call.method);
+      if (call.method == 'vector') {
+        return Float32List.fromList([1, 0]).buffer.asUint8List();
+      }
+      if (call.method == 'rank') {
+        return [
+          ['s', 'x', 'y'],
+          Float32List.fromList([1.0, 0.8, 0.3]).buffer.asUint8List(),
+        ];
+      }
+      return null;
+    });
+    final r = await similarLocal('s');
+    expect(r.uris, ['x', 'y']);
+    expect(r.good, 1);
+    expect(r.source, 's');
+    expect(calls, ['vector', 'rank']);
+  });
+
+  test('info sheet rows', () {
+    final rows = detailRows({
+      'name': 'IMG_1.jpg',
+      'size': 2400000,
+      'taken': DateTime(2026, 12, 18, 9, 5).millisecondsSinceEpoch,
+      'width': 4000,
+      'height': 3000,
+      'folder': 'DCIM/Camera',
+    });
+    expect(rows.map((r) => r.$3).toList(), [
+      'IMG_1.jpg',
+      '18.12.2026  09:05',
+      '2.3 MB',
+      '4000×3000 · 12.0MP',
+      'DCIM/Camera',
+    ]);
+    expect(detailRows({}), isEmpty);
   });
 }

@@ -1,6 +1,9 @@
 package me.grey.picquery
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.database.Cursor
 import android.content.ContentUris
 import android.os.Build
 import android.provider.MediaStore
@@ -150,6 +153,42 @@ class MainActivity : FlutterActivity() {
                         else Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/*").addFlags(read)
                         startActivity(intent.addFlags(read))
                         r.success(true)
+                    }
+                    "shareMany" -> {
+                        val uris=ArrayList((call.arguments as List<*>).map { Uri.parse(it as String) })
+                        val send=Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*")
+                            .putParcelableArrayListExtra(Intent.EXTRA_STREAM,uris).addFlags(read)
+                        send.clipData=ClipData.newRawUri(null,uris[0]).apply {
+                            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                        }
+                        startActivity(Intent.createChooser(send,null).addFlags(read))
+                        r.success(true)
+                    }
+                    "copy","details" -> thumbs.execute {
+                        try {
+                            val u=call.arguments as String
+                            if(call.method=="details") r.success(details(u))
+                            else {
+                                val clip=copy(u)
+                                runOnUiThread {
+                                    try {
+                                        getSystemService(ClipboardManager::class.java)
+                                            .setPrimaryClip(ClipData.newUri(contentResolver,"PhotoSearch",clip))
+                                        r.success(true)
+                                    } catch(e:Exception){r.error("io","io",null)}
+                                }
+                            }
+                        }
+                        catch(e:SecurityException){r.error("permission","permission",null)}
+                        catch(e:Exception){r.error("io","io",null)}
+                        catch(e:OutOfMemoryError){r.error("memory","memory",null)}
+                    }
+                    "vector" -> searcher.execute {
+                        try {
+                            db.rawQuery("SELECT vector FROM photos WHERE uri=?",arrayOf(call.arguments as String)).use {
+                                r.success(if(it.moveToFirst() && !it.isNull(0)) it.getBlob(0) else null)
+                            }
+                        } catch(e:Exception){r.error("io","io",null)}
                     }
                     "preview" -> thumbs.execute {
                         try { r.success(preview(call.argument<String>("uri")!!,call.argument<Int>("size")!!)) }
@@ -339,6 +378,78 @@ class MainActivity : FlutterActivity() {
         try { return ByteArrayOutputStream().use {
             bmp.compress(Bitmap.CompressFormat.JPEG,if(size<=512) 82 else 90,it);it.toByteArray() } }
         finally {bmp.recycle()}
+    }
+    // Copies the photo into cache/clip, served by ClipProvider, and returns its
+    // address. Formats other apps may not paste (such as HEIC) become JPEG.
+    private fun copy(u:String):Uri {
+        val uri=Uri.parse(u)
+        val type=contentResolver.getType(uri) ?: "image/jpeg"
+        val dir=File(cacheDir,"clip")
+        dir.mkdirs()
+        dir.listFiles()?.forEach { it.delete() }
+        val ext=when(type){"image/png"->"png";"image/webp"->"webp";"image/gif"->"gif";"image/jpeg"->"jpg";else->""}
+        val f=File(dir,"photo-${System.currentTimeMillis()}.${ext.ifEmpty { "jpg" }}")
+        if(ext.isNotEmpty()) {
+            checkNotNull(contentResolver.openInputStream(uri)).use { input -> f.outputStream().use { input.copyTo(it) } }
+        } else {
+            val bmp=ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver,uri)) { d,info,_ ->
+                d.allocator=ImageDecoder.ALLOCATOR_SOFTWARE
+                val m=max(info.size.width,info.size.height)
+                if(m>4096){
+                    val s=4096.0/m
+                    d.setTargetSize(max(1,(info.size.width*s).roundToInt()),max(1,(info.size.height*s).roundToInt()))
+                }
+            }
+            try { f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG,92,it) } } finally { bmp.recycle() }
+        }
+        return Uri.parse("content://$packageName.clip/${f.name}")
+    }
+    // Name, date, size, dimensions and folder of one photo, for the info sheet.
+    @Suppress("DEPRECATION")
+    private fun details(u:String):Map<String,Any?> {
+        val uri=Uri.parse(u)
+        val out=HashMap<String,Any?>()
+        fun Cursor.text(c:String)=getColumnIndex(c).let { if(it<0 || isNull(it)) null else getString(it) }
+        fun Cursor.number(c:String)=getColumnIndex(c).let { if(it<0 || isNull(it)) null else getLong(it) }
+        if(uri.authority==MediaStore.AUTHORITY){
+            val columns=arrayListOf(MediaStore.Images.Media.DISPLAY_NAME,MediaStore.Images.Media.SIZE,
+                MediaStore.Images.Media.DATE_TAKEN,MediaStore.Images.Media.DATE_MODIFIED,
+                MediaStore.Images.Media.WIDTH,MediaStore.Images.Media.HEIGHT,MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            if(Build.VERSION.SDK_INT>=29) columns.add(MediaStore.Images.Media.RELATIVE_PATH)
+            contentResolver.query(uri,columns.toTypedArray(),null,null,null)?.use { c ->
+                if(c.moveToFirst()){
+                    out["name"]=c.text(MediaStore.Images.Media.DISPLAY_NAME)
+                    out["size"]=c.number(MediaStore.Images.Media.SIZE)
+                    out["taken"]=c.number(MediaStore.Images.Media.DATE_TAKEN)?.takeIf { it>0 }
+                    out["modified"]=c.number(MediaStore.Images.Media.DATE_MODIFIED)?.let { it*1000 }
+                    out["width"]=c.number(MediaStore.Images.Media.WIDTH)?.takeIf { it>0 }
+                    out["height"]=c.number(MediaStore.Images.Media.HEIGHT)?.takeIf { it>0 }
+                    out["folder"]=(if(Build.VERSION.SDK_INT>=29) c.text(MediaStore.Images.Media.RELATIVE_PATH)?.trimEnd('/') else null)
+                        ?: c.text(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                }
+            }
+        } else {
+            contentResolver.query(uri,arrayOf(D.COLUMN_DISPLAY_NAME,D.COLUMN_SIZE,D.COLUMN_LAST_MODIFIED),null,null,null)?.use { c ->
+                if(c.moveToFirst()){
+                    out["name"]=c.text(D.COLUMN_DISPLAY_NAME)
+                    out["size"]=c.number(D.COLUMN_SIZE)
+                    out["modified"]=c.number(D.COLUMN_LAST_MODIFIED)
+                }
+            }
+            out["folder"]=runCatching { DC.getDocumentId(uri).substringAfter(':').substringBeforeLast('/',"") }.getOrNull()
+        }
+        if(out["width"]==null) runCatching {
+            val o=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,o) }
+            if(o.outWidth>0){ out["width"]=o.outWidth.toLong(); out["height"]=o.outHeight.toLong() }
+        }
+        if(out["taken"]==null) runCatching {
+            contentResolver.openInputStream(uri)?.use {
+                val text=android.media.ExifInterface(it).getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL)
+                if(text!=null) out["taken"]=java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss",java.util.Locale.US).parse(text)?.time
+            }
+        }
+        return out
     }
     override fun onDestroy() {
         if(client.isInitialized()) client.value.close()
