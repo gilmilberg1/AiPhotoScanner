@@ -61,7 +61,9 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the app key from key.properties when present; otherwise the
+            // APK is left unsigned and signed afterwards with the same key.
+            signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else null
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

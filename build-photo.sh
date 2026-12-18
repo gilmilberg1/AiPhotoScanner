@@ -18,4 +18,4 @@ if '@file:Suppress' not in t:t='@file:Suppress("DEPRECATION")\n'+t
 f.write_text(t)
 PY
 (cd android && gradle :app:assembleRelease -Pandroid.enableJetifier=false --max-workers=2 -PskipDependencyChecks=true -Pdisable-abi-filtering=true -Ptarget-platform=android-arm,android-arm64 -Pbase-application-name=android.app.Application -I ../pin.gradle -x lintVitalRelease)
-bash checkapk.sh build/app/outputs/apk/release/app-release.apk
+if [[ -n "${UNSIGNED:-}" ]]; then ls -la build/app/outputs/apk/release/; else bash checkapk.sh build/app/outputs/apk/release/app-release.apk; fi
