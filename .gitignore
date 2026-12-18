@@ -1,0 +1,12 @@
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+android/local.properties
+android/key.properties
+android/.gradle/
+*.jks
+*.p12
+*.keystore
+assets/models/*.onnx
+assets/models/*.part

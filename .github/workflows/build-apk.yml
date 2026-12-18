@@ -34,6 +34,7 @@ jobs:
 
       - name: Tests
         run: |
+          bash models.sh
           flutter pub get --enforce-lockfile
           flutter analyze --no-fatal-infos --no-fatal-warnings || true
           flutter test
