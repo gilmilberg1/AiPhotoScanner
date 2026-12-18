@@ -89,13 +89,19 @@ object ClipModel {
         return FloatArray(raw.size) { raw[it] / n }
     }
 
+    /** First row of a [1, DIM] output; works for float32 and float16 models. */
+    private fun firstRow(t: OnnxTensor): FloatArray {
+        val fb = t.floatBuffer ?: throw IllegalStateException("model output is not a float tensor")
+        val out = FloatArray(DIM)
+        fb.rewind(); fb.get(out, 0, DIM)
+        return out
+    }
+
     private fun runVision(input: FloatBuffer): FloatArray? {
         val s = vision!!
         OnnxTensor.createTensor(env, input, longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())).use { t ->
             s.run(mapOf(s.inputNames.first() to t)).use { r ->
-                @Suppress("UNCHECKED_CAST")
-                val out = (r[0].value as Array<FloatArray>)[0]
-                return normalized(out)
+                return normalized(firstRow(r[0] as OnnxTensor))
             }
         }
     }
@@ -119,9 +125,7 @@ object ClipModel {
         for (i in 0 until TOKENS) buf.put(i, if (i < ids.size) ids[i].toLong() else 0L)
         OnnxTensor.createTensor(env, buf, longArrayOf(1, TOKENS.toLong())).use { t ->
             s.run(mapOf(s.inputNames.first() to t)).use { r ->
-                @Suppress("UNCHECKED_CAST")
-                val out = (r[0].value as Array<FloatArray>)[0]
-                return normalized(out)
+                return normalized(firstRow(r[0] as OnnxTensor))
             }
         }
     }

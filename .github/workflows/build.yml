@@ -14,7 +14,7 @@ concurrency:
 
 env:
   MODEL_REV: main
-  VISION_SHA256: ''
+  VISION_SHA256: 17d3c037b1d488c10c50e09f6009ea5a198caef4e0e8f4ea5617b7cb2d067ac0
   TEXT_SHA256: ''
 
 jobs:
@@ -83,7 +83,7 @@ jobs:
           unzip -lv PhotoSearch.apk | grep -E "models/|lib/arm64" | head -20
 
       - name: Android unit tests
-        run: cd android && ./gradlew --no-daemon :app:testReleaseUnitTest
+        run: cd android && ./gradlew --no-daemon :app:testReleaseUnitTest --tests 'local.photosearch.app.*'
 
       - name: Remove signing key
         if: always()

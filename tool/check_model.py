@@ -20,6 +20,7 @@ o = ort.SessionOptions(); o.intra_op_num_threads = 2
 vs = ort.InferenceSession(f"{M}/vision.onnx", o, providers=["CPUExecutionProvider"])
 ts = ort.InferenceSession(f"{M}/text.onnx", o, providers=["CPUExecutionProvider"])
 print("vision io", [(i.name, i.shape) for i in vs.get_inputs()], [(i.name, i.shape) for i in vs.get_outputs()])
+print("text out type", [o.type for o in ts.get_outputs()])
 print("text io", [(i.name, i.shape) for i in ts.get_inputs()], [(i.name, i.shape) for i in ts.get_outputs()])
 
 def n(x): x = x.reshape(-1); return x / np.linalg.norm(x)
@@ -31,7 +32,18 @@ def img(im):
     return n(vs.run(None, {vs.get_inputs()[0].name: a.transpose(2, 0, 1)[None]})[0])
 def txt(s):
     e = tok.encode(s).ids[:77]; e = e + [0] * (77 - len(e))
-    return n(ts.run(None, {ts.get_inputs()[0].name: np.array([e], dtype=np.int64)})[0])
+    return n(ts.run(None, {ts.get_inputs()[0].name: np.array([e], dtype=np.int64)})[0].astype(np.float32))
+
+# fp16 text model must match the fp32 one closely.
+ref = ort.InferenceSession("tool/text_fp32.onnx", o, providers=["CPUExecutionProvider"])
+def txt32(s):
+    e = tok.encode(s).ids[:77]; e = e + [0] * (77 - len(e))
+    return n(ref.run(None, {ref.get_inputs()[0].name: np.array([e], dtype=np.int64)})[0].astype(np.float32))
+qs = ["chocolate pralines", "a photo of chocolate pralines", "truffles", "gift box", "the sea",
+      "a dog on the beach", "birthday cake", "receipt", "a red car", "hazelnut spread jar"]
+cos = [float(txt(q) @ txt32(q)) for q in qs]
+print("fp16 vs fp32 text cos:", [round(c, 4) for c in cos])
+assert min(cos) > 0.995, "fp16 text model drifts from fp32"
 
 coco = "http://images.cocodataset.org/val2017/"
 cases = [("000000039769.jpg", "two cats lying on a couch"), ("000000000285.jpg", "a bear"),

@@ -31,6 +31,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
+    // Unit tests run against the release build in CI.
+    testBuildType = "release"
+
     signingConfigs {
         if (keyFile.exists()) {
             create("release") {

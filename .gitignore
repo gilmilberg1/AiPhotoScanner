@@ -16,3 +16,4 @@ android/**/GeneratedPluginRegistrant.*
 # Models are downloaded by tool/fetch_models.sh (too big for git)
 android/app/src/main/assets/models/*.onnx
 tool/tokenizer.json
+tool/text_fp32.onnx
