@@ -27,6 +27,7 @@ void main() {
       'red car 2024': [49406, 736, 1615, 273, 271, 273, 275, 49407],
       "ice-cream cone's": [49406, 733, 268, 3867, 10266, 568, 49407],
       'hello world': [49406, 3306, 1002, 49407],
+      '##': [49406, 15483, 49407],
     };
     cases.forEach((text, ids) {
       test(text, () => expect(tok.encode(text), ids));

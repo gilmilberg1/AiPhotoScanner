@@ -10,7 +10,8 @@ class ClipTokenizer {
     final lines = const LineSplitter().convert(merges);
     var rank = 0;
     for (final line in lines) {
-      if (line.startsWith('#') || line.trim().isEmpty) continue;
+      // Only the first line is a header; real merges can start with '#'.
+      if (line.startsWith('#version') || line.trim().isEmpty) continue;
       final parts = line.split(' ');
       if (parts.length == 2) _ranks['${parts[0]} ${parts[1]}'] = rank++;
     }

@@ -9,7 +9,7 @@ tj = json.load(open("tool/tokenizer.json", encoding="utf-8"))
 vocab = json.load(open("assets/models/clip-vocab.json", encoding="utf-8"))
 assert tj["model"]["vocab"] == vocab, "vocab differs from the model tokenizer"
 merges = [l for l in open("assets/models/clip-merges.txt", encoding="utf-8").read().split("\n")
-          if l and not l.startswith("#")]
+          if l and not l.startswith("#version")]
 ref = [m if isinstance(m, str) else " ".join(m) for m in tj["model"]["merges"]]
 assert ref == merges, f"merges differ ({len(ref)} vs {len(merges)})"
 print("tokenizer data OK:", len(vocab), "tokens,", len(merges), "merges")
