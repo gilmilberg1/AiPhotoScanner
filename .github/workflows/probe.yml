@@ -1,0 +1,14 @@
+name: Probe models
+on:
+  push:
+    branches: [probe-mobileclip]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q onnxruntime==1.22.1 numpy pillow tokenizers requests
+      - run: python probe.py
