@@ -1,0 +1,11 @@
+beforeProject { p ->
+ if (p.rootProject.name != 'gradle' && p.path != ':' && p.path != ':app') {
+  p.buildscript.configurations.configureEach {
+   resolutionStrategy.force 'com.android.tools.build:gradle:9.1.0','org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0'
+  }
+  p.pluginManager.withPlugin('com.android.library') {
+    p.androidComponents.finalizeDsl { dsl -> dsl.compileSdk=36; dsl.ndkVersion='28.2.13676358' }
+  }
+ }
+}
+settingsEvaluated { s -> if (s.findProject(':path_provider_android')) s.project(':path_provider_android').projectDir=new File(s.settingsDir,'.gradle/local-provider') }
