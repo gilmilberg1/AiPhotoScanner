@@ -1,0 +1,27 @@
+name: picquery_app
+description: PhotoSearch for Android
+publish_to: none
+version: 0.1.1+2
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_onnxruntime:
+    path: packages/flutter_onnxruntime
+  logging: ^1.3.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/models/clip-vocab.json
+    - assets/models/clip-merges.txt
+    - assets/models/text.onnx
+    - assets/models/vision.onnx
+    - assets/CLIP-LICENSE
+    - assets/PicQuery-LICENSE
