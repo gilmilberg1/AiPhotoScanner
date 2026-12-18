@@ -1,0 +1,226 @@
+package local.photosearch.app
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val io = Executors.newFixedThreadPool(4)
+    private val searchPool = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private var permissionResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "photosearch").setMethodCallHandler { call, result ->
+            try { handle(call, result) } catch (e: Throwable) { result.error("error", e.message, null) }
+        }
+        EventChannel(messenger, "photosearch/scan").setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                Scanner.listener = { events.success(it) }
+                io.execute { val s = Scanner.state(applicationContext); main.post { events.success(s) } }
+            }
+            override fun onCancel(arguments: Any?) { Scanner.listener = null }
+        })
+        Translator.prepare()
+    }
+
+    private fun <T> bg(result: MethodChannel.Result, pool: java.util.concurrent.ExecutorService = io, block: () -> T) {
+        pool.execute {
+            try {
+                val v = block()
+                main.post { result.success(v) }
+            } catch (e: Throwable) {
+                main.post { result.error("error", e.message ?: e.javaClass.simpleName, null) }
+            }
+        }
+    }
+
+    private fun id(call: MethodCall): Long = (call.argument<Any>("id") as Number).toLong()
+
+    private fun ids(call: MethodCall): List<Long> = when (val v = call.argument<Any>("ids")) {
+        is LongArray -> v.toList()
+        is IntArray -> v.map { it.toLong() }
+        is List<*> -> v.map { (it as Number).toLong() }
+        else -> emptyList()
+    }
+
+    private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    /** "full", "partial" (Android 14 "selected photos") or "none". */
+    private fun access(): String = when {
+        Build.VERSION.SDK_INT >= 33 && granted(Manifest.permission.READ_MEDIA_IMAGES) -> "full"
+        Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> "partial"
+        Build.VERSION.SDK_INT < 33 && granted(Manifest.permission.READ_EXTERNAL_STORAGE) -> "full"
+        else -> "none"
+    }
+
+    private fun ranked(r: PhotoIndex.Ranked) = mapOf("ids" to r.ids, "scores" to r.scores)
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        val ctx: Context = applicationContext
+        when (call.method) {
+            "access" -> result.success(access())
+            "requestAccess" -> {
+                val perms = when {
+                    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    )
+                    Build.VERSION.SDK_INT >= 33 -> arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    )
+                    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+                permissionResult?.success(access())
+                permissionResult = result
+                requestPermissions(perms, 41)
+            }
+            "openSettings" -> {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                result.success(true)
+            }
+            "photos" -> bg(result) { Photos.list(ctx).let { l -> LongArray(l.size) { l[it].id } } }
+            "thumb" -> bg(result) { Photos.thumb(ctx, id(call), call.argument<Int>("size") ?: 256) }
+            "image" -> bg(result) { Photos.image(ctx, id(call), call.argument<Int>("max") ?: 2048) }
+            "info" -> bg(result) { Photos.info(ctx, id(call)) }
+            "scanState" -> bg(result) { Scanner.state(ctx) }
+            "startScan" -> {
+                if (access() != "none" && !Scanner.running) ScanService.start(this)
+                result.success(true)
+            }
+            "stopScan" -> { Scanner.requestStop(); result.success(true) }
+            "translatorReady" -> bg(result) { Translator.ready() }
+            "translate" -> bg(result) { Translator.translate(call.argument<String>("text") ?: "") }
+            "searchText" -> bg(result, searchPool) {
+                @Suppress("UNCHECKED_CAST")
+                val prompts = call.argument<List<Any>>("tokens") ?: emptyList()
+                val sum = FloatArray(ClipModel.DIM)
+                for (p in prompts) {
+                    val ids = when (p) {
+                        is IntArray -> p
+                        is List<*> -> IntArray(p.size) { (p[it] as Number).toInt() }
+                        else -> continue
+                    }
+                    val v = ClipModel.encodeText(ctx, ids)
+                    for (i in sum.indices) sum[i] += v[i]
+                }
+                var n = 0.0
+                for (x in sum) n += x * x
+                val q = FloatArray(sum.size) { (sum[it] / Math.sqrt(n)).toFloat() }
+                ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400))
+            }
+            "similar" -> bg(result, searchPool) {
+                val id = id(call)
+                val idx = Scanner.index(ctx)
+                val v = idx.vector(id) ?: run {
+                    val bmp = Photos.forModel(ctx, id) ?: throw IllegalStateException("unreadable")
+                    val buf = ClipModel.newTensorBuffer()
+                    ClipModel.fillTensor(bmp, buf)
+                    ClipModel.encodeImage(ctx, buf)
+                }
+                ranked(idx.rank(v, call.argument<Int>("limit") ?: 400, skip = id))
+            }
+            "copy" -> bg(result) {
+                val uri = clipCopy(ctx, id(call))
+                main.post {
+                    val cm = getSystemService(ClipboardManager::class.java)
+                    cm.setPrimaryClip(ClipData.newUri(contentResolver, "photo", uri))
+                }
+                true
+            }
+            "share" -> {
+                val uris = ArrayList(ids(call).take(100).map { Photos.uri(it) })
+                if (uris.isEmpty()) { result.success(false); return }
+                val send = if (uris.size == 1) {
+                    Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                }
+                send.type = "image/*"
+                send.clipData = ClipData.newRawUri("photos", uris[0]).apply {
+                    for (u in uris.drop(1)) addItem(ClipData.Item(u))
+                }
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(send, null))
+                result.success(true)
+            }
+            "open" -> {
+                val view = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(Photos.uri(id(call)), "image/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try { startActivity(view); result.success(true) }
+                catch (e: ActivityNotFoundException) { result.success(false) }
+            }
+            "getPref" -> result.success(
+                getSharedPreferences("prefs", MODE_PRIVATE).getString(call.argument<String>("key"), null)
+            )
+            "setPref" -> {
+                getSharedPreferences("prefs", MODE_PRIVATE).edit()
+                    .putString(call.argument<String>("key"), call.argument<String>("value")).apply()
+                result.success(true)
+            }
+            "version" -> result.success(
+                packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+            )
+            else -> result.notImplemented()
+        }
+    }
+
+    /**
+     * Copies the photo to the app's cache so the app it is pasted into can read
+     * it. Formats other apps rarely accept (HEIC and the like) become JPEG.
+     */
+    private fun clipCopy(ctx: Context, id: Long): Uri {
+        val dir = File(ctx.cacheDir, "clip").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val mime = Photos.mime(ctx, id) ?: ""
+        val ext = when (mime) {
+            "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"
+            else -> null
+        }
+        val file: File
+        if (ext != null) {
+            file = File(dir, "photo-$id.$ext")
+            ctx.contentResolver.openInputStream(Photos.uri(id))!!.use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+        } else {
+            file = File(dir, "photo-$id.jpg")
+            val bmp = Photos.decode(ctx, id, 4096)
+            file.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        }
+        return Uri.parse("content://${ctx.packageName}.clip/${file.name}")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 41) {
+            permissionResult?.success(access())
+            permissionResult = null
+        }
+    }
+}

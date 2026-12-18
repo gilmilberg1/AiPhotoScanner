@@ -1,0 +1,179 @@
+package local.photosearch.app
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import android.content.Context
+import android.graphics.Bitmap
+import java.io.File
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.LongBuffer
+import java.nio.channels.FileChannel
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * Apple MobileCLIP-S0 on ONNX Runtime. The image model turns a photo into a
+ * 512-number vector, the text model turns a description into a vector in the
+ * same space, and photos are ranked by how close their vectors are.
+ *
+ * Preprocessing matches the model's preprocessor_config.json: shortest edge
+ * resized to 256 (bilinear), centre crop 256x256, values scaled to 0..1,
+ * no mean/std normalisation. Text is padded with token 0.
+ */
+object ClipModel {
+    const val SIZE = 256
+    const val DIM = 512
+    const val TOKENS = 77
+    private const val VISION = "models/vision.onnx"
+    private const val TEXT = "models/text.onnx"
+
+    private val env: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
+    private var vision: OrtSession? = null
+    private var text: OrtSession? = null
+    private var visionSafe = false
+    private var textSafe = false
+    private val visionLock = Any()
+    private val textLock = Any()
+
+    private fun options(safe: Boolean) = OrtSession.SessionOptions().apply {
+        setIntraOpNumThreads(min(4, Runtime.getRuntime().availableProcessors()))
+        setOptimizationLevel(
+            if (safe) OrtSession.SessionOptions.OptLevel.BASIC_OPT
+            else OrtSession.SessionOptions.OptLevel.ALL_OPT
+        )
+    }
+
+    /** Opens a model stored uncompressed in the APK without copying it; falls back to a copy. */
+    private fun open(ctx: Context, asset: String, safe: Boolean): OrtSession {
+        try {
+            ctx.assets.openFd(asset).use { fd ->
+                FileInputStream(fd.fileDescriptor).channel.use { ch ->
+                    val buf = ch.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+                    return env.createSession(buf, options(safe))
+                }
+            }
+        } catch (e: Throwable) {
+            val dir = File(ctx.noBackupFilesDir, "models").apply { mkdirs() }
+            val file = File(dir, asset.substringAfterLast('/'))
+            val stamp = File(dir, file.name + ".version")
+            val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode.toString()
+            if (!file.exists() || !stamp.exists() || stamp.readText() != version) {
+                val tmp = File(dir, file.name + ".part")
+                ctx.assets.open(asset).use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 20) } }
+                tmp.renameTo(file)
+                stamp.writeText(version)
+            }
+            return env.createSession(file.absolutePath, options(safe))
+        }
+    }
+
+    fun visionReady(ctx: Context) = synchronized(visionLock) {
+        if (vision == null) vision = open(ctx, VISION, visionSafe)
+        true
+    }
+
+    private fun normalized(raw: FloatArray): FloatArray? {
+        var sum = 0.0
+        for (v in raw) {
+            if (!v.isFinite()) return null
+            sum += v * v
+        }
+        val n = sqrt(sum).toFloat()
+        if (n < 1e-12f) return null
+        return FloatArray(raw.size) { raw[it] / n }
+    }
+
+    private fun runVision(input: FloatBuffer): FloatArray? {
+        val s = vision!!
+        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())).use { t ->
+            s.run(mapOf(s.inputNames.first() to t)).use { r ->
+                @Suppress("UNCHECKED_CAST")
+                val out = (r[0].value as Array<FloatArray>)[0]
+                return normalized(out)
+            }
+        }
+    }
+
+    /** Encodes a tensor made by [fillTensor]. Returns a unit-length vector. */
+    fun encodeImage(ctx: Context, input: FloatBuffer): FloatArray = synchronized(visionLock) {
+        if (vision == null) vision = open(ctx, VISION, visionSafe)
+        runVision(input)?.let { return it }
+        // A few devices produce NaN with full graph optimisation; retry once with basic.
+        if (!visionSafe) {
+            vision?.close(); vision = null; visionSafe = true
+            vision = open(ctx, VISION, true)
+            runVision(input)?.let { return it }
+        }
+        throw IllegalStateException("image model returned an invalid vector")
+    }
+
+    private fun runText(ids: IntArray): FloatArray? {
+        val s = text!!
+        val buf = LongBuffer.allocate(TOKENS)
+        for (i in 0 until TOKENS) buf.put(i, if (i < ids.size) ids[i].toLong() else 0L)
+        OnnxTensor.createTensor(env, buf, longArrayOf(1, TOKENS.toLong())).use { t ->
+            s.run(mapOf(s.inputNames.first() to t)).use { r ->
+                @Suppress("UNCHECKED_CAST")
+                val out = (r[0].value as Array<FloatArray>)[0]
+                return normalized(out)
+            }
+        }
+    }
+
+    /** Encodes CLIP token ids (start, words, end; padded with 0). */
+    fun encodeText(ctx: Context, ids: IntArray): FloatArray = synchronized(textLock) {
+        if (text == null) text = open(ctx, TEXT, textSafe)
+        runText(ids)?.let { return it }
+        if (!textSafe) {
+            text?.close(); text = null; textSafe = true
+            text = open(ctx, TEXT, true)
+            runText(ids)?.let { return it }
+        }
+        throw IllegalStateException("text model returned an invalid vector")
+    }
+
+    fun newTensorBuffer(): FloatBuffer =
+        ByteBuffer.allocateDirect(3 * SIZE * SIZE * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+    /** Resizes the shortest edge to 256, crops the centre and writes RGB planes (0..1). */
+    fun fillTensor(source: Bitmap, out: FloatBuffer) {
+        var bmp = source
+        if (bmp.config != Bitmap.Config.ARGB_8888) bmp = bmp.copy(Bitmap.Config.ARGB_8888, false)
+        val w = bmp.width
+        val h = bmp.height
+        val scale = SIZE.toFloat() / min(w, h)
+        val sw = max(SIZE, (w * scale).roundToInt())
+        val sh = max(SIZE, (h * scale).roundToInt())
+        val scaled = if (sw == w && sh == h) bmp else Bitmap.createScaledBitmap(bmp, sw, sh, true)
+        val px = IntArray(SIZE * SIZE)
+        scaled.getPixels(px, 0, SIZE, (sw - SIZE) / 2, (sh - SIZE) / 2, SIZE, SIZE)
+        if (scaled !== source && scaled !== bmp) scaled.recycle()
+        if (bmp !== source) bmp.recycle()
+        Pixels.toPlanes(px, out)
+    }
+}
+
+/** Pure pixel maths, kept free of Android types so it can be unit tested. */
+object Pixels {
+    fun toPlanes(px: IntArray, out: FloatBuffer) {
+        val n = px.size
+        for (i in 0 until n) {
+            val c = px[i]
+            out.put(i, ((c shr 16) and 0xFF) / 255f)
+            out.put(n + i, ((c shr 8) and 0xFF) / 255f)
+            out.put(2 * n + i, (c and 0xFF) / 255f)
+        }
+    }
+
+    fun dot(a: FloatArray, b: FloatArray, bOffset: Int, dim: Int): Float {
+        var s = 0f
+        for (i in 0 until dim) s += a[i] * b[bOffset + i]
+        return s
+    }
+}

@@ -1,0 +1,18 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+# Android
+android/.gradle/
+android/local.properties
+android/key.properties
+android/app/.cxx/
+android/**/GeneratedPluginRegistrant.*
+*.jks
+*.p12
+*.keystore
+# Models are downloaded by tool/fetch_models.sh (too big for git)
+android/app/src/main/assets/models/*.onnx
+tool/tokenizer.json

@@ -1,0 +1,131 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:photosearch/main.dart';
+import 'package:photosearch/src/hebrew.dart';
+import 'package:photosearch/src/search.dart';
+import 'package:photosearch/src/tokenizer.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('tokenizer matches the MobileCLIP tokenizer', () {
+    final tok = ClipTokenizer(
+      File('assets/models/clip-merges.txt').readAsStringSync(),
+      File('assets/models/clip-vocab.json').readAsStringSync(),
+    );
+    // Expected ids come from Xenova/mobileclip_s2 tokenizer.json (HF tokenizers).
+    const cases = {
+      'a photo of chocolate pralines': [49406, 320, 1125, 539, 3820, 766, 526, 2137, 49407],
+      'chocolate pralines bonbons': [49406, 3820, 766, 526, 2137, 1871, 42883, 49407],
+      'a cat': [49406, 320, 2368, 49407],
+      'A Photo of TWO cats, on a couch!': [49406, 320, 1125, 539, 1237, 3989, 267, 525, 320, 12724, 256, 49407],
+      'gift box': [49406, 2733, 2063, 49407],
+      'red car 2024': [49406, 736, 1615, 273, 271, 273, 275, 49407],
+      "ice-cream cone's": [49406, 733, 268, 3867, 10266, 568, 49407],
+      'hello world': [49406, 3306, 1002, 49407],
+    };
+    cases.forEach((text, ids) {
+      test(text, () => expect(tok.encode(text), ids));
+    });
+    test('pads with 0 to 77', () {
+      final t = tok.tokens('a cat');
+      expect(t.length, 77);
+      expect(t.sublist(0, 4), [49406, 320, 2368, 49407]);
+      expect(t.sublist(4).every((x) => x == 0), isTrue);
+    });
+    test('long text is cut and still ends with the end token', () {
+      final t = tok.encode(List.filled(100, 'cat').join(' '));
+      expect(t.length, 77);
+      expect(t.last, ClipTokenizer.end);
+    });
+  });
+
+  group('Hebrew glossary', () {
+    test('pralines', () {
+      final g = glossary('פרלינים');
+      expect(g.complete, isTrue);
+      expect(g.english, contains('praline'));
+    });
+    test('prefixes and phrases', () {
+      expect(glossary('מארז מתנה').english, 'gift box');
+      expect(glossary('והפרלינים').english, contains('praline'));
+      expect(glossary('טראפלים').english, 'chocolate truffles');
+      expect(glossary('שוקולד מריר').english, 'dark chocolate');
+    });
+    test('unknown word is incomplete', () {
+      expect(glossary('אופנוע ישן').complete, isFalse);
+    });
+  });
+
+  group('query building', () {
+    test('English passes through', () async {
+      final q = await buildQuery('red car', (_) async => fail('no translation'));
+      expect(q.phrases, ['red car']);
+    });
+    test('glossary words do not need the translator', () async {
+      final q = await buildQuery('פרלינים', (_) async => throw Exception('offline'));
+      expect(q.phrases.single, contains('praline'));
+    });
+    test('translator plus glossary hint', () async {
+      final q = await buildQuery('פרלינים על שולחן ישן', (_) async => 'Perlinim on an old table');
+      expect(q.phrases.first, 'Perlinim on an old table');
+      expect(q.phrases.last, contains('praline'));
+    });
+    test('nothing to search with', () async {
+      expect(
+        () => buildQuery('אופנוע ישן', (_) async => throw Exception('offline')),
+        throwsA(isA<TranslatorNotReady>()),
+      );
+    });
+    test('prompts include a photo-of caption', () {
+      expect(promptsFor(const Query(['dog'])), ['dog', 'a photo of dog']);
+    });
+  });
+
+  test('strong matches', () {
+    expect(strongCount([0.31, 0.30, 0.28, 0.25, 0.12]), 3);
+    expect(strongCount([0.15, 0.14]), 0);
+    expect(strongCount([]), 0);
+    expect(strongCount([0.95, 0.85, 0.7], similar: true), 2);
+  });
+
+  testWidgets('home screen shows photos and the scan progress', (tester) async {
+    const ch = MethodChannel('photosearch');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ch, (call) async {
+      switch (call.method) {
+        case 'access':
+          return 'full';
+        case 'photos':
+          return Int64List.fromList([1, 2, 3]);
+        case 'scanState':
+          return {'running': true, 'total': 4305, 'done': 1200, 'indexed': 1200};
+        case 'thumb':
+          return null;
+        default:
+          return null;
+      }
+    });
+    const ev = MethodChannel('photosearch/scan');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(ev, (call) async {
+      if (call.method == 'listen') {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'photosearch/scan',
+          const StandardMethodCodec().encodeSuccessEnvelope(
+            {'running': true, 'total': 4305, 'done': 1200, 'indexed': 1200},
+          ),
+          (_) {},
+        );
+      }
+      return null;
+    });
+    await tester.pumpWidget(const PhotoSearchApp());
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('1,200 מתוך 4,305'), findsOneWidget);
+    expect(find.byType(GestureDetector), findsWidgets);
+  });
+}

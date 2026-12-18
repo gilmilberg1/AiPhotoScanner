@@ -1,0 +1,155 @@
+import 'package:flutter/material.dart';
+
+import 'model.dart';
+import 'native.dart';
+import 'thumbs.dart';
+
+void toast(BuildContext context, String text, {SnackBarAction? action}) {
+  final m = ScaffoldMessenger.of(context);
+  m.hideCurrentSnackBar();
+  m.showSnackBar(SnackBar(
+    content: Text(text),
+    action: action,
+    behavior: SnackBarBehavior.floating,
+    duration: const Duration(seconds: 3),
+  ));
+}
+
+Future<void> copyPhoto(BuildContext context, int id, {bool offerMore = true}) async {
+  try {
+    await Native.copy(id);
+    if (!context.mounted) return;
+    toast(
+      context,
+      'התמונה הועתקה. אפשר להדביק אותה בכל אפליקציה',
+      action: offerMore
+          ? SnackBarAction(label: 'עוד', onPressed: () => showPhotoActions(context, id))
+          : null,
+    );
+  } catch (e) {
+    if (context.mounted) toast(context, 'ההעתקה נכשלה');
+  }
+}
+
+Future<void> sharePhotos(BuildContext context, List<int> ids) async {
+  try {
+    await Native.share(ids);
+  } catch (_) {
+    if (context.mounted) toast(context, 'השיתוף נכשל');
+  }
+}
+
+Future<void> openPhoto(BuildContext context, int id) async {
+  final ok = await Native.open(id);
+  if (!ok && context.mounted) toast(context, 'לא נמצאה אפליקציה שפותחת תמונות');
+}
+
+String _bytes(num b) {
+  if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
+  return '${(b / 1024).round()} KB';
+}
+
+String _date(int ms) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(d.day)}.${two(d.month)}.${d.year}  ${two(d.hour)}:${two(d.minute)}';
+}
+
+Future<void> showInfo(BuildContext context, int id) async {
+  final info = await Native.info(id);
+  if (!context.mounted) return;
+  final rows = <(IconData, String, String)>[
+    if (info['name'] != null) (Icons.image_outlined, 'שם', '${info['name']}'),
+    if (info['date'] != null) (Icons.event_outlined, 'צולם', _date((info['date'] as num).toInt())),
+    if (info['size'] != null) (Icons.sd_storage_outlined, 'גודל', _bytes(info['size'] as num)),
+    if (info['width'] != null && info['height'] != null)
+      (Icons.aspect_ratio, 'מידות', '${info['width']} × ${info['height']}'),
+    if (info['folder'] != null) (Icons.folder_outlined, 'תיקייה', '${info['folder']}'),
+    if (info['path'] != null) (Icons.route_outlined, 'מיקום', '${info['path']}'),
+  ];
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (icon, label, value) in rows)
+              ListTile(
+                leading: Icon(icon),
+                title: Text(label),
+                subtitle: Text(value, textDirection: TextDirection.ltr, textAlign: TextAlign.right),
+                dense: true,
+              ),
+            if (rows.isEmpty) const ListTile(title: Text('אין פרטים לתמונה הזו')),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Everything you can do with one photo. Nothing here deletes or changes it.
+Future<void> showPhotoActions(BuildContext context, int id, {VoidCallback? afterSimilar}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) {
+      void run(Future<void> Function() f) {
+        Navigator.pop(sheet);
+        f();
+      }
+
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: SizedBox(height: 120, width: double.infinity, child: PhotoThumb(id)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('העתק תמונה'),
+              onTap: () => run(() => copyPhoto(context, id, offerMore: false)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('שתף'),
+              onTap: () => run(() => sharePhotos(context, [id])),
+            ),
+            ListTile(
+              leading: const Icon(Icons.open_in_new_rounded),
+              title: const Text('פתח בגלריה'),
+              onTap: () => run(() => openPhoto(context, id)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('חפש תמונות דומות'),
+              onTap: () => run(() async {
+                await model.findSimilar(id);
+                afterSimilar?.call();
+              }),
+            ),
+            ListTile(
+              leading: const Icon(Icons.checklist_rounded),
+              title: const Text('בחר כמה תמונות'),
+              onTap: () => run(() async => model.startSelecting(id)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline_rounded),
+              title: const Text('פרטים'),
+              onTap: () => run(() => showInfo(context, id)),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}

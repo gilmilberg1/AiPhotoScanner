@@ -1,0 +1,9 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # package:material_ui is new in Flutter 3.47; flutter/material.dart still works.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
