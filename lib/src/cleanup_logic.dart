@@ -232,7 +232,12 @@ class Analysis {
 
   /// Photos that look almost the same: near-identical anywhere in the
   /// gallery, or very alike and taken within a few minutes (a burst).
-  List<DupGroup> duplicates({double same = 0.955, double burst = 0.90, Duration window = const Duration(minutes: 3)}) {
+  List<DupGroup> duplicates({
+    Set<int> kept = const {},
+    double same = 0.955,
+    double burst = 0.90,
+    Duration window = const Duration(minutes: 3),
+  }) {
     final parent = List<int>.generate(length, (i) => i);
     int find(int x) {
       while (parent[x] != x) {
@@ -261,6 +266,9 @@ class Analysis {
     final out = <DupGroup>[];
     for (final rows in groups.values) {
       if (rows.length < 2) continue;
+      // Groups the user chose to keep whole are not suggested again, unless
+      // a new photo joined them.
+      if (rows.every((r) => kept.contains(ids[r]))) continue;
       rows.sort((a, b) => dates[a].compareTo(dates[b]));
       var best = rows.first;
       for (final r in rows) {
@@ -275,7 +283,7 @@ class Analysis {
   }
 
   /// Everything, ready for the screens.
-  Suggestions suggest({DateTime? now}) {
+  Suggestions suggest({DateTime? now, Set<int> kept = const {}}) {
     final n = now ?? DateTime.now();
     final monthAgo = n.subtract(const Duration(days: 30)).millisecondsSinceEpoch;
     final bad = <Bad, List<int>>{for (final b in Bad.values) b: []};
@@ -303,7 +311,7 @@ class Analysis {
       l.sort((a, b) => sizes[_row[b]!].compareTo(sizes[_row[a]!]));
     }
     return Suggestions(
-      duplicates: duplicates(),
+      duplicates: duplicates(kept: kept),
       bad: bad,
       screenshots: shots,
       oldScreenshots: oldShots,

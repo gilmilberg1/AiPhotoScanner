@@ -47,6 +47,9 @@ class AppModel extends ChangeNotifier {
   String? analyzeError;
   bool _analysisStale = true;
 
+  /// Photos of similar groups the user chose to keep whole.
+  Set<int> keptIds = {};
+
   /// Bytes freed by cleanups so far, kept on the phone.
   int freedBytes = 0;
 
@@ -72,6 +75,10 @@ class AppModel extends ChangeNotifier {
       _ => ThemeMode.dark,
     };
     freedBytes = int.tryParse(await Native.getPref('freed') ?? '') ?? 0;
+    keptIds = {
+      for (final p in (await Native.getPref('kept') ?? '').split(','))
+        if (int.tryParse(p) != null) int.parse(p),
+    };
     memoriesReminder = await Native.getPref('memories') != 'off';
     notifyListeners();
     unawaited(_loadTokenizer());
@@ -123,7 +130,7 @@ class AppModel extends ChangeNotifier {
       ];
       final a = Analysis.from(await Native.analyze(kinds));
       analysis = a;
-      suggestions = a.suggest();
+      suggestions = a.suggest(kept: keptIds);
       _analysisStale = false;
     } catch (e) {
       analyzeError = '$e';
@@ -144,7 +151,7 @@ class AppModel extends ChangeNotifier {
     final a = analysis;
     if (a != null) {
       analysis = a.without(gone);
-      suggestions = analysis!.suggest();
+      suggestions = analysis!.suggest(kept: keptIds);
     }
     gallery = [
       for (final id in gallery)
@@ -160,6 +167,25 @@ class AppModel extends ChangeNotifier {
     ];
     notifyListeners();
     return d;
+  }
+
+  /// Keeps a whole group of similar photos: it leaves the suggestions and is
+  /// not suggested again.
+  Future<void> keepGroup(Iterable<int> ids) => _setKept(ids, true);
+
+  /// Undoes [keepGroup].
+  Future<void> unkeepGroup(Iterable<int> ids) => _setKept(ids, false);
+
+  Future<void> _setKept(Iterable<int> ids, bool keep) async {
+    if (keep) {
+      keptIds.addAll(ids);
+    } else {
+      keptIds.removeAll(ids);
+    }
+    final a = analysis;
+    if (a != null) suggestions = a.suggest(kept: keptIds);
+    notifyListeners();
+    await Native.setPref('kept', keptIds.join(','));
   }
 
   Future<void> requestLocation() async {

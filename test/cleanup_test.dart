@@ -229,6 +229,15 @@ void main() {
     expect(pre, isNot(contains(15)));
   });
 
+  test('a group kept whole is not suggested again', () {
+    final s = a.suggest(now: DateTime(2026, 12, 19), kept: {1, 2, 3});
+    expect(s.duplicates.any((g) => g.ids.contains(1)), isFalse);
+    expect(s.duplicates.any((g) => g.ids.contains(4)), isTrue);
+    expect(s.preselected(), isNot(contains(3)));
+    // A new photo that joins a kept group brings it back.
+    expect(a.duplicates(kept: {1, 2}).any((g) => g.ids.contains(1)), isTrue);
+  });
+
   test('without removes photos and keeps pairs consistent', () {
     final b = a.without({1, 4});
     expect(b.length, a.length - 2);

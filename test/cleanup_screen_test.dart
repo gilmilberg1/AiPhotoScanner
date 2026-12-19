@@ -117,6 +117,19 @@ void main() {
     expect(find.text('לשמור'), findsOneWidget);
     // The extra copy, the old screenshot and the greeting are ticked; the receipt is not.
     expect(find.textContaining('מחק 3 תמונות'), findsOneWidget);
+    // Keeping the whole group drops it and its ticked copy, and remembers it.
+    await tester.tap(find.text('לשמור את כולן'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('מחק 2 תמונות'), findsOneWidget);
+    expect(find.text('לשמור'), findsNothing);
+    final kept = calls.lastWhere((c) => c.method == 'setPref' && (c.arguments as Map)['key'] == 'kept');
+    expect((kept.arguments as Map)['value'], anyOf('1,2', '2,1'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('ביטול'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('מחק 3 תמונות'), findsOneWidget);
+    expect(find.text('לשמור'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
     await tester.tap(find.textContaining('מחק 3 תמונות'));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));

@@ -63,6 +63,29 @@ class _CleanupPageState extends State<CleanupPage> {
     });
   }
 
+  /// Keeps the whole group: none of it is deleted, and it is not suggested again.
+  void _keepGroup(List<int> ids) {
+    HapticFeedback.selectionClick();
+    final was = ids.where(_selected.contains).toList();
+    setState(() => _selected.removeAll(ids));
+    model.keepGroup(ids);
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: const Text('הקבוצה נשמרת ולא תוצע שוב'),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'ביטול',
+          onPressed: () async {
+            await model.unkeepGroup(ids);
+            if (mounted) setState(() => _selected.addAll(was));
+          },
+        ),
+      ),
+    );
+  }
+
   void _open(List<int> ids, int index) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -274,7 +297,10 @@ class _CleanupPageState extends State<CleanupPage> {
       itemCount: s.duplicates.length + 1,
       itemBuilder: (context, i) {
         if (i == 0) {
-          return _note('בכל קבוצה התמונה הטובה ביותר מסומנת "לשמור", והשאר מסומנות למחיקה.');
+          return _note(
+            'בכל קבוצה התמונה הטובה ביותר מסומנת "לשמור", והשאר מסומנות למחיקה. '
+            'כדי להשאיר קבוצה שלמה, לחץ "לשמור את כולן".',
+          );
         }
         final g = s.duplicates[i - 1];
         final saving = _bytes(g.extra);
@@ -283,8 +309,22 @@ class _CleanupPageState extends State<CleanupPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${count(g.ids.length)} תמונות דומות · אפשר לפנות ${bytesText(saving)}', style: t.titleSmall),
-              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${count(g.ids.length)} תמונות דומות · אפשר לפנות ${bytesText(saving)}',
+                      style: t.titleSmall,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _keepGroup(g.ids),
+                    icon: const Icon(Icons.done_all_rounded, size: 18),
+                    label: const Text('לשמור את כולן'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
               SizedBox(
                 height: 118,
                 child: ListView.separated(
