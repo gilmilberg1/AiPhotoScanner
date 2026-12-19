@@ -237,7 +237,7 @@ object Cleanup {
     }
 
     const val LOGIT_SCALE = 100f
-    private const val KINDS_FILE = "kinds-v1.bin"
+    private const val KINDS_FILE = "kinds-v2.bin"
 }
 
 /** Distances and the user's home area, from photo GPS tags. Pure maths. */

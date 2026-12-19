@@ -38,6 +38,7 @@ class ScanState {
     this.location = false,
     this.facesTotal = 0,
     this.facesDone = 0,
+    this.refreshing = 0,
   });
 
   factory ScanState.from(Map m) => ScanState(
@@ -50,6 +51,7 @@ class ScanState {
     location: m['location'] == true,
     facesTotal: (m['facesTotal'] as num?)?.toInt() ?? 0,
     facesDone: (m['facesDone'] as num?)?.toInt() ?? 0,
+    refreshing: (m['refreshing'] as num?)?.toInt() ?? 0,
   );
 
   final bool running;
@@ -61,6 +63,10 @@ class ScanState {
 
   /// Second pass: looking for faces.
   final int facesTotal, facesDone;
+
+  /// Photos still waiting for a vector from a new, smaller image model. Their
+  /// old vectors are still searched meanwhile.
+  final int refreshing;
   bool get findingFaces => running && facesTotal > 0 && facesDone < facesTotal;
   double? get fraction => total == 0 ? null : done / total;
 }
@@ -87,6 +93,7 @@ class Native {
     final map = (m as Map?) ?? const {};
     return (List<int>.from(map['ids'] as List? ?? const []), List<int>.from(map['dates'] as List? ?? const []));
   }
+
   static Future<Uint8List?> thumb(int id, int size) => _ch.invokeMethod<Uint8List>('thumb', {'id': id, 'size': size});
   static Future<Uint8List?> image(int id, int max) => _ch.invokeMethod<Uint8List>('image', {'id': id, 'max': max});
   static Future<Map> info(int id) async => await _ch.invokeMethod<Map>('info', {'id': id}) ?? const {};
@@ -140,12 +147,10 @@ class Native {
 
   /// People found in the photos: see PeopleSummary.from.
   static Future<Map> people() async => await _ch.invokeMethod<Map>('people') ?? const {};
-  static Future<void> nameGroup(String id, String name) =>
-      _ch.invokeMethod('nameGroup', {'id': id, 'name': name});
+  static Future<void> nameGroup(String id, String name) => _ch.invokeMethod('nameGroup', {'id': id, 'name': name});
   static Future<void> answerSame(String group, String person, bool same) =>
       _ch.invokeMethod('answerSame', {'group': group, 'person': person, 'same': same});
-  static Future<void> notHim(String person, int photo) =>
-      _ch.invokeMethod('notHim', {'person': person, 'id': photo});
+  static Future<void> notHim(String person, int photo) => _ch.invokeMethod('notHim', {'person': person, 'id': photo});
   static Future<void> forgetPerson(String person) => _ch.invokeMethod('forgetPerson', {'person': person});
   static Future<Uint8List?> faceCrop(int photo, List<double> box, int size) =>
       _ch.invokeMethod<Uint8List>('faceCrop', {'id': photo, 'box': Float32List.fromList(box), 'size': size});

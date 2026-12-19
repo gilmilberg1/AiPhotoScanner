@@ -17,6 +17,23 @@ class PixelsTest {
         assertArrayEquals(e, v, 1e-6f)
     }
 
+    @Test fun newImageModelKeepsVectorsButAsksForNewOnes() {
+        val f = File.createTempFile("idx", ".bin").apply { delete() }
+        val a = PhotoIndex(f, 2)
+        a.put(1, 10, floatArrayOf(1f, 0f))
+        a.put(2, 20, floatArrayOf(0f, 1f))
+        a.markAllStale()
+        assertEquals(2, a.staleCount())
+        val b = PhotoIndex(f, 2)
+        assertEquals(2, b.size())
+        assertEquals(PhotoIndex.STALE, b.stamp(1))
+        assertArrayEquals(floatArrayOf(1f, 0f), b.vector(1), 0f)
+        b.put(1, 10, floatArrayOf(0.6f, 0.8f))
+        assertEquals(1, b.staleCount())
+        assertEquals(1L, b.rank(floatArrayOf(0.6f, 0.8f), 1).ids[0])
+        f.delete()
+    }
+
     @Test fun indexKeepsNewestVectorAndForgetsRemoved() {
         val f = File.createTempFile("index", ".bin"); f.delete()
         val a = PhotoIndex(f, 3)

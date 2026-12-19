@@ -27,8 +27,18 @@ String count(int v) {
 }
 
 const hebrewMonths = [
-  'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני',
-  'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר',
+  'ינואר',
+  'פברואר',
+  'מרץ',
+  'אפריל',
+  'מאי',
+  'יוני',
+  'יולי',
+  'אוגוסט',
+  'ספטמבר',
+  'אוקטובר',
+  'נובמבר',
+  'דצמבר',
 ];
 
 class HomePage extends StatefulWidget {
@@ -341,9 +351,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       out.add(
         box(
           StatusCard(
-            icon: Icons.image_search_rounded,
-            title: s.total == 0 ? 'מתכונן לסריקה' : 'סורק את הגלריה',
-            subtitle: s.total == 0 ? null : '${count(s.done)} מתוך ${count(s.total)} · אפשר כבר לחפש',
+            icon: s.refreshing > 0 ? Icons.auto_awesome_rounded : Icons.image_search_rounded,
+            title: s.total == 0
+                ? 'מתכונן לסריקה'
+                : s.refreshing > 0
+                ? 'מעדכן את החיפוש לגרסה החדשה'
+                : 'סורק את הגלריה',
+            subtitle: s.total == 0
+                ? null
+                : s.refreshing > 0
+                ? '${count(s.done)} מתוך ${count(s.total)} · החיפוש עובד בינתיים'
+                : '${count(s.done)} מתוך ${count(s.total)} · אפשר כבר לחפש',
             progress: s.fraction ?? -1,
             action: IconButton(
               tooltip: 'עצור',

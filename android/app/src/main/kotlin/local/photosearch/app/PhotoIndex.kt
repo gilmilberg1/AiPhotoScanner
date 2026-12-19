@@ -80,6 +80,22 @@ class PhotoIndex(private val file: File, private val dim: Int) {
 
     @Synchronized fun flush() { out?.flush() }
 
+    /**
+     * After the image model changed: keeps every vector (so search still works)
+     * but marks each photo as needing a new one, which the scan then makes.
+     */
+    @Synchronized fun markAllStale() {
+        for (r in 0 until count) stamps[r] = STALE
+        rewrite()
+    }
+
+    /** Photos still waiting for a vector from the new image model. */
+    @Synchronized fun staleCount(): Int {
+        var n = 0
+        for (r in 0 until count) if (stamps[r] == STALE) n++
+        return n
+    }
+
     /** Forgets photos that are no longer on the phone and compacts the file. */
     @Synchronized fun retain(present: Set<Long>) {
         var w = 0
@@ -134,5 +150,8 @@ class PhotoIndex(private val file: File, private val dim: Int) {
         return Ranked(LongArray(order.size) { ids[order[it]] }, FloatArray(order.size) { scores[order[it]] })
     }
 
-    companion object { const val MAGIC = 0x50534931 } // "PSI1"
+    companion object {
+        const val MAGIC = 0x50534931 // "PSI1"
+        const val STALE = Long.MIN_VALUE
+    }
 }

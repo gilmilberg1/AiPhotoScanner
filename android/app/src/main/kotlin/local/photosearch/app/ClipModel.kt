@@ -73,6 +73,16 @@ object ClipModel {
         }
     }
 
+    /** Size of the image model file: a new image model means new photo vectors. */
+    fun visionId(ctx: Context): String = try {
+        ctx.assets.openFd(VISION).use { it.declaredLength.toString() }
+    } catch (e: Exception) {
+        ctx.assets.open(VISION).use { s -> var n = 0L; val b = ByteArray(1 shl 16); while (true) { val r = s.read(b); if (r < 0) break; n += r }; n.toString() }
+    }
+
+    /** The float32 image model that versions up to 1.2.11 used. */
+    const val FIRST_VISION_ID = "45543630"
+
     fun visionReady(ctx: Context) = synchronized(visionLock) {
         if (vision == null) vision = open(ctx, VISION, visionSafe)
         true

@@ -78,7 +78,25 @@ object Scanner {
         "location" to locationAllowed(ctx),
         "facesTotal" to facesTotal,
         "facesDone" to facesDone,
+        "refreshing" to index(ctx).staleCount(),
     )
+
+    /**
+     * When the image model in the app changed, every photo needs a new vector.
+     * The old vectors stay until then, so search keeps working meanwhile.
+     */
+    fun checkModel(ctx: Context) {
+        val tag = File(ctx.applicationContext.filesDir, "index-model.txt")
+        val now = ClipModel.visionId(ctx)
+        val before = if (tag.exists()) tag.readText().trim() else ClipModel.FIRST_VISION_ID
+        if (before == now) {
+            if (!tag.exists()) tag.writeText(now)
+            return
+        }
+        val idx = index(ctx)
+        if (idx.size() > 0) idx.markAllStale()
+        tag.writeText(now)
+    }
 
     private var lastSent = 0L
     private fun publish(ctx: Context, force: Boolean = false) {
@@ -113,6 +131,7 @@ object Scanner {
             running = true; stop = false; error = null
         }
         val idx = index(ctx)
+        try { checkModel(ctx) } catch (_: Exception) {}
         val facts = meta(ctx)
         val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "photosearch:scan")
