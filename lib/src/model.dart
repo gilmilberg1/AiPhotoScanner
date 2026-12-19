@@ -47,6 +47,12 @@ class AppModel extends ChangeNotifier {
   String? analyzeError;
   bool _analysisStale = true;
 
+  /// Recent searches, newest first.
+  List<String> recent = [];
+
+  /// Photos per row in the gallery, set by pinching; null = fit the screen.
+  int? columns;
+
   /// Photos of similar groups the user chose to keep whole.
   Set<int> keptIds = {};
 
@@ -75,6 +81,11 @@ class AppModel extends ChangeNotifier {
       _ => ThemeMode.dark,
     };
     freedBytes = int.tryParse(await Native.getPref('freed') ?? '') ?? 0;
+    recent = [
+      for (final r in (await Native.getPref('recent') ?? '').split('\n'))
+        if (r.trim().isNotEmpty) r,
+    ];
+    columns = int.tryParse(await Native.getPref('columns') ?? '');
     keptIds = {
       for (final p in (await Native.getPref('kept') ?? '').split(','))
         if (int.tryParse(p) != null) int.parse(p),
@@ -167,6 +178,21 @@ class AppModel extends ChangeNotifier {
     ];
     notifyListeners();
     return d;
+  }
+
+  /// Adds a search to the recent ones (at most 8).
+  void remember(String text) {
+    final q = text.trim();
+    if (q.isEmpty) return;
+    recent = [q, ...recent.where((r) => r != q)].take(8).toList();
+    notifyListeners();
+    unawaited(Native.setPref('recent', recent.join('\n')));
+  }
+
+  void setColumns(int n) {
+    columns = n.clamp(2, 8);
+    notifyListeners();
+    unawaited(Native.setPref('columns', '$columns'));
   }
 
   /// Keeps a whole group of similar photos: it leaves the suggestions and is

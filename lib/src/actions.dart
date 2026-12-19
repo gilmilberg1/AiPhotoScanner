@@ -7,12 +7,14 @@ import 'thumbs.dart';
 void toast(BuildContext context, String text, {SnackBarAction? action}) {
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
-  m.showSnackBar(SnackBar(
-    content: Text(text),
-    action: action,
-    behavior: SnackBarBehavior.floating,
-    duration: const Duration(seconds: 3),
-  ));
+  m.showSnackBar(
+    SnackBar(
+      content: Text(text),
+      action: action,
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 3),
+    ),
+  );
 }
 
 Future<void> copyPhoto(BuildContext context, int id, {bool offerMore = true}) async {
@@ -22,9 +24,7 @@ Future<void> copyPhoto(BuildContext context, int id, {bool offerMore = true}) as
     toast(
       context,
       'התמונה הועתקה. אפשר להדביק אותה בכל אפליקציה',
-      action: offerMore
-          ? SnackBarAction(label: 'עוד', onPressed: () => showPhotoActions(context, id))
-          : null,
+      action: offerMore ? SnackBarAction(label: 'עוד', onPressed: () => showPhotoActions(context, id)) : null,
     );
   } catch (e) {
     if (context.mounted) toast(context, 'ההעתקה נכשלה');
@@ -91,11 +91,33 @@ Future<void> showInfo(BuildContext context, int id) async {
   );
 }
 
-/// Everything you can do with one photo. Nothing here deletes or changes it.
-Future<void> showPhotoActions(BuildContext context, int id, {VoidCallback? afterSimilar}) {
+/// Asks Android to delete the photos (Android shows its own confirmation).
+/// Returns the ids that are really gone.
+Future<List<int>> deletePhotos(BuildContext context, List<int> ids) async {
+  try {
+    final d = await model.deletePhotos(ids);
+    if (context.mounted && d.ids.isNotEmpty) {
+      toast(context, d.ids.length == 1 ? 'התמונה נמחקה' : 'נמחקו ${d.ids.length} תמונות');
+    }
+    return d.ids;
+  } catch (e) {
+    if (context.mounted) toast(context, 'המחיקה נכשלה');
+    return const [];
+  }
+}
+
+/// Everything you can do with one photo. Deleting goes through Android's own
+/// confirmation.
+Future<void> showPhotoActions(
+  BuildContext context,
+  int id, {
+  VoidCallback? afterSimilar,
+  ValueChanged<int>? onDeleted,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (sheet) {
       void run(Future<void> Function() f) {
         Navigator.pop(sheet);
@@ -103,51 +125,61 @@ Future<void> showPhotoActions(BuildContext context, int id, {VoidCallback? after
       }
 
       return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(height: 120, width: double.infinity, child: PhotoThumb(id)),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(height: 120, width: double.infinity, child: PhotoThumb(id)),
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('העתק תמונה'),
-              onTap: () => run(() => copyPhoto(context, id, offerMore: false)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: const Text('שתף'),
-              onTap: () => run(() => sharePhotos(context, [id])),
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new_rounded),
-              title: const Text('פתח בגלריה'),
-              onTap: () => run(() => openPhoto(context, id)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
-              title: const Text('חפש תמונות דומות'),
-              onTap: () => run(() async {
-                await model.findSimilar(id);
-                afterSimilar?.call();
-              }),
-            ),
-            ListTile(
-              leading: const Icon(Icons.checklist_rounded),
-              title: const Text('בחר כמה תמונות'),
-              onTap: () => run(() async => model.startSelecting(id)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: const Text('פרטים'),
-              onTap: () => run(() => showInfo(context, id)),
-            ),
-          ],
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('העתק תמונה'),
+                onTap: () => run(() => copyPhoto(context, id, offerMore: false)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('שתף'),
+                onTap: () => run(() => sharePhotos(context, [id])),
+              ),
+              ListTile(
+                leading: const Icon(Icons.open_in_new_rounded),
+                title: const Text('פתח בגלריה'),
+                onTap: () => run(() => openPhoto(context, id)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('חפש תמונות דומות'),
+                onTap: () => run(() async {
+                  await model.findSimilar(id);
+                  afterSimilar?.call();
+                }),
+              ),
+              ListTile(
+                leading: const Icon(Icons.checklist_rounded),
+                title: const Text('בחר כמה תמונות'),
+                onTap: () => run(() async => model.startSelecting(id)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded),
+                title: const Text('פרטים'),
+                onTap: () => run(() => showInfo(context, id)),
+              ),
+              ListTile(
+                leading: Icon(Icons.delete_outline_rounded, color: Theme.of(context).colorScheme.error),
+                title: const Text('מחק'),
+                onTap: () => run(() async {
+                  final gone = await deletePhotos(context, [id]);
+                  if (gone.isNotEmpty) onDeleted?.call(id);
+                }),
+              ),
+            ],
+          ),
         ),
       );
     },

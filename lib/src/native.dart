@@ -120,6 +120,10 @@ class Native {
     });
   }
 
+  /// Hebrew speech to text through Android's own recogniser. Returns null
+  /// when the phone has none, '' when nothing was heard.
+  static Future<String?> listen() => _ch.invokeMethod<String>('listen');
+
   static Future<bool> requestLocation() async => await _ch.invokeMethod<bool>('requestLocation') ?? false;
   static Future<Ranked> similar(int id) async => _ranked(await _ch.invokeMethod('similar', {'id': id}));
 

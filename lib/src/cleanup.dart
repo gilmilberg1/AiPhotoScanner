@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
@@ -43,6 +44,14 @@ class _CleanupPageState extends State<CleanupPage> {
     }
   }
 
+  /// The photos of one tab, in the order shown.
+  List<int> _tabIds(Suggestions s, int tab) => switch (tab) {
+    0 => [for (final g in s.duplicates) ...g.ids],
+    1 => [for (final l in s.bad.values) ...l],
+    2 => s.screenshots,
+    _ => [for (final l in s.whatsapp.values) ...l],
+  };
+
   Set<int> _all(Suggestions s) => {
     for (final g in s.duplicates) ...g.ids,
     for (final l in s.bad.values) ...l,
@@ -61,6 +70,94 @@ class _CleanupPageState extends State<CleanupPage> {
     setState(() {
       if (!_selected.remove(id)) _selected.add(id);
     });
+  }
+
+  // Drag to select: long-press a photo, then slide over others; every photo
+  // between the first and the one under the finger takes the first one's new state.
+  List<int>? _dragIds;
+  int _dragFrom = 0;
+  bool _dragTo = true;
+  Set<int> _dragBase = {};
+
+  Widget _tile(List<int> ids, int i, {String? badge, Color? badgeColor}) {
+    final id = ids[i];
+    return MetaData(
+      metaData: _Spot(ids, i),
+      behavior: HitTestBehavior.opaque,
+      child: _PickTile(
+        id: id,
+        selected: _selected.contains(id),
+        badge: badge,
+        badgeColor: badgeColor,
+        onTap: () => _toggle(id),
+        onOpen: () => _open(ids, i),
+        onLongPressStart: (_) {
+          HapticFeedback.mediumImpact();
+          setState(() {
+            _dragIds = ids;
+            _dragFrom = i;
+            _dragBase = Set.of(_selected);
+            _dragTo = !_selected.contains(id);
+            _apply(i);
+          });
+        },
+        onLongPressMove: (d) => _dragOver(d.globalPosition),
+        onLongPressEnd: (_) => _dragIds = null,
+      ),
+    );
+  }
+
+  void _apply(int to) {
+    final ids = _dragIds!;
+    _selected
+      ..clear()
+      ..addAll(_dragBase);
+    final a = to < _dragFrom ? to : _dragFrom;
+    final b = to < _dragFrom ? _dragFrom : to;
+    for (var k = a; k <= b; k++) {
+      if (_dragTo) {
+        _selected.add(ids[k]);
+      } else {
+        _selected.remove(ids[k]);
+      }
+    }
+  }
+
+  void _dragOver(Offset global) {
+    final ids = _dragIds;
+    if (ids == null) return;
+    final result = HitTestResult();
+    RendererBinding.instance.hitTestInView(result, global, View.of(context).viewId);
+    for (final e in result.path) {
+      final t = e.target;
+      if (t is RenderMetaData && t.metaData is _Spot) {
+        final spot = t.metaData as _Spot;
+        if (!identical(spot.ids, ids)) return;
+        setState(() => _apply(spot.index));
+        return;
+      }
+    }
+  }
+
+  /// One photo at a time: swipe left to delete, right to keep.
+  Future<void> _review(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final r = await Navigator.of(context).push(
+      MaterialPageRoute<_ReviewResult>(
+        builder: (_) => CardReview(ids: ids, selected: Set.of(_selected)),
+      ),
+    );
+    if (r == null || !mounted) return;
+    setState(() {
+      for (final id in ids) {
+        if (r.delete.contains(id)) {
+          _selected.add(id);
+        } else if (r.keep.contains(id)) {
+          _selected.remove(id);
+        }
+      }
+    });
+    if (r.deleteNow) await _delete(r.delete);
   }
 
   /// Keeps the whole group: none of it is deleted, and it is not suggested again.
@@ -94,8 +191,8 @@ class _CleanupPageState extends State<CleanupPage> {
     );
   }
 
-  Future<void> _delete() async {
-    final ids = _selected.toList();
+  Future<void> _delete([Iterable<int>? only]) async {
+    final ids = (only ?? _selected).toList();
     if (ids.isEmpty) return;
     setState(() => _deleting = true);
     try {
@@ -181,6 +278,14 @@ class _CleanupPageState extends State<CleanupPage> {
             appBar: AppBar(
               title: const Text('ניקוי הגלריה'),
               actions: [
+                if (s != null)
+                  Builder(
+                    builder: (context) => IconButton(
+                      tooltip: 'אחת-אחת',
+                      icon: const Icon(Icons.style_outlined),
+                      onPressed: () => _review(_tabIds(s, DefaultTabController.of(context).index)),
+                    ),
+                  ),
                 IconButton(
                   tooltip: 'נתח מחדש',
                   icon: const Icon(Icons.refresh_rounded),
@@ -274,7 +379,8 @@ class _CleanupPageState extends State<CleanupPage> {
         [
           text,
           if (scanning || (a?.unscanned ?? 0) > 0) 'הסריקה עוד לא הסתיימה, אז חלק מהתמונות עוד לא נבדקו.',
-          'לחיצה מסמנת או מבטלת, לחיצה ארוכה פותחת את התמונה.',
+          'לחיצה מסמנת או מבטלת. לחיצה ארוכה וגרירה מסמנות כמה בבת אחת. '
+              'הסמל בפינה פותח את התמונה, וכפתור הכרטיסים למעלה עובר עליהן אחת-אחת.',
         ].join(' '),
         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
       ),
@@ -335,14 +441,7 @@ class _CleanupPageState extends State<CleanupPage> {
                     final id = g.ids[j];
                     return SizedBox(
                       width: 118,
-                      child: _PickTile(
-                        id: id,
-                        selected: _selected.contains(id),
-                        badge: id == g.keep ? 'לשמור' : null,
-                        badgeColor: cs.primary,
-                        onTap: () => _toggle(id),
-                        onLongPress: () => _open(g.ids, j),
-                      ),
+                      child: _tile(g.ids, j, badge: id == g.keep ? 'לשמור' : null, badgeColor: cs.primary),
                     );
                   },
                 ),
@@ -395,12 +494,7 @@ class _CleanupPageState extends State<CleanupPage> {
                 crossAxisSpacing: 4,
               ),
               delegate: SliverChildBuilderDelegate(
-                (context, i) => _PickTile(
-                  id: ids[i],
-                  selected: _selected.contains(ids[i]),
-                  onTap: () => _toggle(ids[i]),
-                  onLongPress: () => _open(ids, i),
-                ),
+                (context, i) => _tile(ids, i),
                 childCount: ids.length,
                 addAutomaticKeepAlives: false,
               ),
@@ -413,19 +507,31 @@ class _CleanupPageState extends State<CleanupPage> {
   }
 }
 
+class _Spot {
+  const _Spot(this.ids, this.index);
+  final List<int> ids;
+  final int index;
+}
+
 class _PickTile extends StatelessWidget {
   const _PickTile({
     required this.id,
     required this.selected,
     required this.onTap,
-    required this.onLongPress,
+    required this.onOpen,
+    required this.onLongPressStart,
+    required this.onLongPressMove,
+    required this.onLongPressEnd,
     this.badge,
     this.badgeColor,
   });
 
   final int id;
   final bool selected;
-  final VoidCallback onTap, onLongPress;
+  final VoidCallback onTap, onOpen;
+  final GestureLongPressStartCallback onLongPressStart;
+  final GestureLongPressMoveUpdateCallback onLongPressMove;
+  final GestureLongPressEndCallback onLongPressEnd;
   final String? badge;
   final Color? badgeColor;
 
@@ -434,7 +540,9 @@ class _PickTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
-      onLongPress: onLongPress,
+      onLongPressStart: onLongPressStart,
+      onLongPressMoveUpdate: onLongPressMove,
+      onLongPressEnd: onLongPressEnd,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -456,6 +564,18 @@ class _PickTile extends StatelessWidget {
               shadows: const [Shadow(blurRadius: 4)],
             ),
           ),
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: GestureDetector(
+              onTap: onOpen,
+              behavior: HitTestBehavior.opaque,
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.fullscreen_rounded, color: Colors.white, size: 22, shadows: [Shadow(blurRadius: 4)]),
+              ),
+            ),
+          ),
           if (badge != null)
             PositionedDirectional(
               bottom: 5,
@@ -471,6 +591,254 @@ class _PickTile extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReviewResult {
+  const _ReviewResult(this.delete, this.keep, this.deleteNow);
+  final Set<int> delete, keep;
+  final bool deleteNow;
+}
+
+/// One photo at a time, as cards: swipe left to mark for deletion, right to
+/// keep. At the end everything marked is deleted together (Android confirms).
+class CardReview extends StatefulWidget {
+  const CardReview({super.key, required this.ids, required this.selected});
+  final List<int> ids;
+  final Set<int> selected;
+
+  @override
+  State<CardReview> createState() => _CardReviewState();
+}
+
+class _CardReviewState extends State<CardReview> with SingleTickerProviderStateMixin {
+  final Set<int> _delete = {};
+  final Set<int> _keep = {};
+  final List<int> _history = [];
+  int _i = 0;
+  double _dx = 0;
+  late final AnimationController _fly = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
+  double _flyFrom = 0, _flyTo = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fly.addListener(() => setState(() => _dx = _flyFrom + (_flyTo - _flyFrom) * Curves.easeOut.transform(_fly.value)));
+  }
+
+  @override
+  void dispose() {
+    _fly.dispose();
+    super.dispose();
+  }
+
+  bool get _done => _i >= widget.ids.length;
+
+  Future<void> _decide(bool delete) async {
+    if (_done || _fly.isAnimating) return;
+    HapticFeedback.selectionClick();
+    final w = MediaQuery.sizeOf(context).width;
+    _flyFrom = _dx;
+    _flyTo = delete ? -w * 1.3 : w * 1.3;
+    await _fly.forward(from: 0);
+    final id = widget.ids[_i];
+    setState(() {
+      (delete ? _delete : _keep).add(id);
+      (delete ? _keep : _delete).remove(id);
+      _history.add(id);
+      _i++;
+      _dx = 0;
+    });
+  }
+
+  void _undo() {
+    if (_history.isEmpty) return;
+    final id = _history.removeLast();
+    setState(() {
+      _delete.remove(id);
+      _keep.remove(id);
+      _i--;
+      _dx = 0;
+    });
+  }
+
+  void _finish(bool deleteNow) {
+    Navigator.pop(context, _ReviewResult(Set.of(_delete), Set.of(_keep), deleteNow));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final n = widget.ids.length;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish(false);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_done ? 'סיימת' : '${_i + 1} מתוך $n'),
+          actions: [
+            IconButton(
+              tooltip: 'חזרה אחת',
+              icon: const Icon(Icons.undo_rounded),
+              onPressed: _history.isEmpty ? null : _undo,
+            ),
+          ],
+        ),
+        body: SafeArea(child: _done ? _summary(cs, t) : _card(cs, t)),
+      ),
+    );
+  }
+
+  Widget _card(ColorScheme cs, TextTheme t) {
+    final id = widget.ids[_i];
+    final w = MediaQuery.sizeOf(context).width;
+    final p = (_dx / (w * 0.35)).clamp(-1.0, 1.0);
+    final suggested = widget.selected.contains(id);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            suggested ? 'הצעתי למחוק את זו' : 'לא הצעתי למחוק את זו',
+            style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        ),
+        Expanded(
+          child: GestureDetector(
+            onHorizontalDragUpdate: (d) => setState(() => _dx += d.delta.dx),
+            onHorizontalDragEnd: (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (_dx < -w * 0.25 || v < -900) {
+                _decide(true);
+              } else if (_dx > w * 0.25 || v > 900) {
+                _decide(false);
+              } else {
+                _flyFrom = _dx;
+                _flyTo = 0;
+                _fly.forward(from: 0);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Transform.translate(
+                offset: Offset(_dx, 0),
+                child: Transform.rotate(
+                  angle: p * 0.12,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: ColoredBox(
+                          color: cs.surfaceContainerHighest,
+                          child: PhotoThumb(id, fit: BoxFit.contain, background: false),
+                        ),
+                      ),
+                      if (p.abs() > 0.05)
+                        Align(
+                          alignment: p < 0 ? Alignment.topRight : Alignment.topLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.all(18),
+                            child: Opacity(
+                              opacity: p.abs(),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: p < 0 ? cs.error : Colors.green.shade700,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  child: Text(
+                                    p < 0 ? 'למחיקה' : 'לשמור',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Directionality(
+            // Buttons sit on the side of their swipe: delete left, keep right.
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: cs.error, foregroundColor: cs.onError),
+                    onPressed: () => _decide(true),
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('למחיקה'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.green.shade700,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => _decide(false),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    label: const Text('לשמור'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _summary(ColorScheme cs, TextTheme t) {
+    final a = model.analysis;
+    final bytes = a == null ? 0 : _delete.fold<int>(0, (s, id) => s + a.size(id));
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            'סימנת ${count(_delete.length)} למחיקה ו-${count(_keep.length)} לשמירה',
+            style: t.titleLarge,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          if (_delete.isNotEmpty)
+            Text('המחיקה תפנה ${bytesText(bytes)}. אנדרואיד יבקש אישור אחד לכולן.', textAlign: TextAlign.center),
+          const SizedBox(height: 24),
+          if (_delete.isNotEmpty)
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: cs.error,
+                foregroundColor: cs.onError,
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: () => _finish(true),
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: Text('מחק ${count(_delete.length)} תמונות'),
+            ),
+          const SizedBox(height: 8),
+          TextButton(onPressed: () => _finish(false), child: const Text('חזרה לרשימה בלי למחוק')),
         ],
       ),
     );

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
 import 'package:photosearch/src/model.dart';
+import 'package:photosearch/src/thumbs.dart';
 
 void main() {
   testWidgets('cleanup screen, memories and a time search', (tester) async {
@@ -138,6 +139,38 @@ void main() {
     expect(find.textContaining('פינית 3.0 MB'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
 
+    // One by one, on the screenshots tab: swipe the card left to delete it.
+    await tester.ensureVisible(find.textContaining('צילומי מסך ('));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.tap(find.textContaining('צילומי מסך ('));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.tap(find.byTooltip('אחת-אחת'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('1 מתוך 1'), findsOneWidget);
+    expect(find.text('הצעתי למחוק את זו'), findsOneWidget);
+    await tester.dragFrom(tester.getCenter(find.byType(Scaffold).last), const Offset(-300, 0));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.textContaining('סימנת 1 למחיקה ו-0 לשמירה'), findsOneWidget);
+    // Undo brings the card back; the keep button then keeps it.
+    await tester.tap(find.byTooltip('חזרה אחת'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.tap(find.text('לשמור'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.textContaining('סימנת 0 למחיקה ו-1 לשמירה'), findsOneWidget);
+    await tester.tap(find.byTooltip('חזרה אחת'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    await tester.dragFrom(tester.getCenter(find.byType(Scaffold).last), const Offset(-300, 0));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    final before = calls.where((c) => c.method == 'delete').length;
+    await tester.tap(find.text('מחק 1 תמונות'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final del = calls.where((c) => c.method == 'delete').toList();
+    expect(del.length, before + 1);
+    expect(List<int>.from((del.last.arguments as Map)['ids'] as List).length, 1);
+    await tester.pump(const Duration(seconds: 4));
+
     await tester.tap(find.byType(BackButton));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -152,5 +185,17 @@ void main() {
     final filter = (search.arguments as Map)['filter'] as Map;
     expect((filter['ranges'] as List).length, 2);
     expect(find.textContaining('קיץ'), findsWidgets);
+    // The search is kept as a recent chip.
+    final recent = calls.lastWhere((c) => c.method == 'setPref' && (c.arguments as Map)['key'] == 'recent');
+    expect((recent.arguments as Map)['value'], 'ים בקיץ שעבר');
+    expect(find.widgetWithText(ActionChip, 'ים בקיץ שעבר'), findsNothing); // hidden while showing results
+
+    // Viewer: a swipe down closes it.
+    await tester.tap(find.byType(PhotoThumb).last);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('1 מתוך 1'), findsOneWidget);
+    await tester.dragFrom(const Offset(210, 400), const Offset(0, 260));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('1 מתוך 1'), findsNothing);
   });
 }

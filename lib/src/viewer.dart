@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +6,8 @@ import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
 
-/// Full-screen photos; swipe sideways between them, pinch to zoom.
+/// Full-screen photos. Swipe sideways between them, down to close, up for
+/// actions; pinch or double-tap to zoom.
 class Viewer extends StatefulWidget {
   const Viewer({super.key, required this.ids, required this.index});
   final List<int> ids;
@@ -17,13 +17,23 @@ class Viewer extends StatefulWidget {
   State<Viewer> createState() => _ViewerState();
 }
 
-class _ViewerState extends State<Viewer> {
+class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
+  late final List<int> _ids = List.of(widget.ids);
   late final PageController _pages = PageController(initialPage: widget.index);
   late int _index = widget.index;
   bool _bars = true;
   bool _zoomed = false;
 
-  int get _id => widget.ids[_index];
+  // Vertical swipe: down closes, up opens the actions.
+  int? _pointer;
+  Offset _start = Offset.zero;
+  double _dy = 0;
+  bool _vertical = false;
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))
+    ..addListener(() => setState(() => _dy = _backFrom * (1 - _back.value)));
+  double _backFrom = 0;
+
+  int get _id => _ids[_index];
 
   @override
   void initState() {
@@ -34,84 +44,184 @@ class _ViewerState extends State<Viewer> {
   @override
   void dispose() {
     _pages.dispose();
+    _back.dispose();
     super.dispose();
+  }
+
+  void _down(PointerDownEvent e) {
+    if (_pointer != null) {
+      // A second finger: a pinch, not a swipe.
+      _pointer = -1;
+      _settle();
+      return;
+    }
+    _pointer = e.pointer;
+    _start = e.position;
+    _vertical = false;
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (e.pointer != _pointer || _zoomed) return;
+    final d = e.position - _start;
+    if (!_vertical) {
+      if (d.dy.abs() > 18 && d.dy.abs() > d.dx.abs() * 1.6) {
+        _vertical = true;
+        _back.stop();
+      } else {
+        return;
+      }
+    }
+    setState(() => _dy = d.dy);
+  }
+
+  void _up(PointerEvent e) {
+    if (e.pointer != _pointer && _pointer != -1) return;
+    final wasVertical = _vertical;
+    final dy = _dy;
+    _pointer = null;
+    _vertical = false;
+    if (!wasVertical) return;
+    if (dy > 120) {
+      HapticFeedback.lightImpact();
+      Navigator.pop(context);
+      return;
+    }
+    if (dy < -80) {
+      HapticFeedback.selectionClick();
+      _settle();
+      _actions();
+      return;
+    }
+    _settle();
+  }
+
+  void _settle() {
+    _backFrom = _dy;
+    _back.forward(from: 0);
+  }
+
+  void _removed(int id) {
+    final i = _ids.indexOf(id);
+    if (i < 0) return;
+    setState(() {
+      _ids.removeAt(i);
+      if (_ids.isEmpty) return;
+      _index = _index.clamp(0, _ids.length - 1);
+    });
+    if (_ids.isEmpty) Navigator.pop(context);
+  }
+
+  Future<void> _actions() => showPhotoActions(
+    context,
+    _id,
+    afterSimilar: () {
+      if (mounted) Navigator.pop(context);
+    },
+    onDeleted: _removed,
+  );
+
+  Future<void> _delete() async {
+    final id = _id;
+    final gone = await deletePhotos(context, [id]);
+    if (gone.isNotEmpty) _removed(id);
   }
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.ids.length;
+    if (_ids.isEmpty) return const Scaffold(backgroundColor: Colors.black);
+    final count = _ids.length;
+    final fade = (1 - (_dy.abs() / 400)).clamp(0.3, 1.0);
     return Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          PageView.builder(
-            controller: _pages,
-            physics: _zoomed ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
-            itemCount: count,
-            onPageChanged: (i) => setState(() {
-              _index = i;
-              _zoomed = false;
-            }),
-            itemBuilder: (_, i) => _FullPhoto(
-              id: widget.ids[i],
-              onTap: () => setState(() => _bars = !_bars),
-              onZoom: (z) {
-                if (z != _zoomed) setState(() => _zoomed = z);
-              },
-            ),
-          ),
-          AnimatedOpacity(
-            opacity: _bars ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
-            child: IgnorePointer(
-              ignoring: !_bars,
-              child: Column(
-                children: [
-                  _bar(
-                    top: true,
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          color: Colors.white,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        Text(
-                          '${_index + 1} מתוך $count',
-                          style: const TextStyle(color: Colors.white, fontSize: 16),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          icon: const Icon(Icons.info_outline_rounded),
-                          color: Colors.white,
-                          tooltip: 'פרטים',
-                          onPressed: () => showInfo(context, _id),
-                        ),
-                      ],
-                    ),
+      backgroundColor: Colors.black.withValues(alpha: fade),
+      body: Listener(
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        child: Stack(
+          children: [
+            Transform.translate(
+              offset: Offset(0, _dy),
+              child: Transform.scale(
+                scale: _dy > 0 ? (1 - _dy / 1600).clamp(0.8, 1.0) : 1,
+                child: PageView.builder(
+                  controller: _pages,
+                  physics: _zoomed || _vertical ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
+                  itemCount: count,
+                  onPageChanged: (i) => setState(() {
+                    _index = i;
+                    _zoomed = false;
+                  }),
+                  itemBuilder: (_, i) => _FullPhoto(
+                    key: ValueKey(_ids[i]),
+                    id: _ids[i],
+                    onTap: () => setState(() => _bars = !_bars),
+                    onZoom: (z) {
+                      if (z != _zoomed) setState(() => _zoomed = z);
+                    },
                   ),
-                  const Spacer(),
-                  _bar(
-                    top: false,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _action(Icons.copy_rounded, 'העתק', () => copyPhoto(context, _id, offerMore: false)),
-                        _action(Icons.share_outlined, 'שתף', () => sharePhotos(context, [_id])),
-                        _action(Icons.open_in_new_rounded, 'פתח', () => openPhoto(context, _id)),
-                        _action(Icons.auto_awesome_outlined, 'דומות', () async {
-                          final id = _id;
-                          Navigator.pop(context);
-                          await model.findSimilar(id);
-                        }),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+            AnimatedOpacity(
+              opacity: _bars && _dy.abs() < 20 ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: IgnorePointer(
+                ignoring: !_bars,
+                child: Column(
+                  children: [
+                    _bar(
+                      top: true,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            color: Colors.white,
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                          Text('${_index + 1} מתוך $count', style: const TextStyle(color: Colors.white, fontSize: 16)),
+                          const Spacer(),
+                          IconButton(
+                            icon: const Icon(Icons.info_outline_rounded),
+                            color: Colors.white,
+                            tooltip: 'פרטים',
+                            onPressed: () => showInfo(context, _id),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    _bar(
+                      top: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _action(Icons.share_outlined, 'שתף', () => sharePhotos(context, [_id])),
+                              _action(Icons.copy_rounded, 'העתק', () => copyPhoto(context, _id, offerMore: false)),
+                              _action(Icons.auto_awesome_outlined, 'דומות', () async {
+                                final id = _id;
+                                Navigator.pop(context);
+                                await model.findSimilar(id);
+                              }),
+                              _action(Icons.delete_outline_rounded, 'מחק', _delete),
+                            ],
+                          ),
+                          const Text(
+                            'החלק למטה לסגירה, למעלה לעוד פעולות',
+                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -149,7 +259,7 @@ class _ViewerState extends State<Viewer> {
 }
 
 class _FullPhoto extends StatefulWidget {
-  const _FullPhoto({required this.id, required this.onTap, required this.onZoom});
+  const _FullPhoto({super.key, required this.id, required this.onTap, required this.onZoom});
   final int id;
   final VoidCallback onTap;
   final ValueChanged<bool> onZoom;
@@ -158,14 +268,29 @@ class _FullPhoto extends StatefulWidget {
   State<_FullPhoto> createState() => _FullPhotoState();
 }
 
-class _FullPhotoState extends State<_FullPhoto> {
+class _FullPhotoState extends State<_FullPhoto> with SingleTickerProviderStateMixin {
   final _transform = TransformationController();
+  late final AnimationController _zoomAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  Animation<Matrix4>? _zoomTween;
+  Offset _tap = Offset.zero;
   Uint8List? _full;
+  bool _zoomed = false;
 
   @override
   void initState() {
     super.initState();
-    _transform.addListener(() => widget.onZoom(_transform.value.getMaxScaleOnAxis() > 1.01));
+    _transform.addListener(() {
+      final z = _transform.value.getMaxScaleOnAxis() > 1.01;
+      if (z != _zoomed) setState(() => _zoomed = z);
+      widget.onZoom(z);
+    });
+    _zoomAnim.addListener(() {
+      final t = _zoomTween;
+      if (t != null) _transform.value = t.value;
+    });
     _load();
   }
 
@@ -178,8 +303,23 @@ class _FullPhotoState extends State<_FullPhoto> {
 
   @override
   void dispose() {
+    _zoomAnim.dispose();
     _transform.dispose();
     super.dispose();
+  }
+
+  /// Double tap: zoom in around the finger, or back out.
+  void _doubleTap() {
+    final end = _transform.value.getMaxScaleOnAxis() > 1.01
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+            ..translateByDouble(-_tap.dx * 1.5, -_tap.dy * 1.5, 0, 1)
+            ..scaleByDouble(2.5, 2.5, 1, 1));
+    _zoomTween = Matrix4Tween(
+      begin: _transform.value,
+      end: end,
+    ).animate(CurvedAnimation(parent: _zoomAnim, curve: Curves.easeOutCubic));
+    _zoomAnim.forward(from: 0);
   }
 
   @override
@@ -187,22 +327,19 @@ class _FullPhotoState extends State<_FullPhoto> {
     final full = _full;
     return GestureDetector(
       onTap: widget.onTap,
-      onDoubleTap: () {
-        _transform.value = _transform.value.getMaxScaleOnAxis() > 1.01
-            ? Matrix4.identity()
-            : Matrix4.diagonal3Values(2.5, 2.5, 1);
-      },
+      onDoubleTapDown: (d) => _tap = d.localPosition,
+      onDoubleTap: _doubleTap,
       child: InteractiveViewer(
         transformationController: _transform,
         maxScale: 6,
+        panEnabled: _zoomed,
         child: Hero(
           tag: 'photo-${widget.id}',
           child: Stack(
             fit: StackFit.expand,
             children: [
               PhotoThumb(widget.id, fit: BoxFit.contain, background: false),
-              if (full != null)
-                Image.memory(full, fit: BoxFit.contain, gaplessPlayback: true),
+              if (full != null) Image.memory(full, fit: BoxFit.contain, gaplessPlayback: true),
             ],
           ),
         ),

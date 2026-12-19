@@ -40,6 +40,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _focus.addListener(() => setState(() {}));
     model.init();
   }
 
@@ -66,6 +67,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _submit(String v) {
     _debounce?.cancel();
     _focus.unfocus();
+    model.remember(v);
     model.search(v).then((_) => _toTop());
   }
 
@@ -126,21 +128,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           child: Scaffold(
             body: SafeArea(
               bottom: false,
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  await m.loadGallery();
-                  await m.rescan();
-                },
-                child: CustomScrollView(
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    m.selecting ? _selectionBar(m) : _searchBar(m),
-                    ..._banners(m),
-                    ..._grid(m),
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
-                ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: Listener(
+                      onPointerDown: _pinchDown,
+                      onPointerMove: _pinchMove,
+                      onPointerUp: _pinchUp,
+                      onPointerCancel: _pinchUp,
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          await m.loadGallery();
+                          await m.rescan();
+                        },
+                        child: CustomScrollView(
+                          controller: _scroll,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
+                            if (m.selecting) _selectionBar(m) else const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                            ..._banners(m),
+                            ..._grid(m),
+                            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!m.selecting) _searchBar(m),
+                ],
               ),
             ),
           ),
@@ -151,104 +166,206 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _searchBar(AppModel m) {
     final cs = Theme.of(context).colorScheme;
-    return SliverAppBar(
-      floating: true,
-      snap: true,
-      toolbarHeight: 72,
-      titleSpacing: 12,
-      backgroundColor: cs.surface,
-      surfaceTintColor: Colors.transparent,
-      title: TextField(
-        controller: _text,
-        focusNode: _focus,
-        textInputAction: TextInputAction.search,
-        onSubmitted: _submit,
-        onChanged: _changed,
-        decoration: InputDecoration(
-          hintText: 'חפש… למשל פרלינים, ים בקיץ שעבר',
-          filled: true,
-          fillColor: cs.surfaceContainerHigh,
-          prefixIcon: m.searching
-              ? const Padding(
-                  padding: EdgeInsets.all(14),
-                  child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)),
-                )
-              : const Icon(Icons.search_rounded),
-          suffixIcon: _text.text.isEmpty && m.mode == Mode.gallery
-              ? null
-              : IconButton(icon: const Icon(Icons.close_rounded), onPressed: _clear, tooltip: 'נקה'),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+    final showRecent = m.recent.isNotEmpty && (_focus.hasFocus || m.mode == Mode.gallery);
+    return Material(
+      color: cs.surfaceContainer,
+      elevation: 3,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      focusNode: _focus,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: _submit,
+                      onChanged: _changed,
+                      decoration: InputDecoration(
+                        hintText: 'חפש… למשל פרלינים, ים בקיץ שעבר',
+                        filled: true,
+                        fillColor: cs.surfaceContainerHighest,
+                        prefixIcon: m.searching
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2.4),
+                                ),
+                              )
+                            : const Icon(Icons.search_rounded),
+                        suffixIcon: _text.text.isEmpty && m.mode == Mode.gallery
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.arrow_back_rounded),
+                                onPressed: _clear,
+                                tooltip: 'חזרה לגלריה',
+                              ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                    ),
+                  ),
+                  IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onSelected: (v) {
+                      switch (v) {
+                        case 'select':
+                          m.startSelecting();
+                        case 'scan':
+                          m.rescan();
+                        case 'cleanup':
+                          _push(const CleanupPage());
+                        case 'docs':
+                          _push(const DocumentsPage());
+                        case 'memories':
+                          m.setMemoriesReminder(!m.memoriesReminder);
+                        case 'dark':
+                          m.setTheme(ThemeMode.dark);
+                        case 'light':
+                          m.setTheme(ThemeMode.light);
+                        case 'system':
+                          m.setTheme(ThemeMode.system);
+                        case 'about':
+                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'select',
+                        child: ListTile(leading: Icon(Icons.checklist_rounded), title: Text('בחירת כמה תמונות')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'scan',
+                        child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'cleanup',
+                        child: ListTile(leading: Icon(Icons.cleaning_services_outlined), title: Text('ניקוי הגלריה')),
+                      ),
+                      const PopupMenuItem(
+                        value: 'docs',
+                        child: ListTile(leading: Icon(Icons.receipt_long_outlined), title: Text('מסמכים וקבלות')),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'memories',
+                        checked: m.memoriesReminder,
+                        child: const Text('תזכורת "ביום הזה" בבוקר'),
+                      ),
+                      const PopupMenuDivider(),
+                      CheckedPopupMenuItem(
+                        value: 'dark',
+                        checked: m.themeMode == ThemeMode.dark,
+                        child: const Text('מצב כהה'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'light',
+                        checked: m.themeMode == ThemeMode.light,
+                        child: const Text('מצב בהיר'),
+                      ),
+                      CheckedPopupMenuItem(
+                        value: 'system',
+                        checked: m.themeMode == ThemeMode.system,
+                        child: const Text('לפי הטלפון'),
+                      ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(
+                        value: 'about',
+                        child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (showRecent)
+                SizedBox(
+                  height: 44,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(top: 6, right: 4, left: 4),
+                    itemCount: m.recent.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, i) => ActionChip(
+                      avatar: const Icon(Icons.history_rounded, size: 16),
+                      label: Text(m.recent[i]),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        _text.text = m.recent[i];
+                        _submit(m.recent[i]);
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert_rounded),
-          onSelected: (v) {
-            switch (v) {
-              case 'select':
-                m.startSelecting();
-              case 'scan':
-                m.rescan();
-              case 'cleanup':
-                _push(const CleanupPage());
-              case 'docs':
-                _push(const DocumentsPage());
-              case 'memories':
-                m.setMemoriesReminder(!m.memoriesReminder);
-              case 'dark':
-                m.setTheme(ThemeMode.dark);
-              case 'light':
-                m.setTheme(ThemeMode.light);
-              case 'system':
-                m.setTheme(ThemeMode.system);
-              case 'about':
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
-            }
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(
-              value: 'select',
-              child: ListTile(leading: Icon(Icons.checklist_rounded), title: Text('בחירת כמה תמונות')),
-            ),
-            const PopupMenuItem(
-              value: 'scan',
-              child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
-            ),
-            const PopupMenuItem(
-              value: 'cleanup',
-              child: ListTile(leading: Icon(Icons.cleaning_services_outlined), title: Text('ניקוי הגלריה')),
-            ),
-            const PopupMenuItem(
-              value: 'docs',
-              child: ListTile(leading: Icon(Icons.receipt_long_outlined), title: Text('מסמכים וקבלות')),
-            ),
-            CheckedPopupMenuItem(
-              value: 'memories',
-              checked: m.memoriesReminder,
-              child: const Text('תזכורת "ביום הזה" בבוקר'),
-            ),
-            const PopupMenuDivider(),
-            CheckedPopupMenuItem(value: 'dark', checked: m.themeMode == ThemeMode.dark, child: const Text('מצב כהה')),
-            CheckedPopupMenuItem(
-              value: 'light',
-              checked: m.themeMode == ThemeMode.light,
-              child: const Text('מצב בהיר'),
-            ),
-            CheckedPopupMenuItem(
-              value: 'system',
-              checked: m.themeMode == ThemeMode.system,
-              child: const Text('לפי הטלפון'),
-            ),
-            const PopupMenuDivider(),
-            const PopupMenuItem(
-              value: 'about',
-              child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),
-            ),
-          ],
-        ),
-      ],
     );
+  }
+
+  Future<void> _voice() async {
+    _debounce?.cancel();
+    final heard = await Native.listen();
+    if (!mounted) return;
+    if (heard == null) {
+      toast(context, 'לא נמצא בטלפון זיהוי דיבור. אפשר להפעיל אותו בהגדרות של Google.');
+      return;
+    }
+    if (heard.trim().isEmpty) return;
+    _text.text = heard.trim();
+    _submit(heard);
+  }
+
+  // Pinch on the grid: two fingers apart for bigger photos, together for smaller.
+  final _pointers = <int, Offset>{};
+  double? _pinchStart;
+
+  double _spread() {
+    final p = _pointers.values.toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  void _pinchDown(PointerDownEvent e) {
+    _pointers[e.pointer] = e.position;
+    _pinchStart = _pointers.length == 2 ? _spread() : null;
+  }
+
+  void _pinchMove(PointerMoveEvent e) {
+    if (!_pointers.containsKey(e.pointer)) return;
+    _pointers[e.pointer] = e.position;
+    final start = _pinchStart;
+    if (_pointers.length != 2 || start == null || start < 1) return;
+    final ratio = _spread() / start;
+    final cols = _columns();
+    if (ratio > 1.3 && cols > 2) {
+      model.setColumns(cols - 1);
+      _pinchStart = _spread();
+      HapticFeedback.selectionClick();
+    } else if (ratio < 0.77 && cols < 8) {
+      model.setColumns(cols + 1);
+      _pinchStart = _spread();
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _pinchUp(PointerEvent e) {
+    _pointers.remove(e.pointer);
+    _pinchStart = _pointers.length == 2 ? _spread() : null;
+  }
+
+  int _columns() {
+    final width = MediaQuery.sizeOf(context).width;
+    return model.columns ?? (width / 130).floor().clamp(3, 8);
   }
 
   Widget _selectionBar(AppModel m) {
@@ -580,8 +697,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
       ];
     }
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = (width / 130).floor().clamp(3, 8);
+    final columns = _columns();
     SliverGrid grid(int from, int to) => SliverGrid(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,

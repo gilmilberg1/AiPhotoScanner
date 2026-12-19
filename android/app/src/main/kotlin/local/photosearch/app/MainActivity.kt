@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -33,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pendingAction: String? = null
     private var locationResult: MethodChannel.Result? = null
+    private var listenResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -197,6 +199,21 @@ class MainActivity : FlutterActivity() {
                 Memories.schedule(ctx)
                 result.success(true)
             }
+            "listen" -> {
+                val speak = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "מה לחפש?")
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                listenResult?.success("")
+                try {
+                    listenResult = result
+                    startActivityForResult(speak, 44)
+                } catch (e: ActivityNotFoundException) {
+                    listenResult = null
+                    result.success(null)
+                }
+            }
             "pendingAction" -> { result.success(pendingAction); pendingAction = null }
             "delete" -> {
                 val list = ids(call).distinct().take(3000)
@@ -309,6 +326,12 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Activity result API is not used by Flutter's activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 44) {
+            val heard = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            listenResult?.success(if (resultCode == RESULT_OK) heard ?: "" else "")
+            listenResult = null
+            return
+        }
         if (requestCode != 42) return
         val result = deleteResult ?: return
         deleteResult = null
