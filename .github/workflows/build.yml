@@ -98,7 +98,15 @@ jobs:
           cat > notes.md <<NOTES
           PhotoSearch ${APP_VERSION}.${GITHUB_RUN_NUMBER}: offline Hebrew photo search (MobileCLIP-S0 + on-device translation), gallery cleanup suggestions, documents album, time and place search, on this day.
 
-          Download on the phone: PhotoSearch.apk below. Signing key: ${KEY_KIND}.
+          Download on the phone: PhotoSearch.apk below. It installs over the previous version and keeps the scan.
           NOTES
-          gh release create "$TAG" PhotoSearch.apk --target "$GITHUB_SHA" \
-            --title "PhotoSearch ${APP_VERSION}.${GITHUB_RUN_NUMBER}" --notes-file notes.md --latest
+          if [ "$KEY_KIND" = "permanent" ]; then
+            gh release create "$TAG" PhotoSearch.apk --target "$GITHUB_SHA" \
+              --title "PhotoSearch ${APP_VERSION}.${GITHUB_RUN_NUMBER}" --notes-file notes.md --latest
+          else
+            # Without the app's permanent key here, the build waits as a draft and is
+            # re-signed with the permanent key outside CI (tool/sign_release.sh), so
+            # every published version installs over the one before.
+            gh release create "$TAG" PhotoSearch.apk --target "$GITHUB_SHA" --draft \
+              --title "PhotoSearch ${APP_VERSION}.${GITHUB_RUN_NUMBER}" --notes-file notes.md
+          fi
