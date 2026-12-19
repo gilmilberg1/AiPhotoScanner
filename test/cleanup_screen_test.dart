@@ -84,6 +84,8 @@ void main() {
             'places': Float32List(10),
             'pairs': Int32List.fromList([0, 1, 9700]),
             'unscanned': 0,
+            'faces': Int32List(5),
+            'people': ['', '', '', '', ''],
           };
         case 'delete':
           return {

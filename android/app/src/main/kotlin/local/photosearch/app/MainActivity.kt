@@ -136,7 +136,11 @@ class MainActivity : FlutterActivity() {
                 )
                 result.success(true)
             }
-            "photos" -> bg(result) { Photos.list(ctx).let { l -> LongArray(l.size) { l[it].id } } }
+            "photos" -> bg(result) {
+                Photos.list(ctx).let { l ->
+                    mapOf("ids" to LongArray(l.size) { l[it].id }, "dates" to LongArray(l.size) { l[it].date })
+                }
+            }
             "thumb" -> bg(result) { Photos.thumb(ctx, id(call), call.argument<Int>("size") ?: 256) }
             "image" -> bg(result) { Photos.image(ctx, id(call), call.argument<Int>("max") ?: 2048) }
             "info" -> bg(result) { Photos.info(ctx, id(call)) }

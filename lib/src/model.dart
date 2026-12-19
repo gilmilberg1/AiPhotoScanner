@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'cleanup_logic.dart';
 import 'native.dart';
+import 'people.dart';
 import 'search.dart';
 import 'tokenizer.dart';
 import 'when_where.dart';
@@ -17,6 +18,13 @@ class AppModel extends ChangeNotifier {
   String access = 'unknown';
   ScanState scan = const ScanState();
   List<int> gallery = const [];
+
+  /// When each gallery photo was taken (ms), parallel to [gallery].
+  List<int> galleryDates = const [];
+
+  /// People found in the photos.
+  PeopleSummary people = PeopleSummary.empty;
+  bool peopleLoading = false;
   bool galleryLoaded = false;
 
   Mode mode = Mode.gallery;
@@ -98,6 +106,7 @@ class AppModel extends ChangeNotifier {
     final pending = await Native.pendingAction();
     await refreshAccess(startScan: true);
     unawaited(loadMemories());
+    unawaited(loadPeople());
     if (pending != null) _action(pending);
   }
 
@@ -105,6 +114,50 @@ class AppModel extends ChangeNotifier {
     pendingAction = a;
     if (a == 'memories') unawaited(loadMemories());
     notifyListeners();
+  }
+
+  Future<void> loadPeople() async {
+    if (access == 'none' || peopleLoading) return;
+    peopleLoading = true;
+    try {
+      people = PeopleSummary.from(await Native.people());
+    } catch (_) {
+      // Keep what we had.
+    } finally {
+      peopleLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Names a group of faces (or renames a person); the same name joins them.
+  Future<void> namePerson(String id, String name) async {
+    await Native.nameGroup(id, name);
+    _analysisStale = true;
+    await loadPeople();
+  }
+
+  /// "Is this the same person?"
+  Future<void> answerSame(SameQuestion q, bool same) async {
+    people = PeopleSummary(people.people, people.groups, [
+      for (final x in people.questions)
+        if (x.group != q.group || x.person != q.person) x,
+    ]);
+    notifyListeners();
+    await Native.answerSame(q.group, q.person, same);
+    _analysisStale = true;
+    await loadPeople();
+  }
+
+  Future<void> notHim(String person, int photo) async {
+    await Native.notHim(person, photo);
+    _analysisStale = true;
+    await loadPeople();
+  }
+
+  Future<void> forgetPerson(String person) async {
+    await Native.forgetPerson(person);
+    _analysisStale = true;
+    await loadPeople();
   }
 
   Future<void> loadMemories() async {
@@ -239,6 +292,7 @@ class AppModel extends ChangeNotifier {
       _analysisStale = true;
       unawaited(loadGallery());
       unawaited(loadMemories());
+      unawaited(loadPeople());
       // Re-run the search so it covers the photos scanned since.
       if (mode == Mode.search && query.isNotEmpty && s.indexed > _indexedAtSearch) {
         unawaited(search(query, quiet: true));
@@ -267,9 +321,12 @@ class AppModel extends ChangeNotifier {
 
   Future<void> loadGallery() async {
     try {
-      gallery = await Native.photos();
+      final (ids, dates) = await Native.photos();
+      gallery = ids;
+      galleryDates = dates;
     } catch (_) {
       gallery = const [];
+      galleryDates = const [];
     }
     galleryLoaded = true;
     notifyListeners();
@@ -292,8 +349,13 @@ class AppModel extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      final ww = parseWhenWhere(q);
-      final filter = ww.toFilter();
+      // A named person ("נועה בים") narrows the search to their photos.
+      final who = people.nameIn(q);
+      final ww = parseWhenWhere(who?.$2 ?? q);
+      final filter = <String, Object>{
+        ...?ww.toFilter(),
+        if (who != null) 'ids': Int64List.fromList(who.$1.photos),
+      };
       var tokens = <Int32List>[];
       var shown = '';
       if (ww.rest.isNotEmpty) {
@@ -303,7 +365,7 @@ class AppModel extends ChangeNotifier {
         shown = built.shown;
       }
       _indexedAtSearch = scan.indexed;
-      final r = await Native.searchText(tokens, filter: filter);
+      final r = await Native.searchText(tokens, filter: filter.isEmpty ? null : filter);
       if (seq != _seq) return;
       mode = Mode.search;
       similarTo = null;
@@ -311,7 +373,7 @@ class AppModel extends ChangeNotifier {
       scores = r.scores;
       strong = tokens.isEmpty ? r.ids.length : strongCount(r.scores);
       searchedFor = shown;
-      filterLabel = ww.label;
+      filterLabel = [if (who != null) who.$1.name, if (ww.label.isNotEmpty) ww.label].join(' · ');
       needLocation = ww.place != null && !scan.location;
       message = null;
       if (needLocation) {
@@ -322,8 +384,8 @@ class AppModel extends ChangeNotifier {
         message =
             'עדיין לא ברור לי איפה הבית: צריך לפחות 15 תמונות עם מיקום מאותו מקום. '
             'אם הסריקה עוד רצה, נסה שוב כשתסתיים.';
-      } else if (r.ids.isEmpty && filter != null) {
-        message = 'לא מצאתי תמונות מ${ww.label}.';
+      } else if (r.ids.isEmpty && filter.isNotEmpty) {
+        message = 'לא מצאתי תמונות מתאימות.';
       } else if (r.ids.isEmpty) {
         message = 'עדיין אין תמונות סרוקות. הסריקה תמשיך ברקע.';
       } else if (ww.place != null && r.noPlace > 0) {

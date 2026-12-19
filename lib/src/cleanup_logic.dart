@@ -106,7 +106,11 @@ class Analysis {
     required this.places,
     required this.pairs,
     this.unscanned = 0,
-  }) : _row = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+    List<int>? faces,
+    List<List<String>>? people,
+  }) : faces = faces ?? List<int>.filled(ids.length, -1),
+       people = people ?? List<List<String>>.filled(ids.length, const []),
+       _row = {for (var i = 0; i < ids.length; i++) ids[i]: i};
 
   factory Analysis.from(Map m) => Analysis(
     ids: List<int>.from(m['ids'] as List),
@@ -122,6 +126,13 @@ class Analysis {
     places: Float32List.fromList(List<double>.from(m['places'] as List)),
     pairs: Int32List.fromList(List<int>.from(m['pairs'] as List)),
     unscanned: (m['unscanned'] as num?)?.toInt() ?? 0,
+    faces: m['faces'] == null ? null : List<int>.from(m['faces'] as List),
+    people: m['people'] == null
+        ? null
+        : [
+            for (final p in (m['people'] as List))
+              (p as String).isEmpty ? const <String>[] : p.split(','),
+          ],
   );
 
   final List<int> ids;
@@ -139,7 +150,25 @@ class Analysis {
   /// (row i, row j, likeness x 10000) triples.
   final Int32List pairs;
   final int unscanned;
+
+  /// Faces in each photo (-1 = not looked at yet).
+  final List<int> faces;
+
+  /// Named people in each photo (person ids).
+  final List<List<String>> people;
   final Map<int, int> _row;
+
+  /// Whether a photo may show someone: it has faces, or was not checked yet.
+  /// Such photos are never marked for deletion in advance.
+  bool mayShowPeople(int id) {
+    final r = _row[id];
+    return r == null || faces[r] != 0;
+  }
+
+  List<String> peopleIn(int id) {
+    final r = _row[id];
+    return r == null ? const [] : people[r];
+  }
 
   int get length => ids.length;
   int? row(int id) => _row[id];
@@ -311,6 +340,7 @@ class Analysis {
       l.sort((a, b) => sizes[_row[b]!].compareTo(sizes[_row[a]!]));
     }
     return Suggestions(
+      faceCount: (id) => faces[_row[id] ?? 0],
       duplicates: duplicates(kept: kept),
       bad: bad,
       screenshots: shots,
@@ -372,19 +402,26 @@ class Analysis {
       places: pl,
       pairs: Int32List.fromList(pr),
       unscanned: unscanned,
+      faces: pick(faces),
+      people: pick(people),
     );
   }
 }
 
 class Suggestions {
   Suggestions({
+    int Function(int id)? faceCount,
     required this.duplicates,
     required this.bad,
     required this.screenshots,
     required this.oldScreenshots,
     required this.whatsapp,
     required this.documents,
-  });
+  }) : _faces = faceCount ?? ((_) => 0);
+
+  /// Faces in a photo (-1 = not looked at yet). Photos that show people, or
+  /// may, are never marked in advance; screenshots only when they show none.
+  final int Function(int id) _faces;
 
   final List<DupGroup> duplicates;
   final Map<Bad, List<int>> bad;
@@ -400,17 +437,11 @@ class Suggestions {
     1 => {for (final l in bad.values) ...l},
     2 => {...oldScreenshots},
     _ => {...?whatsapp[WaKind.greeting], ...?whatsapp[WaKind.meme]},
-  };
+  }.where((id) => tab == 2 ? _faces(id) <= 0 : _faces(id) == 0).toSet();
 
   /// What is ticked when the screen opens: the extra copies, the bad photos,
   /// screenshots older than a month, and WhatsApp greetings and memes.
-  Set<int> preselected() => {
-    for (final g in duplicates) ...g.extra,
-    for (final l in bad.values) ...l,
-    ...oldScreenshots,
-    ...?whatsapp[WaKind.greeting],
-    ...?whatsapp[WaKind.meme],
-  };
+  Set<int> preselected() => {for (var t = 0; t < 4; t++) ...preselectedIn(t)};
 }
 
 /// "12.3 MB", "850 KB", "1.2 GB".

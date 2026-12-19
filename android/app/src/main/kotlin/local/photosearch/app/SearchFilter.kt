@@ -15,6 +15,7 @@ class SearchFilter private constructor(
     private val dates: Map<Long, Long>,
     private val gps: Map<Long, FloatArray>,
     private val home: DoubleArray?,
+    private val only: Set<Long>?,
 ) {
     private fun dateOk(id: Long): Boolean {
         if (ranges.isEmpty()) return true
@@ -38,7 +39,7 @@ class SearchFilter private constructor(
         }
     }
 
-    fun allow(id: Long): Boolean = dateOk(id) && placeOk(id)
+    fun allow(id: Long): Boolean = (only == null || id in only) && dateOk(id) && placeOk(id)
 
     /** Extra facts for the screen: photos of that time with no place, and whether home is known. */
     fun info(): Map<String, Any?> {
@@ -61,7 +62,13 @@ class SearchFilter private constructor(
                 else -> LongArray(0)
             }
             val place = m["place"] as String?
-            if (ranges.isEmpty() && place == null) return null
+            val only: Set<Long>? = when (val o = m["ids"]) {
+                is LongArray -> o.toHashSet()
+                is IntArray -> o.map { it.toLong() }.toHashSet()
+                is List<*> -> o.map { (it as Number).toLong() }.toHashSet()
+                else -> null
+            }
+            if (ranges.isEmpty() && place == null && only == null) return null
             val dates = HashMap<Long, Long>()
             for (it in Library.all(ctx)) dates[it.id] = it.date
             val gps = HashMap<Long, FloatArray>()
@@ -84,7 +91,7 @@ class SearchFilter private constructor(
                 (m["lat"] as Number?)?.toDouble() ?: 0.0,
                 (m["lon"] as Number?)?.toDouble() ?: 0.0,
                 (m["km"] as Number?)?.toDouble() ?: 2.0,
-                dates, gps, home,
+                dates, gps, home, only,
             )
         }
     }

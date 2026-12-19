@@ -36,6 +36,8 @@ class ScanState {
     this.indexed = 0,
     this.error,
     this.location = false,
+    this.facesTotal = 0,
+    this.facesDone = 0,
   });
 
   factory ScanState.from(Map m) => ScanState(
@@ -46,6 +48,8 @@ class ScanState {
     indexed: (m['indexed'] as num?)?.toInt() ?? 0,
     error: m['error'] as String?,
     location: m['location'] == true,
+    facesTotal: (m['facesTotal'] as num?)?.toInt() ?? 0,
+    facesDone: (m['facesDone'] as num?)?.toInt() ?? 0,
   );
 
   final bool running;
@@ -54,6 +58,10 @@ class ScanState {
 
   /// Whether Android lets the app read where photos were taken.
   final bool location;
+
+  /// Second pass: looking for faces.
+  final int facesTotal, facesDone;
+  bool get findingFaces => running && facesTotal > 0 && facesDone < facesTotal;
   double? get fraction => total == 0 ? null : done / total;
 }
 
@@ -72,7 +80,13 @@ class Native {
   static Future<String> requestAccess() async => await _ch.invokeMethod<String>('requestAccess') ?? 'none';
   static Future<void> openSettings() => _ch.invokeMethod('openSettings');
 
-  static Future<List<int>> photos() async => List<int>.from(await _ch.invokeMethod('photos') as List);
+  /// Every photo newest first, with when it was taken (ms).
+  static Future<(List<int>, List<int>)> photos() async {
+    final m = await _ch.invokeMethod<Object>('photos');
+    if (m is List) return (List<int>.from(m), const <int>[]);
+    final map = (m as Map?) ?? const {};
+    return (List<int>.from(map['ids'] as List? ?? const []), List<int>.from(map['dates'] as List? ?? const []));
+  }
   static Future<Uint8List?> thumb(int id, int size) => _ch.invokeMethod<Uint8List>('thumb', {'id': id, 'size': size});
   static Future<Uint8List?> image(int id, int max) => _ch.invokeMethod<Uint8List>('image', {'id': id, 'max': max});
   static Future<Map> info(int id) async => await _ch.invokeMethod<Map>('info', {'id': id}) ?? const {};
@@ -123,6 +137,18 @@ class Native {
   /// Hebrew speech to text through Android's own recogniser. Returns null
   /// when the phone has none, '' when nothing was heard.
   static Future<String?> listen() => _ch.invokeMethod<String>('listen');
+
+  /// People found in the photos: see PeopleSummary.from.
+  static Future<Map> people() async => await _ch.invokeMethod<Map>('people') ?? const {};
+  static Future<void> nameGroup(String id, String name) =>
+      _ch.invokeMethod('nameGroup', {'id': id, 'name': name});
+  static Future<void> answerSame(String group, String person, bool same) =>
+      _ch.invokeMethod('answerSame', {'group': group, 'person': person, 'same': same});
+  static Future<void> notHim(String person, int photo) =>
+      _ch.invokeMethod('notHim', {'person': person, 'id': photo});
+  static Future<void> forgetPerson(String person) => _ch.invokeMethod('forgetPerson', {'person': person});
+  static Future<Uint8List?> faceCrop(int photo, List<double> box, int size) =>
+      _ch.invokeMethod<Uint8List>('faceCrop', {'id': photo, 'box': Float32List.fromList(box), 'size': size});
 
   static Future<bool> requestLocation() async => await _ch.invokeMethod<bool>('requestLocation') ?? false;
   static Future<Ranked> similar(int id) async => _ranked(await _ch.invokeMethod('similar', {'id': id}));

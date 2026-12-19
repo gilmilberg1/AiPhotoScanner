@@ -30,6 +30,7 @@ Analysis fake(
     ]),
     places: Float32List(p.length * 2),
     pairs: Int32List.fromList(pairs),
+    faces: [for (final x in p) x.kind == 'photo' && x.id == 6 ? 2 : 0],
   );
 }
 
@@ -227,6 +228,26 @@ void main() {
     expect(pre, isNot(contains(2)));
     expect(pre, isNot(contains(16)));
     expect(pre, isNot(contains(15)));
+  });
+
+  test('photos with faces, or not checked for faces yet, are never marked in advance', () {
+    final unknown = Analysis(
+      ids: a.ids, kinds: a.kinds, chances: a.chances, dates: a.dates, sizes: a.sizes, widths: a.widths,
+      heights: a.heights, paths: a.paths, names: a.names, stats: a.stats, places: a.places, pairs: a.pairs,
+    );
+    final s = unknown.suggest(now: DateTime(2026, 12, 19));
+    // Screenshots may still be marked; nothing else is until faces are checked.
+    expect(s.preselected(), {10, 11});
+    final withFace = Analysis(
+      ids: a.ids, kinds: a.kinds, chances: a.chances, dates: a.dates, sizes: a.sizes, widths: a.widths,
+      heights: a.heights, paths: a.paths, names: a.names, stats: a.stats, places: a.places, pairs: a.pairs,
+      faces: [for (final id in a.ids) id == 1 || id == 13 || id == 10 ? 1 : 0],
+    );
+    final p = withFace.suggest(now: DateTime(2026, 12, 19)).preselected();
+    expect(p, isNot(contains(1)));
+    expect(p, isNot(contains(13)));
+    expect(p, isNot(contains(10)));
+    expect(p, containsAll([3, 7, 11, 14]));
   });
 
   test('a group kept whole is not suggested again', () {
