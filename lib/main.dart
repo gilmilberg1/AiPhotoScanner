@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'src/home.dart';
 import 'src/model.dart';
+import 'src/ui.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,23 +33,6 @@ Stream<LicenseEntry> _licenses() async* {
   );
 }
 
-ThemeData _theme(Brightness b) {
-  final cs = ColorScheme.fromSeed(
-    seedColor: const Color(0xFF3D6BB3),
-    brightness: b,
-    surface: b == Brightness.dark ? const Color(0xFF111418) : null,
-  );
-  return ThemeData(
-    colorScheme: cs,
-    useMaterial3: true,
-    scaffoldBackgroundColor: cs.surface,
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {TargetPlatform.android: PredictiveBackPageTransitionsBuilder()},
-    ),
-  );
-}
-
 class PhotoSearchApp extends StatelessWidget {
   const PhotoSearchApp({super.key});
 
@@ -62,8 +46,8 @@ class PhotoSearchApp extends StatelessWidget {
         locale: const Locale('he'),
         supportedLocales: const [Locale('he'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: _theme(Brightness.light),
-        darkTheme: _theme(Brightness.dark),
+        theme: appTheme(Brightness.light),
+        darkTheme: appTheme(Brightness.dark),
         themeMode: model.themeMode,
         home: const HomePage(),
       ),

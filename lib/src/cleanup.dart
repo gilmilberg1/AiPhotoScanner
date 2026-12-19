@@ -7,7 +7,9 @@ import 'cleanup_logic.dart';
 import 'home.dart' show count;
 import 'model.dart';
 import 'native.dart';
+import 'people.dart';
 import 'thumbs.dart';
+import 'ui.dart';
 import 'viewer.dart';
 
 /// Suggests photos to delete. Nothing is deleted until the user presses the
@@ -29,6 +31,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       if (!_tabs.indexIsChanging) setState(() {});
     });
   Suggestions? _seeded;
+  String? _person; // null: everyone, '-': no people, else a person id
   bool _deleting = false;
 
   Set<int> get _selected => _marks[_tabs.index];
@@ -58,21 +61,6 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
         _marks[t].retainAll(_tabIds(s, t));
       }
     }
-  }
-
-  /// Deletes only what is marked in this one group or section.
-  Widget _deleteHere(List<int> ids, String label) {
-    final marked = [
-      for (final id in ids)
-        if (_selected.contains(id)) id,
-    ];
-    final cs = Theme.of(context).colorScheme;
-    return TextButton.icon(
-      style: TextButton.styleFrom(foregroundColor: cs.error),
-      onPressed: marked.isEmpty || _deleting ? null : () => _delete(marked),
-      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-      label: Text(marked.isEmpty ? label : '$label (${count(marked.length)})'),
-    );
   }
 
   void _unmarkAll() {
@@ -108,7 +96,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
   bool _dragTo = true;
   Set<int> _dragBase = {};
 
-  Widget _tile(List<int> ids, int i, {String? badge, Color? badgeColor}) {
+  Widget _tile(List<int> ids, int i, {bool best = false}) {
     final id = ids[i];
     return MetaData(
       metaData: _Spot(ids, i),
@@ -116,8 +104,9 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       child: _PickTile(
         id: id,
         selected: _selected.contains(id),
-        badge: badge,
-        badgeColor: badgeColor,
+        best: best,
+        face: _hasFace(id),
+        name: _personName(id),
         onTap: () => _toggle(id),
         onOpen: () => _open(ids, i),
         onLongPressStart: (_) {
@@ -258,273 +247,374 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       builder: (context, _) {
         final s = model.suggestions;
         if (s != null) _seed(s);
-        final tabs = s == null
-            ? const <Tab>[]
-            : [
-                Tab(text: 'כפולות ודומות (${count(s.duplicates.fold(0, (n, g) => n + g.extra.length))})'),
-                Tab(text: 'לא מוצלחות (${count(s.bad.values.fold(0, (n, l) => n + l.length))})'),
-                Tab(text: 'צילומי מסך (${count(s.screenshots.length)})'),
-                Tab(text: 'וואטסאפ (${count(s.whatsapp.values.fold(0, (n, l) => n + l.length))})'),
-              ];
         final body = s == null
             ? _loading()
             : TabBarView(
                 controller: _tabs,
                 children: [
                   _duplicates(s),
-                  _sections([
-                    ('מטושטשות', s.bad[Bad.blurry]!),
-                    ('כהות מדי', s.bad[Bad.dark]!),
-                    ('צולמו בטעות (רצפה, כיס, אצבע)', s.bad[Bad.accident]!),
-                  ], intro: 'הצעות לפי חדות ותאורה. כדאי להעיף מבט לפני שמוחקים.'),
-                  _sections([
+                  _sections(0, [
+                    (Icons.blur_on_rounded, 'מטושטשות', s.bad[Bad.blurry]!),
+                    (Icons.brightness_3_rounded, 'כהות מדי', s.bad[Bad.dark]!),
+                    (Icons.back_hand_outlined, 'צולמו בטעות', s.bad[Bad.accident]!),
+                  ]),
+                  _sections(1, [
                     (
-                      'צילומי מסך מלפני יותר מחודש',
+                      Icons.history_rounded,
+                      'מלפני יותר מחודש',
                       [
                         for (final id in s.screenshots)
                           if (s.oldScreenshots.contains(id)) id,
                       ],
                     ),
                     (
-                      'צילומי מסך מהחודש האחרון',
+                      Icons.schedule_rounded,
+                      'מהחודש האחרון',
                       [
                         for (final id in s.screenshots)
                           if (!s.oldScreenshots.contains(id)) id,
                       ],
                     ),
-                  ], intro: 'מהישן לחדש. קבלות ומסמכים לא מסומנים מראש.'),
-                  _sections(
-                    [
-                      ('ברכות ("בוקר טוב", חגים)', s.whatsapp[WaKind.greeting]!),
-                      ('ממים ובדיחות', s.whatsapp[WaKind.meme]!),
-                      ('שאר התמונות שהתקבלו בוואטסאפ', s.whatsapp[WaKind.other]!),
-                    ],
-                    intro:
-                        'וואטסאפ לא שומר סימון "הועבר" בקובץ, אז הזיהוי לפי התוכן. '
-                        'תמונות ששלחת בעצמך לא מוצגות כאן.',
-                  ),
+                  ]),
+                  _sections(2, [
+                    (Icons.local_florist_outlined, 'ברכות וחגים', s.whatsapp[WaKind.greeting]!),
+                    (Icons.sentiment_very_satisfied_outlined, 'ממים ובדיחות', s.whatsapp[WaKind.meme]!),
+                    (Icons.forum_outlined, 'שאר התמונות שהתקבלו', s.whatsapp[WaKind.other]!),
+                  ]),
                 ],
               );
         return Scaffold(
           appBar: AppBar(
             title: const Text('ניקוי הגלריה'),
             actions: [
-              if (s != null)
-                IconButton(
-                  tooltip: 'אחת-אחת',
-                  icon: const Icon(Icons.style_outlined),
-                  onPressed: () => _review(_tabIds(s, _tabs.index)),
-                ),
-              if (s != null)
-                IconButton(
-                  tooltip: 'בטל את כל הסימונים בלשונית',
-                  icon: const Icon(Icons.deselect_rounded),
-                  onPressed: _selected.isEmpty ? null : _unmarkAll,
-                ),
+              IconButton(tooltip: 'איך זה עובד', icon: const Icon(Icons.help_outline_rounded), onPressed: _help),
               IconButton(
-                tooltip: 'נתח מחדש',
+                tooltip: 'בדוק שוב',
                 icon: const Icon(Icons.refresh_rounded),
                 onPressed: model.analyzing ? null : () => model.analyze(force: true),
               ),
             ],
             bottom: s == null
                 ? null
-                : TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: tabs),
+                : PreferredSize(
+                    preferredSize: Size.fromHeight(_peopleChips().isEmpty ? 56 : 104),
+                    child: Column(
+                      children: [
+                        TabBar(
+                          controller: _tabs,
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          tabs: [
+                            _tab(Icons.filter_none_rounded, 'כפולות', _dupCount(s)),
+                            _tab(Icons.blur_on_rounded, 'לא מוצלחות', s.bad.values.fold(0, (n, l) => n + l.length)),
+                            _tab(Icons.screenshot_outlined, 'צילומי מסך', s.screenshots.length),
+                            _tab(Icons.chat_outlined, 'וואטסאפ', s.whatsapp.values.fold(0, (n, l) => n + l.length)),
+                          ],
+                        ),
+                        if (_peopleChips().isNotEmpty)
+                          SizedBox(
+                            height: 48,
+                            child: ListView(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 6),
+                              children: _peopleChips(),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
           ),
           body: body,
-          bottomNavigationBar: _bottom(),
+          bottomNavigationBar: s == null ? null : _bottom(),
         );
       },
+    );
+  }
+
+  int _dupCount(Suggestions s) => s.duplicates.fold(0, (n, g) => n + g.extra.length);
+
+  Widget _tab(IconData icon, String label, int n) => Tab(
+    height: 48,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label), const SizedBox(width: 6), _CountPill(n)],
+    ),
+  );
+
+  /// Filter by person: everyone, only photos with no people, or one named person.
+  List<Widget> _peopleChips() {
+    final named = model.people.people.where((p) => p.named).toList();
+    if (named.isEmpty) return const [];
+    Widget chip(String? key, String label, {Widget? avatar}) => Padding(
+      padding: const EdgeInsetsDirectional.only(end: Gap.s),
+      child: ChoiceChip(
+        avatar: avatar,
+        label: Text(label),
+        selected: _person == key,
+        showCheckmark: false,
+        onSelected: (_) => setState(() => _person = key),
+      ),
+    );
+    return [
+      chip(null, 'כולם'),
+      chip('-', 'בלי אנשים', avatar: const Icon(Icons.landscape_outlined, size: 18)),
+      for (final p in named) chip(p.id, p.name, avatar: ClipOval(child: FaceAvatar(p.cover, size: 24))),
+    ];
+  }
+
+  List<int> _filter(List<int> ids) {
+    final p = _person;
+    final a = model.analysis;
+    if (p == null || a == null) return ids;
+    if (p == '-') {
+      return [
+        for (final id in ids)
+          if (!a.mayShowPeople(id)) id,
+      ];
+    }
+    return [
+      for (final id in ids)
+        if (a.peopleIn(id).contains(p)) id,
+    ];
+  }
+
+  bool _hasFace(int id) {
+    final a = model.analysis;
+    final r = a?.row(id);
+    return r != null && a!.faces[r] > 0;
+  }
+
+  String? _personName(int id) {
+    final a = model.analysis;
+    if (a == null) return null;
+    for (final pid in a.peopleIn(id)) {
+      final p = model.people.byId(pid);
+      if (p != null && p.named) return p.name;
+    }
+    return null;
+  }
+
+  void _help() {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    Widget row(IconData icon, Color color, String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: color.withValues(alpha: 0.14),
+            child: Icon(icon, size: 20, color: color),
+          ),
+          const SizedBox(width: Gap.m),
+          Expanded(child: Text(text, style: t.bodyLarge)),
+        ],
+      ),
+    );
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('איך הניקוי עובד', style: t.titleLarge),
+              const SizedBox(height: Gap.m),
+              row(Icons.delete_rounded, cs.error, 'פח אדום: התמונה תימחק. לחיצה מבטלת.'),
+              row(Icons.star_rounded, cs.primary, 'כוכב: התמונה הכי טובה בקבוצה, נשארת.'),
+              row(Icons.face_rounded, cs.tertiary, 'תמונות עם אנשים אף פעם לא מסומנות מראש.'),
+              row(Icons.swipe_rounded, cs.secondary, 'לחיצה ארוכה וגרירה מסמנות כמה בבת אחת.'),
+              row(Icons.verified_user_outlined, cs.secondary, 'שום דבר לא נמחק בלי האישור של אנדרואיד.'),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   Widget _loading() {
-    final t = Theme.of(context).textTheme;
     final err = model.analyzeError;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (err == null) const CircularProgressIndicator(),
-            const SizedBox(height: 20),
-            Text(
-              err == null ? 'בודק את התמונות…' : 'הבדיקה נכשלה: $err',
-              style: t.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              err == null ? 'מחפש כפולות, תמונות לא מוצלחות וצילומי מסך. בפעם הראשונה זה יכול לקחת חצי דקה.' : '',
-              textAlign: TextAlign.center,
-            ),
-            if (err != null) TextButton(onPressed: () => model.analyze(force: true), child: const Text('נסה שוב')),
-          ],
-        ),
-      ),
+    if (err != null) {
+      return EmptyState(
+        icon: Icons.error_outline_rounded,
+        title: 'הבדיקה נכשלה',
+        subtitle: err,
+        action: FilledButton.tonal(onPressed: () => model.analyze(force: true), child: const Text('נסה שוב')),
+      );
+    }
+    return const EmptyState(
+      icon: Icons.auto_awesome_rounded,
+      title: 'בודק את התמונות…',
+      subtitle: 'מחפש כפולות, תמונות לא מוצלחות וצילומי מסך',
+      action: SizedBox(width: 160, child: LinearProgressIndicator()),
     );
   }
 
-  Widget? _bottom() {
+  /// The delete button shows only when something in this tab is marked.
+  Widget _bottom() {
     final cs = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
     final n = _selected.length;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (model.freedBytes > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  'עד היום פינית ${bytesText(model.freedBytes)}',
-                  style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      child: n == 0
+          ? const SizedBox(width: double.infinity)
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
+                child: Row(
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'בטל את כל הסימונים בלשונית',
+                      onPressed: _unmarkAll,
+                      icon: const Icon(Icons.deselect_rounded),
+                    ),
+                    const SizedBox(width: Gap.s),
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: cs.error,
+                          foregroundColor: cs.onError,
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        onPressed: _deleting ? null : _delete,
+                        icon: _deleting
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.delete_outline_rounded),
+                        label: Text('מחק ${count(n)} · ${bytesText(_bytes(_selected))}'),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: cs.error,
-                  foregroundColor: cs.onError,
-                  minimumSize: const Size.fromHeight(52),
-                ),
-                onPressed: n == 0 || _deleting ? null : _delete,
-                icon: _deleting
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.delete_outline_rounded),
-                label: Text(n == 0 ? 'סמן תמונות למחיקה' : 'מחק ${count(n)} מסומנות · ${bytesText(_bytes(_selected))}'),
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _note(String text) {
+  /// One compact card at the top of each tab: how much can go, and the
+  /// tab's actions as icons.
+  Widget _summary(List<int> ids, String hint) {
     final cs = Theme.of(context).colorScheme;
-    final a = model.analysis;
-    final scanning = model.scan.running;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Text(
-        [
-          text,
-          if (scanning || (a?.unscanned ?? 0) > 0) 'הסריקה עוד לא הסתיימה, אז חלק מהתמונות עוד לא נבדקו.',
-          'תמונה עם פח אדום מסומנת למחיקה; לחיצה עליה מבטלת. לחיצה ארוכה וגרירה מסמנות כמה בבת אחת. '
-              'הסמל בפינה פותח את התמונה, וכפתור הכרטיסים למעלה עובר עליהן אחת-אחת.',
-        ].join(' '),
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-      ),
-    );
-  }
-
-  Widget _empty(String text) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge),
-    ),
-  );
-
-  Widget _duplicates(Suggestions s) {
-    if (s.duplicates.isEmpty) return _empty('לא מצאתי תמונות כפולות או דומות מאוד.');
     final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 16),
-      itemCount: s.duplicates.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return _note(
-            'בכל קבוצה התמונה הטובה ביותר מסומנת "לשמור", והשאר מסומנות למחיקה. '
-            'כדי להשאיר קבוצה שלמה, לחץ "לשמור את כולן".',
-          );
-        }
-        final g = s.duplicates[i - 1];
-        final saving = _bytes(g.extra);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${count(g.ids.length)} תמונות דומות · אפשר לפנות ${bytesText(saving)}', style: t.titleSmall),
-              Wrap(
-                spacing: 4,
+    final a = model.analysis;
+    final scanning = model.scan.running || (a?.unscanned ?? 0) > 0;
+    final marked = ids.where(_selected.contains).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, Gap.xs),
+      child: Column(
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.s, Gap.m),
+              child: Row(
                 children: [
-                  TextButton.icon(
-                    onPressed: () => _keepGroup(g.ids),
-                    icon: const Icon(Icons.done_all_rounded, size: 18),
-                    label: const Text('לשמור את כולן'),
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: cs.primaryContainer,
+                    child: Icon(Icons.cleaning_services_outlined, color: cs.onPrimaryContainer),
                   ),
-                  _deleteHere(g.ids, 'מחק את הקבוצה הזו'),
+                  const SizedBox(width: Gap.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${count(ids.length)} הצעות · ${bytesText(_bytes(ids))}', style: t.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          model.freedBytes > 0
+                              ? '$marked מסומנות · פינית עד היום ${bytesText(model.freedBytes)}'
+                              : '$marked מסומנות למחיקה',
+                          style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'אחת-אחת',
+                    onPressed: ids.isEmpty ? null : () => _review(ids),
+                    icon: const Icon(Icons.style_outlined),
+                  ),
                 ],
               ),
-              const SizedBox(height: 2),
-              SizedBox(
-                height: 118,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: g.ids.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (context, j) {
-                    final id = g.ids[j];
-                    return SizedBox(
-                      width: 118,
-                      child: _tile(g.ids, j, badge: id == g.keep ? 'לשמור' : null, badgeColor: cs.primary),
-                    );
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
+          if (scanning)
+            const Padding(
+              padding: EdgeInsets.only(top: Gap.s),
+              child: StatusCard(
+                icon: Icons.hourglass_top_rounded,
+                title: 'הסריקה עוד רצה',
+                subtitle: 'חלק מהתמונות עוד לא נבדקו',
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.s),
+            child: HintCard(id: 'cleanup_marks', icon: Icons.delete_outline_rounded, text: hint),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _empty() => _person == null
+      ? const EmptyState(
+          icon: Icons.check_circle_outline_rounded,
+          title: 'הכל נקי כאן',
+          subtitle: 'אין מה להציע למחיקה',
+        )
+      : const EmptyState(icon: Icons.person_search_outlined, title: 'אין כאן תמונות כאלה', subtitle: 'נסה סינון אחר');
+
+  Widget _duplicates(Suggestions s) {
+    final groups = [
+      for (final g in s.duplicates)
+        if (_filter(g.ids).isNotEmpty) g,
+    ];
+    if (groups.isEmpty) return _empty();
+    final all = [for (final g in groups) ...g.extra];
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: Gap.l),
+      itemCount: groups.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) return _summary(all, 'בכל קבוצה הכי טובה נשארת, והשאר מסומנות בפח אדום');
+        return _GroupCard(
+          group: groups[i - 1],
+          bytes: _bytes(groups[i - 1].extra),
+          marked: groups[i - 1].ids.where(_selected.contains).length,
+          deleting: _deleting,
+          tile: _tile,
+          onKeep: _keepGroup,
+          onDelete: (ids) => _delete([
+            for (final id in ids)
+              if (_selected.contains(id)) id,
+          ]),
         );
       },
     );
   }
 
-  Widget _sections(List<(String, List<int>)> sections, {required String intro}) {
-    final t = Theme.of(context).textTheme;
-    final shown = sections.where((e) => e.$2.isNotEmpty).toList();
-    if (shown.isEmpty) return _empty('לא מצאתי כאן תמונות להציע למחיקה.');
+  Widget _sections(int kind, List<(IconData, String, List<int>)> sections) {
+    final shown = [
+      for (final (icon, title, ids) in sections)
+        if (_filter(ids).isNotEmpty) (icon, title, _filter(ids)),
+    ];
+    if (shown.isEmpty) return _empty();
     final width = MediaQuery.sizeOf(context).width;
     final columns = (width / 120).floor().clamp(3, 8);
+    final all = [for (final e in shown) ...e.$3];
+    const hints = [
+      'מסומנות בפח אדום. תמונות עם אנשים לא מסומנות',
+      'קבלות ומסמכים לא מסומנים מראש',
+      'הזיהוי לפי התוכן. תמונות עם אנשים לא מסומנות',
+    ];
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(child: _note(intro)),
-        for (final (title, ids) in shown) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$title · ${count(ids.length)} · ${bytesText(_bytes(ids))}', style: t.titleSmall),
-                  Wrap(
-                    spacing: 4,
-                    children: [
-                      TextButton(
-                        onPressed: () => setState(() {
-                          if (ids.every(_selected.contains)) {
-                            _selected.removeAll(ids);
-                          } else {
-                            _selected.addAll(ids);
-                          }
-                        }),
-                        child: Text(ids.every(_selected.contains) ? 'בטל סימון' : 'סמן הכל'),
-                      ),
-                      _deleteHere(ids, 'מחק את אלה'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
+        SliverToBoxAdapter(child: _summary(all, hints[kind])),
+        for (final (icon, title, ids) in shown) ...[
+          SliverToBoxAdapter(child: _sectionHeader(icon, title, ids)),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: Gap.m),
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
@@ -539,8 +629,174 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
             ),
           ),
         ],
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        const SliverToBoxAdapter(child: SizedBox(height: Gap.l)),
       ],
+    );
+  }
+
+  /// A section's title with its actions as icons on the same row.
+  Widget _sectionHeader(IconData icon, String title, List<int> ids) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final all = ids.every(_selected.contains);
+    final marked = [
+      for (final id in ids)
+        if (_selected.contains(id)) id,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.s, Gap.xs),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: cs.primary),
+          const SizedBox(width: Gap.s),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: title, style: t.titleSmall),
+                  TextSpan(
+                    text: '  ${count(ids.length)} · ${bytesText(_bytes(ids))}',
+                    style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: all ? 'בטל סימון' : 'סמן הכל',
+            onPressed: () => setState(() => all ? _selected.removeAll(ids) : _selected.addAll(ids)),
+            icon: Icon(all ? Icons.remove_done_rounded : Icons.done_all_rounded),
+          ),
+          _DeleteChip(count: marked.length, onPressed: marked.isEmpty || _deleting ? null : () => _delete(marked)),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountPill extends StatelessWidget {
+  const _CountPill(this.n);
+  final int n;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        child: Text(count(n), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSecondaryContainer)),
+      ),
+    );
+  }
+}
+
+/// A small red "delete N" button for one group or section.
+class _DeleteChip extends StatelessWidget {
+  const _DeleteChip({required this.count, required this.onPressed});
+  final int count;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: 'מחק רק את המסומנות כאן',
+      child: FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(
+          backgroundColor: cs.errorContainer,
+          foregroundColor: cs.onErrorContainer,
+          minimumSize: const Size(40, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          visualDensity: VisualDensity.compact,
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+        label: Text(count == 0 ? 'מחק' : 'מחק $count'),
+      ),
+    );
+  }
+}
+
+/// One set of similar photos as a card: a short header with its actions on
+/// one row, then the photos side by side.
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({
+    required this.group,
+    required this.bytes,
+    required this.marked,
+    required this.deleting,
+    required this.tile,
+    required this.onKeep,
+    required this.onDelete,
+  });
+
+  final DupGroup group;
+  final int bytes, marked;
+  final bool deleting;
+  final Widget Function(List<int> ids, int i, {bool best}) tile;
+  final void Function(List<int> ids) onKeep;
+  final void Function(List<int> ids) onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final g = group;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.xs),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.s, Gap.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${count(g.ids.length)} תמונות דומות', style: t.titleSmall),
+                        Text(
+                          'אפשר לפנות ${bytesText(bytes)}',
+                          style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'לשמור את כולן',
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(40, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => onKeep(g.ids),
+                      icon: const Icon(Icons.bookmark_added_outlined, size: 18),
+                      label: const Text('שמור הכל'),
+                    ),
+                  ),
+                  const SizedBox(width: Gap.xs),
+                  _DeleteChip(count: marked, onPressed: marked == 0 || deleting ? null : () => onDelete(g.ids)),
+                ],
+              ),
+              const SizedBox(height: Gap.s),
+              SizedBox(
+                height: 112,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: g.ids.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, j) => SizedBox(width: 112, child: tile(g.ids, j, best: g.ids[j] == g.keep)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -560,94 +816,115 @@ class _PickTile extends StatelessWidget {
     required this.onLongPressStart,
     required this.onLongPressMove,
     required this.onLongPressEnd,
-    this.badge,
-    this.badgeColor,
+    this.best = false,
+    this.face = false,
+    this.name,
   });
 
   final int id;
-  final bool selected;
+  final bool selected, best, face;
+  final String? name;
   final VoidCallback onTap, onOpen;
   final GestureLongPressStartCallback onLongPressStart;
   final GestureLongPressMoveUpdateCallback onLongPressMove;
   final GestureLongPressEndCallback onLongPressEnd;
-  final String? badge;
-  final Color? badgeColor;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    const shadow = [Shadow(blurRadius: 6, color: Colors.black54)];
     return GestureDetector(
       onTap: onTap,
       onLongPressStart: onLongPressStart,
       onLongPressMoveUpdate: onLongPressMove,
       onLongPressEnd: onLongPressEnd,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoThumb(id)),
-          if (selected)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: cs.error.withValues(alpha: 0.22),
-                border: Border.all(color: cs.error, width: 3),
+      child: AnimatedScale(
+        scale: selected ? 0.92 : 1,
+        duration: const Duration(milliseconds: 120),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: PhotoThumb(id)),
+            if (selected)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: cs.error.withValues(alpha: 0.18),
+                  border: Border.all(color: cs.error, width: 2.5),
+                ),
               ),
-            ),
-          PositionedDirectional(
-            top: 5,
-            start: 5,
-            child: selected
-                ? DecoratedBox(
-                    decoration: BoxDecoration(color: cs.error, borderRadius: BorderRadius.circular(12)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.delete_rounded, size: 15, color: cs.onError),
-                          const SizedBox(width: 2),
-                          Text(
-                            'למחיקה',
-                            style: TextStyle(color: cs.onError, fontSize: 11, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : const Icon(
-                    Icons.radio_button_unchecked_rounded,
-                    color: Colors.white,
-                    shadows: [Shadow(blurRadius: 4)],
-                  ),
-          ),
-          PositionedDirectional(
-            top: 0,
-            end: 0,
-            child: GestureDetector(
-              onTap: onOpen,
-              behavior: HitTestBehavior.opaque,
-              child: const Padding(
-                padding: EdgeInsets.all(6),
-                child: Icon(Icons.fullscreen_rounded, color: Colors.white, size: 22, shadows: [Shadow(blurRadius: 4)]),
+            if (best)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: cs.primary, width: 2.5),
+                ),
               ),
-            ),
-          ),
-          if (badge != null)
             PositionedDirectional(
-              bottom: 5,
-              start: 5,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(6)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: Text(
-                    badge!,
-                    style: TextStyle(color: cs.onPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+              top: 6,
+              start: 6,
+              child: selected
+                  ? CircleAvatar(
+                      radius: 13,
+                      backgroundColor: cs.error,
+                      child: Icon(Icons.delete_rounded, size: 16, color: cs.onError),
+                    )
+                  : best
+                  ? CircleAvatar(
+                      radius: 13,
+                      backgroundColor: cs.primary,
+                      child: Icon(Icons.star_rounded, size: 17, color: cs.onPrimary),
+                    )
+                  : const Icon(Icons.circle_outlined, color: Colors.white, size: 24, shadows: shadow),
+            ),
+            PositionedDirectional(
+              top: 0,
+              end: 0,
+              child: Tooltip(
+                message: 'פתח',
+                child: GestureDetector(
+                  onTap: onOpen,
+                  behavior: HitTestBehavior.opaque,
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(Icons.open_in_full_rounded, color: Colors.white, size: 18, shadows: shadow),
                   ),
                 ),
               ),
             ),
-        ],
+            if (face || name != null)
+              PositionedDirectional(
+                bottom: 6,
+                start: 6,
+                end: 6,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.face_rounded, size: 13, color: Colors.white),
+                          if (name != null) ...[
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                name!,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

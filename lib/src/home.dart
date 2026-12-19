@@ -10,7 +10,10 @@ import 'cleanup_logic.dart' show bytesText;
 import 'documents.dart';
 import 'model.dart';
 import 'native.dart';
+import 'people.dart';
+import 'people_page.dart';
 import 'thumbs.dart';
+import 'ui.dart';
 import 'viewer.dart';
 
 String count(int v) {
@@ -22,6 +25,11 @@ String count(int v) {
   }
   return b.toString();
 }
+
+const hebrewMonths = [
+  'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני',
+  'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר',
+];
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -80,9 +88,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _debounce = Timer(const Duration(milliseconds: 900), () => model.search(v).then((_) => _toTop()));
   }
 
+  void _searchFor(String q) {
+    _text.text = q;
+    _submit(q);
+  }
+
   void _clear() {
     _debounce?.cancel();
     _text.clear();
+    _focus.unfocus();
     model.clear();
     _toTop();
   }
@@ -115,6 +129,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             if (mounted) _openIds(ids, 0);
           });
         }
+        final browsing = m.mode == Mode.gallery && !m.selecting;
         return PopScope(
           canPop: !m.selecting && m.mode == Mode.gallery,
           onPopInvokedWithResult: (didPop, _) {
@@ -145,10 +160,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           controller: _scroll,
                           physics: const AlwaysScrollableScrollPhysics(),
                           slivers: [
-                            if (m.selecting) _selectionBar(m) else const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                            ..._banners(m),
+                            if (m.selecting) _selectionBar(m) else _header(m),
+                            ..._status(m),
+                            if (browsing && m.access != 'none') ..._discover(m),
+                            if (m.mode != Mode.gallery) ..._resultsHeader(m),
                             ..._grid(m),
-                            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                            const SliverToBoxAdapter(child: SizedBox(height: Gap.l)),
                           ],
                         ),
                       ),
@@ -164,148 +181,638 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _searchBar(AppModel m) {
-    final cs = Theme.of(context).colorScheme;
-    final showRecent = m.recent.isNotEmpty && (_focus.hasFocus || m.mode == Mode.gallery);
-    return Material(
-      color: cs.surfaceContainer,
-      elevation: 3,
-      child: SafeArea(
-        top: false,
+  // ---------------------------------------------------------------- header
+
+  Widget _header(AppModel m) {
+    final t = Theme.of(context).textTheme;
+    final title = switch (m.mode) {
+      Mode.gallery => 'התמונות שלי',
+      Mode.search => 'תוצאות',
+      Mode.similar => 'תמונות דומות',
+    };
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.s, Gap.s, Gap.l, 0),
+        child: Row(
+          children: [
+            if (m.mode != Mode.gallery)
+              IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'חזרה', onPressed: _clear)
+            else
+              const SizedBox(width: Gap.s),
+            Expanded(child: Text(title, style: t.headlineSmall)),
+            _menu(m),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _menu(AppModel m) => PopupMenuButton<String>(
+    icon: const Icon(Icons.more_vert_rounded),
+    tooltip: 'עוד',
+    onSelected: (v) {
+      switch (v) {
+        case 'select':
+          m.startSelecting();
+        case 'scan':
+          m.rescan();
+        case 'dark':
+          m.setTheme(ThemeMode.dark);
+        case 'light':
+          m.setTheme(ThemeMode.light);
+        case 'system':
+          m.setTheme(ThemeMode.system);
+        case 'memories':
+          m.setMemoriesReminder(!m.memoriesReminder);
+        case 'about':
+          _push(const AboutPage());
+      }
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(
+        value: 'select',
+        child: ListTile(leading: Icon(Icons.checklist_rounded), title: Text('בחירת כמה תמונות')),
+      ),
+      const PopupMenuItem(
+        value: 'scan',
+        child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
+      ),
+      CheckedPopupMenuItem(value: 'memories', checked: m.memoriesReminder, child: const Text('תזכורת "ביום הזה"')),
+      const PopupMenuDivider(),
+      CheckedPopupMenuItem(value: 'dark', checked: m.themeMode == ThemeMode.dark, child: const Text('מצב כהה')),
+      CheckedPopupMenuItem(value: 'light', checked: m.themeMode == ThemeMode.light, child: const Text('מצב בהיר')),
+      CheckedPopupMenuItem(value: 'system', checked: m.themeMode == ThemeMode.system, child: const Text('לפי הטלפון')),
+      const PopupMenuDivider(),
+      const PopupMenuItem(
+        value: 'about',
+        child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),
+      ),
+    ],
+  );
+
+  Widget _selectionBar(AppModel m) {
+    final n = m.selected.length;
+    return SliverAppBar(
+      pinned: true,
+      toolbarHeight: 64,
+      leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
+      title: Text(n == 0 ? 'בחר תמונות' : 'נבחרו ${count(n)}'),
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.select_all_rounded),
+          tooltip: 'בחר הכל',
+          onPressed: () {
+            for (final id in m.visible.take(100)) {
+              if (!m.selected.contains(id)) m.toggle(id);
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.share_outlined),
+          tooltip: 'שתף',
+          onPressed: n == 0
+              ? null
+              : () {
+                  if (n > 100) toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
+                  sharePhotos(context, m.selected.take(100).toList());
+                },
+        ),
+        IconButton(
+          icon: const Icon(Icons.delete_outline_rounded),
+          tooltip: 'מחק',
+          onPressed: n == 0
+              ? null
+              : () async {
+                  final gone = await deletePhotos(context, m.selected.toList());
+                  if (gone.isNotEmpty) m.endSelecting();
+                },
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- status
+
+  List<Widget> _status(AppModel m) {
+    final out = <Widget>[];
+    Widget box(Widget w) => SliverToBoxAdapter(child: w);
+    if (m.access == 'none') {
+      out.add(
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.photo_library_outlined,
+            title: 'צריך גישה לתמונות',
+            subtitle: 'הכל קורה בטלפון: שום תמונה לא יוצאת ממנו, ושום תמונה לא נמחקת בלי שתבחר ותאשר.',
+            action: FilledButton.icon(
+              onPressed: m.requestAccess,
+              icon: const Icon(Icons.lock_open_rounded),
+              label: const Text('אפשר גישה'),
+            ),
+          ),
+        ),
+      );
+      return out;
+    }
+    if (m.access == 'partial') {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.lock_outline_rounded,
+            title: 'יש גישה רק לחלק מהתמונות',
+            action: TextButton(onPressed: m.requestAccess, child: const Text('אפשר הכל')),
+          ),
+        ),
+      );
+    }
+    final s = m.scan;
+    if (s.running && s.findingFaces) {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.face_retouching_natural_rounded,
+            title: 'מזהה אנשים בתמונות',
+            subtitle: '${count(s.facesDone)} מתוך ${count(s.facesTotal)}',
+            progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
+          ),
+        ),
+      );
+    } else if (s.running) {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.image_search_rounded,
+            title: s.total == 0 ? 'מתכונן לסריקה' : 'סורק את הגלריה',
+            subtitle: s.total == 0 ? null : '${count(s.done)} מתוך ${count(s.total)} · אפשר כבר לחפש',
+            progress: s.fraction ?? -1,
+            action: IconButton(
+              tooltip: 'עצור',
+              onPressed: m.stopScan,
+              icon: const Icon(Icons.pause_circle_outline_rounded),
+            ),
+          ),
+        ),
+      );
+    } else if (s.error != null) {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.error_outline_rounded,
+            title: 'הסריקה נעצרה',
+            subtitle: s.error,
+            action: TextButton(onPressed: m.rescan, child: const Text('נסה שוב')),
+          ),
+        ),
+      );
+    } else if (s.total > 0 && s.done < s.total && m.mode == Mode.gallery) {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.pause_circle_outline_rounded,
+            title: 'הסריקה בהפסקה',
+            subtitle: '${count(s.done)} מתוך ${count(s.total)}',
+            action: TextButton(onPressed: m.rescan, child: const Text('המשך')),
+          ),
+        ),
+      );
+    }
+    if (m.message != null) {
+      out.add(
+        box(
+          StatusCard(
+            icon: Icons.info_outline_rounded,
+            title: m.message!,
+            action: m.needLocation
+                ? TextButton(
+                    onPressed: () async {
+                      await m.requestLocation();
+                      if (!m.needLocation && m.query.isNotEmpty) await m.search(m.query);
+                    },
+                    child: const Text('אפשר'),
+                  )
+                : null,
+          ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- gallery top
+
+  List<Widget> _discover(AppModel m) {
+    final out = <Widget>[];
+    final people = m.people.people;
+    final groups = m.people.groups;
+    if (people.isNotEmpty || groups.isNotEmpty) {
+      out.add(
+        SliverToBoxAdapter(
+          child: SectionTitle(
+            'אנשים',
+            action: 'הכל',
+            onAction: () => _push(const PeoplePage()),
+            padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.s, 0),
+          ),
+        ),
+      );
+      final shown = [...people, ...groups].take(12).toList();
+      out.add(
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 104,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: Gap.l),
+              itemCount: shown.length,
+              separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
+              itemBuilder: (context, i) => _personChip(shown[i]),
+            ),
+          ),
+        ),
+      );
+    }
+    out.add(
+      SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 4, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, Gap.xs),
+          child: Row(
             children: [
-              Row(
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.cleaning_services_rounded,
+                  title: 'ניקוי',
+                  subtitle: m.freedBytes > 0 ? 'פינית ${bytesText(m.freedBytes)}' : 'כפולות ומיותרות',
+                  onTap: () => _push(const CleanupPage()),
+                ),
+              ),
+              const SizedBox(width: Gap.s),
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.face_rounded,
+                  title: 'אנשים',
+                  subtitle: people.isEmpty ? 'מי בתמונות' : '${people.length} עם שם',
+                  onTap: () => _push(const PeoplePage()),
+                ),
+              ),
+              const SizedBox(width: Gap.s),
+              Expanded(
+                child: _QuickTile(
+                  icon: Icons.receipt_long_rounded,
+                  title: 'מסמכים',
+                  subtitle: 'קבלות ותעודות',
+                  onTap: () => _push(const DocumentsPage()),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (m.memories.isNotEmpty) out.add(_memories(m));
+    if (m.recent.isEmpty && m.gallery.isNotEmpty) {
+      out.add(
+        const SliverToBoxAdapter(
+          child: HintCard(
+            id: 'search',
+            icon: Icons.tips_and_updates_outlined,
+            text: 'אפשר לחפש במילים כמו "ים בקיץ שעבר", "עוגה ליד הבית" או שם של ילד.',
+          ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  Widget _personChip(PersonInfo p) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => _push(PersonPage(id: p.id)),
+      child: SizedBox(
+        width: 72,
+        child: Column(
+          children: [
+            const SizedBox(height: Gap.s),
+            FaceAvatar(p.cover, size: 64),
+            const SizedBox(height: 6),
+            Text(
+              p.named ? p.name : 'מי זה?',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.labelLarge?.copyWith(color: p.named ? cs.onSurface : cs.primary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _memories(AppModel m) {
+    final ids = m.memories;
+    final t = Theme.of(context).textTheme;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, 0),
+        child: Material(
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(22),
+          child: InkWell(
+            onTap: () => _openIds(List<int>.of(ids), 0),
+            child: SizedBox(
+              height: 170,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _text,
-                      focusNode: _focus,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: _submit,
-                      onChanged: _changed,
-                      decoration: InputDecoration(
-                        hintText: 'חפש… למשל פרלינים, ים בקיץ שעבר',
-                        filled: true,
-                        fillColor: cs.surfaceContainerHighest,
-                        prefixIcon: m.searching
-                            ? const Padding(
-                                padding: EdgeInsets.all(14),
-                                child: SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(strokeWidth: 2.4),
-                                ),
-                              )
-                            : const Icon(Icons.search_rounded),
-                        suffixIcon: _text.text.isEmpty && m.mode == Mode.gallery
-                            ? null
-                            : IconButton(
-                                icon: const Icon(Icons.arrow_back_rounded),
-                                onPressed: _clear,
-                                tooltip: 'חזרה לגלריה',
-                              ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  PhotoThumb(ids.first),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.center,
+                        colors: [Color(0xCC000000), Color(0x00000000)],
                       ),
                     ),
                   ),
-                  IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
-                  PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onSelected: (v) {
-                      switch (v) {
-                        case 'select':
-                          m.startSelecting();
-                        case 'scan':
-                          m.rescan();
-                        case 'cleanup':
-                          _push(const CleanupPage());
-                        case 'docs':
-                          _push(const DocumentsPage());
-                        case 'memories':
-                          m.setMemoriesReminder(!m.memoriesReminder);
-                        case 'dark':
-                          m.setTheme(ThemeMode.dark);
-                        case 'light':
-                          m.setTheme(ThemeMode.light);
-                        case 'system':
-                          m.setTheme(ThemeMode.system);
-                        case 'about':
-                          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'select',
-                        child: ListTile(leading: Icon(Icons.checklist_rounded), title: Text('בחירת כמה תמונות')),
-                      ),
-                      const PopupMenuItem(
-                        value: 'scan',
-                        child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
-                      ),
-                      const PopupMenuItem(
-                        value: 'cleanup',
-                        child: ListTile(leading: Icon(Icons.cleaning_services_outlined), title: Text('ניקוי הגלריה')),
-                      ),
-                      const PopupMenuItem(
-                        value: 'docs',
-                        child: ListTile(leading: Icon(Icons.receipt_long_outlined), title: Text('מסמכים וקבלות')),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: 'memories',
-                        checked: m.memoriesReminder,
-                        child: const Text('תזכורת "ביום הזה" בבוקר'),
-                      ),
-                      const PopupMenuDivider(),
-                      CheckedPopupMenuItem(
-                        value: 'dark',
-                        checked: m.themeMode == ThemeMode.dark,
-                        child: const Text('מצב כהה'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: 'light',
-                        checked: m.themeMode == ThemeMode.light,
-                        child: const Text('מצב בהיר'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: 'system',
-                        checked: m.themeMode == ThemeMode.system,
-                        child: const Text('לפי הטלפון'),
-                      ),
-                      const PopupMenuDivider(),
-                      const PopupMenuItem(
-                        value: 'about',
-                        child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),
-                      ),
-                    ],
+                  PositionedDirectional(
+                    start: Gap.l,
+                    bottom: Gap.m,
+                    end: Gap.l,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'ביום הזה',
+                                style: t.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+                              ),
+                              Text(
+                                '${count(ids.length)} תמונות מהתאריך הזה בשנים קודמות',
+                                style: t.bodyMedium?.copyWith(color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (ids.length > 1)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: SizedBox(width: 56, height: 56, child: PhotoThumb(ids[1])),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- results
+
+  List<Widget> _resultsHeader(AppModel m) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final chips = <Widget>[
+      if (m.mode == Mode.search && m.searchedFor.isNotEmpty)
+        _infoChip(Icons.translate_rounded, m.searchedFor, ltr: true),
+      if (m.filterLabel.isNotEmpty) _infoChip(Icons.tune_rounded, m.filterLabel),
+    ];
+    final summary = m.mode == Mode.similar
+        ? (m.strong > 0 ? '${count(m.strong)} דומות מאוד' : 'הכי קרובות')
+        : m.searchedFor.isEmpty
+        ? '${count(m.results.length)} תמונות'
+        : m.strong > 0
+        ? '${count(m.strong)} התאמות טובות'
+        : 'אין התאמה חזקה, אלה הכי קרובות';
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, Gap.s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (m.mode == Mode.similar && m.similarTo != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Gap.s),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(width: 64, height: 64, child: PhotoThumb(m.similarTo!)),
+                  ),
+                ),
+              Text(summary, style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+              if (chips.isNotEmpty) ...[
+                const SizedBox(height: Gap.s),
+                Wrap(spacing: Gap.s, runSpacing: Gap.xs, children: chips),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _infoChip(IconData icon, String text, {bool ltr = false}) {
+    final cs = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(10)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: cs.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                text,
+                textDirection: ltr ? TextDirection.ltr : null,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- grid
+
+  List<Widget> _grid(AppModel m) {
+    final ids = m.visible;
+    if (m.access == 'none') return const [];
+    if (ids.isEmpty) {
+      if (!m.galleryLoaded || m.mode != Mode.gallery) return const [];
+      return const [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(icon: Icons.photo_outlined, title: 'לא נמצאו תמונות בטלפון'),
+        ),
+      ];
+    }
+    final columns = _columns();
+    Widget grid(int from, int to) => SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      sliver: SliverGrid(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: 2,
+          crossAxisSpacing: 2,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, i) => _tile(m, ids, from + i),
+          childCount: to - from,
+          addAutomaticKeepAlives: false,
+        ),
+      ),
+    );
+    Widget label(String text) => SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, Gap.s),
+        child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+      ),
+    );
+
+    // The gallery is split by month, like a photo app; results by match strength.
+    if (m.mode == Mode.gallery) {
+      final dates = m.galleryDates;
+      if (dates.length != ids.length) return [grid(0, ids.length)];
+      final out = <Widget>[];
+      var start = 0;
+      final now = DateTime.now();
+      while (start < ids.length) {
+        final d = DateTime.fromMillisecondsSinceEpoch(dates[start]);
+        var end = start + 1;
+        while (end < ids.length) {
+          final e = DateTime.fromMillisecondsSinceEpoch(dates[end]);
+          if (e.year != d.year || e.month != d.month) break;
+          end++;
+        }
+        final name = hebrewMonths[d.month - 1];
+        out.add(label(d.year == now.year ? name : '$name ${d.year}'));
+        out.add(grid(start, end));
+        start = end;
+      }
+      return out;
+    }
+    final split = m.strong;
+    if (split <= 0 || split >= ids.length) return [grid(0, ids.length)];
+    return [grid(0, split), label('קרובות פחות'), grid(split, ids.length)];
+  }
+
+  Widget _tile(AppModel m, List<int> ids, int i) {
+    final id = ids[i];
+    final cs = Theme.of(context).colorScheme;
+    final selected = m.selected.contains(id);
+    return GestureDetector(
+      onTap: () => m.selecting ? m.toggle(id) : _open(i),
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        if (m.selecting) {
+          m.toggle(id);
+        } else {
+          m.startSelecting(id);
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedPadding(
+            duration: const Duration(milliseconds: 120),
+            padding: EdgeInsets.all(selected ? 8 : 0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(selected ? 12 : 2),
+              child: Hero(tag: 'photo-$id', child: PhotoThumb(id)),
+            ),
+          ),
+          if (m.selecting)
+            PositionedDirectional(
+              top: 6,
+              start: 6,
+              child: Icon(
+                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                color: selected ? cs.primary : Colors.white,
+                shadows: const [Shadow(blurRadius: 4)],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- search bar
+
+  Widget _searchBar(AppModel m) {
+    final cs = Theme.of(context).colorScheme;
+    final showRecent = m.recent.isNotEmpty && _focus.hasFocus;
+    return Material(
+      color: cs.surface,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.m, Gap.s),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               if (showRecent)
                 SizedBox(
-                  height: 44,
+                  height: 42,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(top: 6, right: 4, left: 4),
+                    padding: const EdgeInsets.only(bottom: 6),
                     itemCount: m.recent.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 6),
                     itemBuilder: (context, i) => ActionChip(
                       avatar: const Icon(Icons.history_rounded, size: 16),
                       label: Text(m.recent[i]),
                       visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        _text.text = m.recent[i];
-                        _submit(m.recent[i]);
-                      },
+                      onPressed: () => _searchFor(m.recent[i]),
                     ),
                   ),
                 ),
+              Material(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(28),
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: Gap.l, end: Gap.s),
+                      child: m.searching
+                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+                          : Icon(Icons.search_rounded, color: cs.onSurfaceVariant),
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _submit,
+                        onChanged: _changed,
+                        decoration: const InputDecoration(
+                          hintText: 'חפש בתמונות',
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(vertical: 16),
+                        ),
+                      ),
+                    ),
+                    if (_text.text.isNotEmpty || m.mode != Mode.gallery)
+                      IconButton(
+                        icon: const Icon(Icons.backspace_outlined),
+                        tooltip: 'נקה',
+                        onPressed: _clear,
+                      ),
+                    IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
+                    const SizedBox(width: Gap.xs),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -322,8 +829,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (heard.trim().isEmpty) return;
-    _text.text = heard.trim();
-    _submit(heard);
+    _searchFor(heard.trim());
   }
 
   // Pinch on the grid: two fingers apart for bigger photos, together for smaller.
@@ -365,406 +871,49 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int _columns() {
     final width = MediaQuery.sizeOf(context).width;
-    return model.columns ?? (width / 130).floor().clamp(3, 8);
+    return model.columns ?? (width / 110).floor().clamp(3, 8);
   }
+}
 
-  Widget _selectionBar(AppModel m) {
-    final n = m.selected.length;
-    return SliverAppBar(
-      pinned: true,
-      toolbarHeight: 64,
-      leading: IconButton(icon: const Icon(Icons.close_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
-      title: Text(n == 0 ? 'בחר תמונות' : 'נבחרו ${count(n)}'),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.select_all_rounded),
-          tooltip: 'בחר הכל',
-          onPressed: () {
-            final ids = m.visible.take(100);
-            for (final id in ids) {
-              if (!m.selected.contains(id)) m.toggle(id);
-            }
-          },
-        ),
-        IconButton(
-          icon: const Icon(Icons.copy_rounded),
-          tooltip: 'העתק',
-          onPressed: n == 1 ? () => copyPhoto(context, m.selected.first, offerMore: false) : null,
-        ),
-        IconButton(
-          icon: const Icon(Icons.share_outlined),
-          tooltip: 'שתף',
-          onPressed: n == 0
-              ? null
-              : () {
-                  if (n > 100) toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
-                  sharePhotos(context, m.selected.take(100).toList());
-                },
-        ),
-      ],
-    );
-  }
+class _QuickTile extends StatelessWidget {
+  const _QuickTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback onTap;
 
-  List<Widget> _banners(AppModel m) {
+  @override
+  Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
-    final out = <Widget>[];
-    Widget card(Widget child) => SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Card.filled(
-          color: cs.surfaceContainer,
-          child: Padding(padding: const EdgeInsets.all(14), child: child),
-        ),
-      ),
-    );
-
-    if (m.access == 'none') {
-      out.add(
-        card(
-          Column(
+    return Material(
+      color: cs.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.m, Gap.m, Gap.m, Gap.m),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('צריך גישה לתמונות', style: t.titleMedium),
-              const SizedBox(height: 6),
-              const Text(
-                'האפליקציה סורקת את הגלריה בטלפון עצמו כדי שתוכל לחפש בעברית. '
-                'שום תמונה לא יוצאת מהטלפון, ושום תמונה לא נמחקת בלי שתבחר ותאשר.',
+              DecoratedBox(
+                decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(12)),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(icon, size: 20, color: cs.onPrimaryContainer),
+                ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  FilledButton.icon(
-                    onPressed: m.requestAccess,
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('אפשר גישה לתמונות'),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(onPressed: Native.openSettings, child: const Text('הגדרות')),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-      return out;
-    }
-    if (m.access == 'partial') {
-      out.add(
-        card(
-          Row(
-            children: [
-              const Icon(Icons.lock_outline_rounded),
-              const SizedBox(width: 12),
-              const Expanded(child: Text('יש גישה רק לחלק מהתמונות, אז החיפוש רואה רק אותן.')),
-              TextButton(onPressed: m.requestAccess, child: const Text('אפשר הכל')),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final s = m.scan;
-    if (s.running) {
-      final left = s.total - s.done;
-      out.add(
-        card(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.total == 0 ? 'מתכונן לסריקה…' : 'סורק את הגלריה · ${count(s.done)} מתוך ${count(s.total)}',
-                      style: t.titleSmall,
-                    ),
-                  ),
-                  TextButton(onPressed: m.stopScan, child: const Text('עצור')),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(value: s.fraction, minHeight: 6),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: Gap.s),
+              Text(title, style: t.titleSmall),
               Text(
-                left > 0 ? 'אפשר כבר לחפש בתמונות שנסרקו. הסריקה ממשיכה גם ברקע.' : 'כמעט סיימתי…',
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
             ],
           ),
         ),
-      );
-    } else if (s.error != null) {
-      out.add(
-        card(
-          Row(
-            children: [
-              Icon(Icons.error_outline_rounded, color: cs.error),
-              const SizedBox(width: 12),
-              Expanded(child: Text('הסריקה נעצרה: ${s.error}')),
-              TextButton(onPressed: m.rescan, child: const Text('נסה שוב')),
-            ],
-          ),
-        ),
-      );
-    } else if (s.total > 0 && s.done < s.total && m.mode == Mode.gallery) {
-      out.add(
-        card(
-          Row(
-            children: [
-              const Icon(Icons.pause_circle_outline_rounded),
-              const SizedBox(width: 12),
-              Expanded(child: Text('נסרקו ${count(s.done)} מתוך ${count(s.total)} תמונות.')),
-              TextButton(onPressed: m.rescan, child: const Text('המשך')),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (m.message != null) {
-      out.add(
-        card(
-          Row(
-            children: [
-              Icon(Icons.info_outline_rounded, color: cs.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text(m.message!)),
-              if (m.needLocation)
-                TextButton(
-                  onPressed: () async {
-                    await m.requestLocation();
-                    if (!m.needLocation && m.query.isNotEmpty) await m.search(m.query);
-                  },
-                  child: const Text('אפשר'),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (m.mode == Mode.gallery && !m.selecting) {
-      out.add(
-        SliverToBoxAdapter(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: Row(
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.cleaning_services_outlined, size: 18),
-                  label: Text(m.freedBytes > 0 ? 'ניקוי הגלריה · פינית ${bytesText(m.freedBytes)}' : 'ניקוי הגלריה'),
-                  onPressed: () => _push(const CleanupPage()),
-                ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
-                  label: const Text('מסמכים וקבלות'),
-                  onPressed: () => _push(const DocumentsPage()),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      if (m.memories.isNotEmpty) out.add(_memories(m));
-    }
-
-    if (m.mode == Mode.search && (m.searchedFor.isNotEmpty || m.filterLabel.isNotEmpty)) {
-      out.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  m.searchedFor.isEmpty
-                      ? '${count(m.results.length)} תמונות'
-                      : m.strong > 0
-                      ? '${count(m.strong)} התאמות טובות'
-                      : 'אין התאמה חזקה, אלה הכי קרובות',
-                  style: t.titleSmall,
-                ),
-                if (m.searchedFor.isNotEmpty)
-                  Chip(
-                    avatar: const Icon(Icons.translate_rounded, size: 16),
-                    label: Text(m.searchedFor, textDirection: TextDirection.ltr),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                if (m.filterLabel.isNotEmpty)
-                  Chip(
-                    avatar: const Icon(Icons.event_outlined, size: 16),
-                    label: Text(m.filterLabel),
-                    visualDensity: VisualDensity.compact,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    if (m.mode == Mode.similar && m.similarTo != null) {
-      out.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(width: 44, height: 44, child: PhotoThumb(m.similarTo!)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text('תמונות דומות', style: t.titleMedium)),
-                TextButton(onPressed: _clear, child: const Text('חזרה לגלריה')),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return out;
-  }
-
-  Widget _memories(AppModel m) {
-    final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    final ids = m.memories;
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        child: Card.filled(
-          color: cs.surfaceContainer,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.history_rounded, color: cs.primary),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text('ביום הזה בשנים קודמות', style: t.titleMedium)),
-                    Text('${count(ids.length)} תמונות', style: t.bodySmall),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 96,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: ids.length.clamp(0, 20),
-                    separatorBuilder: (_, _) => const SizedBox(width: 6),
-                    itemBuilder: (context, i) => GestureDetector(
-                      onTap: () => _openIds(List<int>.of(ids), i),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(width: 96, child: PhotoThumb(ids[i])),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _grid(AppModel m) {
-    final t = Theme.of(context).textTheme;
-    final ids = m.visible;
-    if (m.access == 'none') return const [];
-    if (ids.isEmpty) {
-      final text = !m.galleryLoaded
-          ? null
-          : m.mode == Mode.gallery
-          ? 'לא נמצאו תמונות בטלפון'
-          : null;
-      if (text == null) return const [];
-      return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(child: Text(text, style: t.bodyLarge)),
-        ),
-      ];
-    }
-    final columns = _columns();
-    SliverGrid grid(int from, int to) => SliverGrid(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        mainAxisSpacing: 3,
-        crossAxisSpacing: 3,
-      ),
-      delegate: SliverChildBuilderDelegate(
-        (context, i) => _tile(m, ids, from + i),
-        childCount: to - from,
-        addAutomaticKeepAlives: false,
-      ),
-    );
-    Widget padded(Widget s) => SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 3), sliver: s);
-
-    final split = m.mode == Mode.gallery ? 0 : m.strong;
-    if (split <= 0 || split >= ids.length) return [padded(grid(0, ids.length))];
-    return [
-      padded(grid(0, split)),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
-          child: Text('קרובות פחות', style: t.titleSmall),
-        ),
-      ),
-      padded(grid(split, ids.length)),
-    ];
-  }
-
-  Widget _tile(AppModel m, List<int> ids, int i) {
-    final id = ids[i];
-    final cs = Theme.of(context).colorScheme;
-    final selected = m.selected.contains(id);
-    return GestureDetector(
-      onTap: () => m.selecting ? m.toggle(id) : _open(i),
-      onLongPress: () {
-        HapticFeedback.mediumImpact();
-        if (m.selecting) {
-          m.toggle(id);
-        } else {
-          copyPhoto(context, id);
-        }
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(selected ? 14 : 4),
-            child: AnimatedPadding(
-              duration: const Duration(milliseconds: 120),
-              padding: EdgeInsets.all(selected ? 8 : 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(selected ? 10 : 0),
-                child: Hero(tag: 'photo-$id', child: PhotoThumb(id)),
-              ),
-            ),
-          ),
-          if (m.selecting)
-            PositionedDirectional(
-              top: 6,
-              start: 6,
-              child: Icon(
-                selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                color: selected ? cs.primary : Colors.white,
-                shadows: const [Shadow(blurRadius: 4)],
-              ),
-            ),
-        ],
       ),
     );
   }

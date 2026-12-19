@@ -107,34 +107,34 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('ביום הזה בשנים קודמות'), findsOneWidget);
+    expect(find.text('ביום הזה'), findsOneWidget);
     expect(find.textContaining('פינית 5.0 MB'), findsOneWidget);
 
-    await tester.tap(find.textContaining('ניקוי הגלריה'));
+    await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(model.analyzeError, isNull);
-    expect(find.textContaining('כפולות ודומות (1)'), findsOneWidget);
-    expect(find.text('לשמור'), findsOneWidget);
+    expect(find.text('כפולות'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
     // Each tab has its own marks: here only the extra copy, shown with a delete badge.
-    expect(find.textContaining('מחק 1 מסומנות'), findsOneWidget);
-    expect(find.text('למחיקה'), findsOneWidget);
+    expect(find.textContaining('מחק 1 ·'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_rounded), findsOneWidget);
     // Keeping the whole group drops it and its ticked copy, and remembers it.
-    await tester.tap(find.text('לשמור את כולן'));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('סמן תמונות למחיקה'), findsOneWidget);
-    expect(find.text('לשמור'), findsNothing);
+    await tester.tap(find.text('שמור הכל'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('מחק 1 ·'), findsNothing);
+    expect(find.byIcon(Icons.star_rounded), findsNothing);
     final kept = calls.lastWhere((c) => c.method == 'setPref' && (c.arguments as Map)['key'] == 'kept');
     expect((kept.arguments as Map)['value'], anyOf('1,2', '2,1'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('ביטול'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('מחק 1 מסומנות'), findsOneWidget);
-    expect(find.text('לשמור'), findsOneWidget);
+    expect(find.textContaining('מחק 1 ·'), findsOneWidget);
+    expect(find.byIcon(Icons.star_rounded), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
-    await tester.tap(find.text('מחק את הקבוצה הזו (1)'));
+    await tester.tap(find.text('מחק 1').first);
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -146,9 +146,9 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
 
     // One by one, on the screenshots tab: swipe the card left to delete it.
-    await tester.ensureVisible(find.textContaining('צילומי מסך ('));
+    await tester.ensureVisible(find.text('צילומי מסך'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    await tester.tap(find.textContaining('צילומי מסך ('));
+    await tester.tap(find.text('צילומי מסך'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     await tester.tap(find.byTooltip('אחת-אחת'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
