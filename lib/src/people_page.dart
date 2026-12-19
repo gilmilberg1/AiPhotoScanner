@@ -267,7 +267,7 @@ class _QuestionCard extends StatelessWidget {
                         HapticFeedback.selectionClick();
                         model.answerSame(q, true);
                       },
-                      child: Text('כן, זה $name'),
+                      child: const Text('כן'),
                     ),
                   ),
                 ],

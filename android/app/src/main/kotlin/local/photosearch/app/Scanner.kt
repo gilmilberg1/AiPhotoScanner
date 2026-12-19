@@ -42,7 +42,7 @@ object Scanner {
         faceStore?.let { return it }
         synchronized(this) {
             faceStore?.let { return it }
-            return FaceStore(File(ctx.applicationContext.filesDir, "faces-v1.bin")).also { faceStore = it }
+            return FaceStore(File(ctx.applicationContext.filesDir, "faces-v2.bin")).also { faceStore = it }
         }
     }
 

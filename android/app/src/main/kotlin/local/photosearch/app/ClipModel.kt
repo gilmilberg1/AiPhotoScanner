@@ -73,15 +73,20 @@ object ClipModel {
         }
     }
 
-    /** Size of the image model file: a new image model means new photo vectors. */
+    /**
+     * Which "space" the image model's vectors live in (models/vision-space.txt,
+     * written when the app is built). Storing the same model smaller keeps the
+     * space; only a model that gives different numbers changes it, and then
+     * every photo gets a new vector.
+     */
     fun visionId(ctx: Context): String = try {
-        ctx.assets.openFd(VISION).use { it.declaredLength.toString() }
+        ctx.assets.open("models/vision-space.txt").use { it.readBytes().toString(Charsets.UTF_8).trim() }
     } catch (e: Exception) {
-        ctx.assets.open(VISION).use { s -> var n = 0L; val b = ByteArray(1 shl 16); while (true) { val r = s.read(b); if (r < 0) break; n += r }; n.toString() }
+        FIRST_VISION_ID
     }
 
-    /** The float32 image model that versions up to 1.2.11 used. */
-    const val FIRST_VISION_ID = "45543630"
+    /** The image model of versions up to 1.2.11. */
+    const val FIRST_VISION_ID = "mobileclip-s0"
 
     fun visionReady(ctx: Context) = synchronized(visionLock) {
         if (vision == null) vision = open(ctx, VISION, visionSafe)

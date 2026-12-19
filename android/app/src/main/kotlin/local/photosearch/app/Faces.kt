@@ -35,9 +35,17 @@ class FaceRec(
     val right: Float,
     val bottom: Float,
     val vec: FloatArray,
+    /** Face size in pixels where it was found (long side of the box). */
+    val px: Float = 0f,
+    /** Above 0 when the face is big, sharp and facing the camera enough to tell who it is. */
+    val q: Float = 0f,
 ) {
     val key get() = "$photo:$index"
     val size get() = max(right - left, bottom - top)
+    val good get() = q > 0f
+
+    /** Where the face is, kept stable when faces are found again: "photo|l,t,r,b". */
+    val ref get() = FaceMath.ref(photo, left, top, right, bottom)
 }
 
 /**
@@ -51,6 +59,14 @@ object Faces {
     const val DIM = 512
     private const val MODEL = "models/face.onnx"
     private const val SIDE = 112
+
+    /** Smallest face, in pixels, used to tell people apart. Smaller faces still count as faces. */
+    const val MIN_PX = 72f
+    /** Sharpness (variance of the Laplacian of the 112x112 crop) below which a face is too blurry. */
+    const val MIN_SHARP = 25f
+
+    /** Which of the 5 points are used to straighten the face (see tool/check_faces.py). */
+    private val USE = intArrayOf(0, 1, 3, 4)
 
     // Where the eyes, nose tip and mouth corners sit in the standard crop.
     private val TEMPLATE = floatArrayOf(
@@ -98,22 +114,27 @@ object Faces {
             val h = bmp.height.toFloat()
             for (f in faces) {
                 val box = f.boundingBox
-                if (max(box.width(), box.height()) < 40) continue
-                if (abs(f.headEulerAngleY) > 45f) continue
-                val pts = landmarks(f) ?: continue
-                val crop = align(bmp, pts) ?: continue
-                val vec = embed(ctx, crop)
-                crop.recycle()
-                if (vec != null) {
-                    out.add(
-                        FaceRec(
-                            photo, out.size,
-                            (box.left / w).coerceIn(0f, 1f), (box.top / h).coerceIn(0f, 1f),
-                            (box.right / w).coerceIn(0f, 1f), (box.bottom / h).coerceIn(0f, 1f),
-                            vec,
-                        )
-                    )
+                val px = max(box.width(), box.height()).toFloat()
+                if (px < 32f) continue
+                val l = (box.left / w).coerceIn(0f, 1f); val t = (box.top / h).coerceIn(0f, 1f)
+                val r = (box.right / w).coerceIn(0f, 1f); val b = (box.bottom / h).coerceIn(0f, 1f)
+                // Every face counts (so the photo is never suggested for deletion), but only
+                // clear, front-facing ones are used to tell who it is.
+                val posed = px >= MIN_PX && abs(f.headEulerAngleY) <= 30f && abs(f.headEulerAngleX) <= 25f
+                val pts = if (posed) landmarks(f) else null
+                val crop = pts?.let { align(bmp, it) }
+                var vec: FloatArray? = null
+                var q = 0f
+                if (crop != null) {
+                    val px112 = IntArray(SIDE * SIDE)
+                    crop.getPixels(px112, 0, SIDE, 0, 0, SIDE, SIDE)
+                    if (FaceMath.sharpness(px112, SIDE) >= MIN_SHARP) {
+                        vec = embed(ctx, px112)
+                        if (vec != null) q = px
+                    }
+                    crop.recycle()
                 }
+                out.add(FaceRec(photo, out.size, l, t, r, b, vec ?: FloatArray(DIM), px, q))
             }
             out
         } catch (e: Throwable) {
@@ -137,7 +158,7 @@ object Faces {
     }
 
     private fun align(src: Bitmap, pts: FloatArray): Bitmap? {
-        val t = FaceMath.similarity(pts, TEMPLATE) ?: return null
+        val t = FaceMath.similarity(FaceMath.pick(pts, USE), FaceMath.pick(TEMPLATE, USE)) ?: return null
         val m = Matrix()
         m.setValues(floatArrayOf(t[0], -t[1], t[2], t[1], t[0], t[3], 0f, 0f, 1f))
         val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
@@ -145,9 +166,7 @@ object Faces {
         return out
     }
 
-    private fun embed(ctx: Context, crop: Bitmap): FloatArray? {
-        val px = IntArray(SIDE * SIDE)
-        crop.getPixels(px, 0, SIDE, 0, 0, SIDE, SIDE)
+    private fun embed(ctx: Context, px: IntArray): FloatArray? {
         val buf = ByteBuffer.allocateDirect(3 * SIDE * SIDE * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         FaceMath.toInput(px, buf)
         val s = session(ctx)
@@ -163,6 +182,40 @@ object Faces {
 
 /** Face maths without Android types, so it can be unit tested. */
 object FaceMath {
+    fun ref(photo: Long, l: Float, t: Float, r: Float, b: Float) =
+        "$photo|%.3f,%.3f,%.3f,%.3f".format(java.util.Locale.ROOT, l, t, r, b)
+
+    /** (photo, l, t, r, b) from [ref], or null. */
+    fun parseRef(ref: String): Pair<Long, FloatArray>? {
+        val i = ref.indexOf('|'); if (i < 0) return null
+        val photo = ref.substring(0, i).toLongOrNull() ?: return null
+        val v = ref.substring(i + 1).split(',').mapNotNull { it.toFloatOrNull() }
+        return if (v.size == 4) photo to v.toFloatArray() else null
+    }
+
+    fun iou(a: FloatArray, b: FloatArray): Float {
+        val w = minOf(a[2], b[2]) - maxOf(a[0], b[0]); val h = minOf(a[3], b[3]) - maxOf(a[1], b[1])
+        if (w <= 0f || h <= 0f) return 0f
+        val i = w * h
+        return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i)
+    }
+
+    /** The points at [use] (each point is x, y). */
+    fun pick(pts: FloatArray, use: IntArray) = FloatArray(use.size * 2) { pts[use[it / 2] * 2 + it % 2] }
+
+    /** Variance of the Laplacian of the grey picture: low means blurry. */
+    fun sharpness(px: IntArray, side: Int): Float {
+        val g = FloatArray(px.size) { val c = px[it]; 0.299f * ((c shr 16) and 255) + 0.587f * ((c shr 8) and 255) + 0.114f * (c and 255) }
+        var s = 0.0; var s2 = 0.0; var n = 0
+        for (y in 1 until side - 1) for (x in 1 until side - 1) {
+            val i = y * side + x
+            val l = (g[i - 1] + g[i + 1] + g[i - side] + g[i + side] - 4 * g[i]).toDouble()
+            s += l; s2 += l * l; n++
+        }
+        val m = s / n
+        return (s2 / n - m * m).toFloat()
+    }
+
     /**
      * The similarity transform (rotation, uniform scale, shift) that best maps
      * the 5 points [src] onto [dst], as (a, b, tx, ty) with
@@ -209,31 +262,30 @@ object FaceMath {
     }
 
     /**
-     * Greedy grouping: each face joins the closest group whose average is at
-     * least [join] alike, or starts a new one; then groups whose averages are
-     * at least [merge] alike are joined.
+     * Groups faces by average likeness: a face joins the group whose faces are
+     * on average at least [join] alike (not just alike to the group's middle,
+     * which made different children pile into one group), or starts a new one;
+     * then two groups are joined when their faces are on average at least
+     * [merge] alike. Faces should come best first.
      */
     fun cluster(faces: List<FaceRec>, join: Float, merge: Float): List<List<FaceRec>> {
         val members = ArrayList<MutableList<FaceRec>>()
         val sums = ArrayList<FloatArray>()
-        val cents = ArrayList<FloatArray>()
         for (f in faces) {
             var best = -1
             var bestSim = join
-            for (g in cents.indices) {
-                val s = dot(f.vec, cents[g])
+            for (g in sums.indices) {
+                val s = dot(f.vec, sums[g]) / members[g].size
                 if (s >= bestSim) { bestSim = s; best = g }
             }
             if (best < 0) {
-                members.add(mutableListOf(f)); sums.add(f.vec.copyOf()); cents.add(f.vec.copyOf())
+                members.add(mutableListOf(f)); sums.add(f.vec.copyOf())
             } else {
                 members[best].add(f)
                 val sum = sums[best]
                 for (i in sum.indices) sum[i] += f.vec[i]
-                cents[best] = unit(sum) ?: cents[best]
             }
         }
-        // Join groups that turned out to be the same person.
         val alive = BooleanArray(members.size) { true }
         var changed = true
         while (changed) {
@@ -242,16 +294,21 @@ object FaceMath {
                 if (!alive[a]) continue
                 for (b in a + 1 until members.size) {
                     if (!alive[b]) continue
-                    if (dot(cents[a], cents[b]) >= merge) {
+                    if (dot(sums[a], sums[b]) / (members[a].size * members[b].size) >= merge) {
                         members[a].addAll(members[b]); alive[b] = false
                         for (i in sums[a].indices) sums[a][i] += sums[b][i]
-                        cents[a] = unit(sums[a]) ?: cents[a]
                         changed = true
                     }
                 }
             }
         }
         return members.indices.filter { alive[it] }.map { members[it] }
+    }
+
+    fun sum(faces: List<FaceRec>): FloatArray {
+        val m = FloatArray(Faces.DIM)
+        for (f in faces) for (i in m.indices) m[i] += f.vec[i]
+        return m
     }
 
     fun dot(a: FloatArray, b: FloatArray): Float {
@@ -283,18 +340,23 @@ class FaceStore(private val file: File) {
         if (!file.exists()) return
         val bytes = try { file.readBytes() } catch (e: Exception) { return }
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
-        if (bytes.size < 4 || bb.int != MAGIC) { file.delete(); return }
+        val magic = if (bytes.size >= 4) bb.int else 0
+        if (magic != MAGIC && magic != MAGIC_V1) { file.delete(); return }
+        val v2 = magic == MAGIC
         try {
             while (bb.remaining() >= 20) {
                 val photo = bb.long
                 val stamp = bb.long
                 val n = bb.int
-                if (bb.remaining() < n * (16 + Faces.DIM * 4)) break
+                val rec = (if (v2) 24 else 16) + Faces.DIM * 4
+                if (bb.remaining() < n * rec) break
                 val list = ArrayList<FaceRec>(n)
                 for (i in 0 until n) {
                     val l = bb.float; val t = bb.float; val r = bb.float; val b = bb.float
+                    val px = if (v2) bb.float else 0f
+                    val q = if (v2) bb.float else 0f
                     val v = FloatArray(Faces.DIM) { bb.float }
-                    list.add(FaceRec(photo, i, l, t, r, b, v))
+                    list.add(FaceRec(photo, i, l, t, r, b, v, px, q))
                 }
                 if (stamps.put(photo, stamp) != null) stale++
                 faces[photo] = list
@@ -315,11 +377,16 @@ class FaceStore(private val file: File) {
         s.writeLong(photo); s.writeLong(stamp); s.writeInt(list.size)
         for (f in list) {
             s.writeFloat(f.left); s.writeFloat(f.top); s.writeFloat(f.right); s.writeFloat(f.bottom)
+            s.writeFloat(f.px); s.writeFloat(f.q)
             for (x in f.vec) s.writeFloat(x)
         }
     }
 
+    /** Changes whenever faces are added or removed, so grouping can be reused until then. */
+    @Volatile var version = 0; private set
+
     @Synchronized fun put(photo: Long, stamp: Long, list: List<FaceRec>) {
+        version++
         if (stamps.put(photo, stamp) != null) stale++
         faces[photo] = list
         write(stream(), photo, stamp, list)
@@ -331,6 +398,7 @@ class FaceStore(private val file: File) {
         val before = stamps.size
         stamps.keys.retainAll(present)
         faces.keys.retainAll(present)
+        if (stamps.size != before) version++
         if (stamps.size != before || stale > 0) {
             out?.close(); out = null
             val tmp = File(file.parentFile, file.name + ".tmp")
@@ -343,5 +411,8 @@ class FaceStore(private val file: File) {
         }
     }
 
-    companion object { const val MAGIC = 0x50534631 } // "PSF1"
+    companion object {
+        const val MAGIC = 0x50534632 // "PSF2"
+        const val MAGIC_V1 = 0x50534631 // "PSF1", read only to carry names over
+    }
 }

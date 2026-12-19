@@ -159,7 +159,36 @@ class FaceMathTest {
     private fun face(photo: Long, vararg v: Float): FaceRec {
         val vec = FloatArray(Faces.DIM)
         for (i in v.indices) vec[i] = v[i]
-        return FaceRec(photo, 0, 0f, 0f, 0.5f, 0.5f, FaceMath.unit(vec)!!)
+        return FaceRec(photo, 0, 0f, 0f, 0.5f, 0.5f, FaceMath.unit(vec)!!, 120f, 120f)
+    }
+
+    @Test fun groupingDoesNotChainDifferentPeople() {
+        // Each face is like the next one, but the first and the last are not alike.
+        val faces = (0 until 6).map { k ->
+            val a = Math.toRadians(40.0 * k)
+            face(k.toLong(), kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+        }
+        val groups = FaceMath.cluster(faces, 0.40f, 0.45f)
+        org.junit.Assert.assertTrue(groups.size >= 2)
+        for (g in groups) {
+            for (x in g) for (y in g) org.junit.Assert.assertTrue(FaceMath.dot(x.vec, y.vec) > -0.2f)
+        }
+    }
+
+    @Test fun facePlacesSurviveAndMatch() {
+        val f = FaceRec(42, 3, 0.1f, 0.2f, 0.3f, 0.4f, FloatArray(Faces.DIM))
+        val (photo, box) = FaceMath.parseRef(f.ref)!!
+        assertEquals(42L, photo)
+        assertEquals(1f, FaceMath.iou(box, floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f)), 1e-3f)
+        assertEquals(0f, FaceMath.iou(box, floatArrayOf(0.5f, 0.5f, 0.6f, 0.6f)), 1e-6f)
+    }
+
+    @Test fun blurryFaceIsLessSharp() {
+        val side = 32
+        val sharp = IntArray(side * side) { i -> if ((i / side + i % side) % 2 == 0) 0xFFFFFFFF.toInt() else 0xFF000000.toInt() }
+        val flat = IntArray(side * side) { 0xFF808080.toInt() }
+        org.junit.Assert.assertTrue(FaceMath.sharpness(sharp, side) > 1000f)
+        assertEquals(0f, FaceMath.sharpness(flat, side), 1e-3f)
     }
 
     @Test fun clusteringSeparatesPeople() {

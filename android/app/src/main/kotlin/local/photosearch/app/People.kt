@@ -1,31 +1,53 @@
 package local.photosearch.app
 
 import android.content.Context
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Groups faces into people. Faces the user named stay with that person
- * (their "anchors"); new faces join a named person when they are clearly
- * alike, and the rest are grouped into unnamed people. When an unnamed group
- * is only somewhat alike a named person, the app asks "is this the same
- * person?" and remembers the answer.
+ * Groups faces into people. Faces the user named, or confirmed with "yes",
+ * stay with that person (their anchors); a new face joins a named person
+ * only when it is, on average, clearly like that person's anchors and
+ * clearly more like them than like anyone else. The rest are grouped into
+ * unnamed people. When an unnamed group is only somewhat like a named person
+ * and its face is big and sharp, the app asks "is this the same person?";
+ * a "no" is kept and never asked again.
+ *
+ * Anchors are kept by where the face is in the photo ("photo|l,t,r,b"), so
+ * they survive finding the faces again with a better method.
  */
 object People {
-    const val JOIN = 0.45f
+    /** Average likeness for faces to be grouped together (see tool/check_faces.py). */
+    const val JOIN = 0.42f
+    const val MERGE = 0.45f
+    /** A face joins a named person at this average likeness to their anchors... */
+    const val ASSIGN = 0.45f
+    /** ...and only when this much more alike than to the next person. */
+    const val MARGIN = 0.05f
+    /** From here up to [ASSIGN] the app asks. */
     const val ASK_FROM = 0.30f
-    const val MERGE = 0.50f
+    /** Faces smaller than this (pixels) are not shown in a question. */
+    const val ASK_PX = 100f
 
-    class Person(val id: String, var name: String, val anchors: MutableSet<String>, val notHim: MutableSet<String>)
+    class Person(
+        val id: String,
+        var name: String,
+        val anchors: MutableSet<String>,
+        val notHim: MutableSet<String>,
+        var checked: Boolean,
+    )
 
-    class Group(val id: String, val faces: List<FaceRec>, val centroid: FloatArray, val person: Person?)
+    class Group(val id: String, val faces: List<FaceRec>, val sum: FloatArray, val count: Int, val person: Person?)
 
     private var persons = LinkedHashMap<String, Person>()
-    private val rejected = HashSet<String>() // "faceKey|personId"
     private var next = 1
     private var loaded = false
+    private var changes = 0
     @Volatile private var last: List<Group> = emptyList()
+    private var lastKey = ""
+    private var lastAt = 0L
 
     private fun file(ctx: Context) = File(ctx.filesDir, "people.json")
 
@@ -36,86 +58,155 @@ object People {
         if (!f.exists()) return
         try {
             val o = JSONObject(f.readText())
+            val version = o.optInt("v", 1)
             next = o.optInt("next", 1)
+            // Version 1 kept faces as "photo:number" of the first face finder; turn them into places.
+            val old = if (version < 2) oldPlaces(ctx) else emptyMap()
+            fun set(p: JSONObject, k: String) = HashSet<String>().apply {
+                val a = p.optJSONArray(k) ?: JSONArray()
+                for (j in 0 until a.length()) {
+                    val key = a.getString(j)
+                    if (version < 2) old[key]?.let { add(it) } else add(key)
+                }
+            }
             val arr = o.optJSONArray("persons") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val p = arr.getJSONObject(i)
-                fun set(k: String) = HashSet<String>().apply {
-                    val a = p.optJSONArray(k) ?: JSONArray()
-                    for (j in 0 until a.length()) add(a.getString(j))
-                }
-                persons[p.getString("id")] = Person(p.getString("id"), p.getString("name"), set("anchors"), set("not"))
+                persons[p.getString("id")] = Person(
+                    p.getString("id"), p.getString("name"), set(p, "anchors"), set(p, "not"),
+                    version >= 2 && p.optBoolean("checked", false),
+                )
             }
-            val rj = o.optJSONArray("rejected") ?: JSONArray()
-            for (i in 0 until rj.length()) rejected.add(rj.getString(i))
+            if (version < 2) {
+                save(ctx)
+                File(ctx.filesDir, "faces-v1.bin").delete()
+            }
         } catch (e: Exception) { /* start fresh */ }
     }
 
+    private fun oldPlaces(ctx: Context): Map<String, String> {
+        val f = File(ctx.filesDir, "faces-v1.bin")
+        if (!f.exists()) return emptyMap()
+        return FaceStore(f).all().associate { it.key to it.ref }
+    }
+
     @Synchronized private fun save(ctx: Context) {
+        changes++
         val o = JSONObject()
+        o.put("v", 2)
         o.put("next", next)
         o.put("persons", JSONArray().apply {
             for (p in persons.values) put(JSONObject().apply {
-                put("id", p.id); put("name", p.name)
+                put("id", p.id); put("name", p.name); put("checked", p.checked)
                 put("anchors", JSONArray(p.anchors.toList()))
                 put("not", JSONArray(p.notHim.toList()))
             })
         })
-        o.put("rejected", JSONArray(rejected.toList()))
         val tmp = File(ctx.filesDir, "people.json.tmp")
         tmp.writeText(o.toString())
         tmp.renameTo(file(ctx))
     }
 
-    private fun mean(vs: List<FloatArray>): FloatArray {
-        val m = FloatArray(Faces.DIM)
-        for (v in vs) for (i in m.indices) m[i] += v[i]
-        return FaceMath.unit(m) ?: m
+    /** The current face at each place (same photo, boxes overlapping). */
+    private fun resolve(refs: Set<String>, store: FaceStore): List<FaceRec> {
+        val out = ArrayList<FaceRec>()
+        for (r in refs) {
+            val (photo, box) = FaceMath.parseRef(r) ?: continue
+            var best: FaceRec? = null
+            var bestIou = 0.4f
+            for (f in store.of(photo)) {
+                val o = FaceMath.iou(box, floatArrayOf(f.left, f.top, f.right, f.bottom))
+                if (o >= bestIou) { bestIou = o; best = f }
+            }
+            best?.let { out.add(it) }
+        }
+        return out.distinctBy { it.key }
     }
 
-    /** Groups every face; named people first, then unnamed groups biggest first. */
+    /**
+     * People named before this check may hold other children's faces. Keeps the
+     * group around the biggest face (the one shown when the name was given).
+     */
+    private fun purify(p: Person, anchors: List<FaceRec>): Boolean {
+        val good = anchors.filter { it.good }
+        if (good.isEmpty()) return false
+        val cover = good.maxByOrNull { it.px }!!
+        val groups = FaceMath.cluster(good.sortedByDescending { it.q }, JOIN, MERGE)
+        val keep = groups.first { g -> g.any { it.key == cover.key } }.map { it.ref }.toSet()
+        p.anchors.retainAll(keep)
+        p.anchors.addAll(keep)
+        p.checked = true
+        return true
+    }
+
+    /** Groups every face; named people first, then unnamed groups biggest first. Reused for a while. */
     @Synchronized fun group(ctx: Context): List<Group> {
         load(ctx)
-        val faces = Scanner.faces(ctx).all()
-        val byKey = faces.associateBy { it.key }
-        val assigned = HashMap<String, MutableList<FaceRec>>()
-        val centroids = HashMap<String, FloatArray>()
+        val store = Scanner.faces(ctx)
+        val key = "${store.version}/$changes"
+        val now = SystemClock.uptimeMillis()
+        // While faces are still being found, the grouping is redone at most every 20 seconds.
+        val sameNames = lastKey.substringAfter('/') == "$changes"
+        if (key == lastKey || (sameNames && lastKey.isNotEmpty() && Scanner.running && now - lastAt < 20_000)) return last
+        var dirty = false
+        val anchorsOf = HashMap<String, List<FaceRec>>()
         for (p in persons.values) {
-            val anchors = p.anchors.mapNotNull { byKey[it] }
-            assigned[p.id] = anchors.toMutableList()
-            if (anchors.isNotEmpty()) centroids[p.id] = mean(anchors.map { it.vec })
-        }
-        val anchored = persons.values.flatMap { it.anchors }.toHashSet()
-        val rest = ArrayList<FaceRec>()
-        for (f in faces) {
-            if (f.key in anchored) continue
-            var best: String? = null
-            var bestSim = JOIN
-            for ((id, c) in centroids) {
-                if (f.key in persons[id]!!.notHim) continue
-                val s = FaceMath.dot(f.vec, c)
-                if (s >= bestSim) { bestSim = s; best = id }
+            var a = resolve(p.anchors, store)
+            val ready = p.anchors.all { r -> FaceMath.parseRef(r)?.let { store.stamp(it.first) != null } ?: true }
+            if (!p.checked && ready && purify(p, a)) {
+                dirty = true; a = resolve(p.anchors, store)
             }
-            if (best != null) assigned[best]!!.add(f) else rest.add(f)
+            anchorsOf[p.id] = a
+        }
+        if (dirty) save(ctx)
+        val notHim = persons.values.associate { p -> p.id to resolve(p.notHim, store).map { it.key }.toHashSet() }
+        val taken = anchorsOf.values.flatten().map { it.key }.toHashSet()
+        val sums = HashMap<String, Pair<FloatArray, Int>>()
+        for ((id, a) in anchorsOf) {
+            val g = a.filter { it.good }
+            if (g.isNotEmpty()) sums[id] = FaceMath.sum(g) to g.size
+        }
+        val assigned = HashMap<String, MutableList<FaceRec>>()
+        val rest = ArrayList<FaceRec>()
+        for (f in store.all()) {
+            if (!f.good || f.key in taken) continue
+            var best: String? = null
+            var bestSim = -1f
+            var second = -1f
+            for ((id, sn) in sums) {
+                if (f.key in notHim[id]!!) continue
+                val s = FaceMath.dot(f.vec, sn.first) / sn.second
+                if (s > bestSim) { second = bestSim; bestSim = s; best = id } else if (s > second) second = s
+            }
+            if (best != null && bestSim >= ASSIGN && bestSim - second >= MARGIN) {
+                assigned.getOrPut(best) { ArrayList() }.add(f)
+            } else {
+                rest.add(f)
+            }
         }
         val groups = ArrayList<Group>()
         for (p in persons.values) {
-            val l = assigned[p.id] ?: continue
+            val l = anchorsOf[p.id].orEmpty() + assigned[p.id].orEmpty()
             if (l.isEmpty()) continue
-            groups.add(Group(p.id, l, centroids[p.id] ?: mean(l.map { it.vec }), p))
+            val sn = sums[p.id] ?: (FaceMath.sum(l.filter { it.good }) to l.count { it.good })
+            groups.add(Group(p.id, l, sn.first, sn.second, p))
         }
         groups.sortByDescending { it.faces.size }
-        val unnamed = FaceMath.cluster(rest.sortedByDescending { it.size }, JOIN, MERGE)
+        val unnamed = FaceMath.cluster(rest.sortedByDescending { it.q }, JOIN, MERGE)
             .filter { it.size >= 2 }
-            .map { l -> Group("c:" + l.maxByOrNull { it.size }!!.key, l, mean(l.map { it.vec }), null) }
+            .map { l -> Group("c:" + l.maxByOrNull { it.q }!!.ref, l, FaceMath.sum(l), l.size, null) }
             .sortedByDescending { it.faces.size }
         groups.addAll(unnamed)
         last = groups
+        lastKey = key
+        lastAt = now
         return groups
     }
 
+    private fun coverFace(g: Group): FaceRec = g.faces.filter { it.good }.maxByOrNull { it.q } ?: g.faces.maxByOrNull { it.size }!!
+
     private fun cover(g: Group): Map<String, Any> {
-        val f = g.faces.maxByOrNull { it.size }!!
+        val f = coverFace(g)
         return mapOf("photo" to f.photo, "box" to floatArrayOf(f.left, f.top, f.right, f.bottom))
     }
 
@@ -127,14 +218,18 @@ object People {
         val named = groups.filter { it.person != null }
         val unnamed = groups.filter { it.person == null }
         val questions = ArrayList<Map<String, Any>>()
+        val store = Scanner.faces(ctx)
         for (g in unnamed) {
             if (questions.size >= 20) break
+            if (coverFace(g).px < ASK_PX) continue
             var best: Group? = null
             var bestSim = ASK_FROM
             for (n in named) {
-                if (rejected.contains(g.id.removePrefix("c:") + "|" + n.id)) continue
-                val s = FaceMath.dot(g.centroid, n.centroid)
-                if (s >= bestSim) { bestSim = s; best = n }
+                if (n.count == 0) continue
+                val no = resolve(n.person!!.notHim, store).map { it.key }.toHashSet()
+                if (g.faces.count { it.key in no } * 2 >= g.faces.size) continue
+                val s = FaceMath.dot(g.sum, n.sum) / (g.count * n.count)
+                if (s >= bestSim && s < ASSIGN + 0.15f) { bestSim = s; best = n }
             }
             if (best != null) {
                 questions.add(mapOf("group" to g.id, "person" to best.id, "a" to cover(g), "b" to cover(best)))
@@ -151,7 +246,7 @@ object People {
             "people" to named.map(::out),
             "groups" to unnamed.take(80).map(::out),
             "questions" to questions,
-            "facesDone" to Scanner.faces(ctx).done(),
+            "facesDone" to store.done(),
         )
     }
 
@@ -165,28 +260,23 @@ object People {
         if (clean.isEmpty()) return
         persons[id]?.let { it.name = clean; save(ctx); return }
         val g = groupById(ctx, id) ?: return
-        val keys = g.faces.sortedByDescending { it.size }.take(60).map { it.key }
+        val refs = g.faces.map { it.ref }
         val same = persons.values.firstOrNull { it.name == clean }
         if (same != null) {
-            same.anchors.addAll(keys)
+            same.anchors.addAll(refs)
         } else {
             val pid = "p${next++}"
-            persons[pid] = Person(pid, clean, keys.toHashSet(), HashSet())
+            persons[pid] = Person(pid, clean, refs.toHashSet(), HashSet(), true)
         }
         save(ctx)
     }
 
-    /** The answer to "is this group the same person?". */
+    /** The answer to "is this group the same person?". A "no" is never asked again. */
     @Synchronized fun answer(ctx: Context, group: String, person: String, same: Boolean) {
         load(ctx)
         val p = persons[person] ?: return
         val g = groupById(ctx, group) ?: return
-        if (same) {
-            p.anchors.addAll(g.faces.sortedByDescending { it.size }.take(60).map { it.key })
-        } else {
-            rejected.add(group.removePrefix("c:") + "|" + person)
-            p.notHim.addAll(g.faces.map { it.key })
-        }
+        if (same) p.anchors.addAll(g.faces.map { it.ref }) else p.notHim.addAll(g.faces.map { it.ref })
         save(ctx)
     }
 
@@ -194,16 +284,15 @@ object People {
     @Synchronized fun notHim(ctx: Context, person: String, photo: Long) {
         load(ctx)
         val p = persons[person] ?: return
-        val keys = Scanner.faces(ctx).of(photo).map { it.key }
-        p.anchors.removeAll(keys.toSet())
-        p.notHim.addAll(keys)
+        val refs = Scanner.faces(ctx).of(photo).map { it.ref }.toSet()
+        p.anchors.removeAll { r -> FaceMath.parseRef(r)?.first == photo }
+        p.notHim.addAll(refs)
         save(ctx)
     }
 
     @Synchronized fun forget(ctx: Context, person: String) {
         load(ctx)
         persons.remove(person)
-        rejected.removeAll { it.endsWith("|$person") }
         save(ctx)
     }
 

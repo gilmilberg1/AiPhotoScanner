@@ -78,3 +78,28 @@ def convert(src, dst, min_size=4096):
 
 if __name__ == "__main__":
     print(convert(sys.argv[1], sys.argv[2]), "weights stored as int8")
+
+
+def convert_fp16(src, dst, min_size=4096):
+    """Stores big float weights as 16-bit floats with a Cast back to float32 in
+    front: half the size, and ONNX Runtime folds the Cast away when loading."""
+    m = onnx.load(src)
+    g = m.graph
+    new_nodes, keep, done = [], [], 0
+    for t in g.initializer:
+        if t.data_type == TensorProto.FLOAT:
+            w = numpy_helper.to_array(t)
+            if w.size >= min_size and np.isfinite(w).all() and np.abs(w).max() < 60000:
+                hn = t.name + "_f16"
+                keep.append(numpy_helper.from_array(w.astype(np.float16), hn))
+                new_nodes.append(helper.make_node("Cast", [hn], [t.name], name=t.name + "_cast", to=TensorProto.FLOAT))
+                done += 1
+                continue
+        keep.append(t)
+    del g.initializer[:]
+    g.initializer.extend(keep)
+    nodes = new_nodes + list(g.node)
+    del g.node[:]
+    g.node.extend(nodes)
+    onnx.save(m, dst)
+    return done

@@ -68,10 +68,9 @@ object Photos {
 
     /** A square picture of one face, with some room around it. */
     fun faceCrop(ctx: Context, id: Long, box: FloatArray, size: Int): ByteArray? = try {
-        val bmp = software(
-            try { ctx.contentResolver.loadThumbnail(uri(id), Size(1024, 1024), null) }
-            catch (e: Exception) { decode(ctx, id, 1024) }
-        )
+        // Decode big enough that the face itself is at least [size] pixels, so it looks sharp.
+        val frac = max(0.02f, max(box[2] - box[0], box[3] - box[1]))
+        val bmp = decode(ctx, id, (size * 1.6f / frac).roundToInt().coerceIn(512, 3072))
         val w = bmp.width; val h = bmp.height
         val cx = (box[0] + box[2]) / 2 * w
         val cy = (box[1] + box[3]) / 2 * h
@@ -79,7 +78,9 @@ object Photos {
         val left = (cx - side / 2).coerceIn(0f, w - side)
         val top = (cy - side / 2).coerceIn(0f, h - side)
         val crop = Bitmap.createBitmap(bmp, left.roundToInt(), top.roundToInt(), max(1, side.roundToInt()), max(1, side.roundToInt()))
-        jpeg(Bitmap.createScaledBitmap(crop, size, size, true), 86)
+        val out = jpeg(Bitmap.createScaledBitmap(crop, size, size, true), 88)
+        bmp.recycle()
+        out
     } catch (e: Exception) { null }
 
     /** Brightness, contrast, sharpness and dark share of [bmp] (see [Pixels.stats]). */

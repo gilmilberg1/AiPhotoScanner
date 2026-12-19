@@ -8,7 +8,7 @@ from PIL import Image
 from tokenizers import Tokenizer
 
 sys.path.insert(0, os.path.dirname(__file__))
-from int8_weights import convert
+from int8_weights import convert, convert_fp16
 
 M = "android/app/src/main/assets/models"
 VISION, TEXT, TEXT32 = f"{M}/vision.onnx", f"{M}/text.onnx", "tool/text_fp32.onnx"
@@ -104,10 +104,27 @@ rep += [
 ]
 text_ok = "/tmp/text8.onnx" in made and tc.min() >= 0.98 and mixed >= 0.9
 vision_ok = text_ok and "/tmp/vision8.onnx" in made and ic.min() >= 0.98 and ic.mean() >= 0.995 and new >= 0.9 and pair <= 0.02 and ms8 <= ms32 * 1.6
+vision_kind = "8-bit" if vision_ok else "float32 (kept)"
 if text_ok:
     shutil.copy("/tmp/text8.onnx", TEXT)
-if vision_ok:
+if not vision_ok:
+    # Second try: 16-bit weights, turned back into float32 when the app loads the model.
+    try:
+        print("/tmp/vision16.onnx", convert_fp16(VISION, "/tmp/vision16.onnx"), "weights stored as fp16")
+        I16, ms16 = img_vecs(sess("/tmp/vision16.onnx"), xs)
+        hc = np.sum(I32 * I16, 1); pair16 = float(np.abs(I32 @ I32.T - I16 @ I16.T).max())
+        new16 = overlap(T32, I32, T8 if text_ok else T16, I16)
+        rep += [f"- Image model, 16-bit weights: {mb('/tmp/vision16.onnx'):.1f} MB, similarity mean {hc.mean():.5f}, min {hc.min():.5f}, "
+                f"same top 5 {new16:.3f}, duplicates change {pair16:.4f}, {ms16:.0f} ms per photo"]
+        if hc.min() >= 0.999 and new16 >= 0.95 and pair16 <= 0.01 and ms16 <= ms32 * 1.3:
+            shutil.copy("/tmp/vision16.onnx", VISION); vision_ok = True; vision_kind = "16-bit weights"
+    except BaseException as e:
+        print("::warning::", e)
+if vision_ok and vision_kind == "8-bit":
     shutil.copy("/tmp/vision8.onnx", VISION)
-rep += [f"- Shipped: text {'8-bit' if text_ok else 'fp16 (kept)'}, image {'8-bit' if vision_ok else 'float32 (kept)'}"]
+rep += [f"- Shipped: text {'8-bit' if text_ok else 'fp16 (kept)'}, image {vision_kind}"]
+# Photo vectors stay valid unless the image model really gives different numbers;
+# the app re-scans only when this name changes.
+open(f"{M}/vision-space.txt", "w").write("mobileclip-s0-int8\n" if vision_kind == "8-bit" else "mobileclip-s0\n")
 open("models-report.md", "w").write("\n".join(rep) + "\n")
 print("\n".join(rep))
