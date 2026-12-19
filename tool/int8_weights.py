@@ -25,7 +25,11 @@ def convert(src, dst, min_size=4096):
     m = onnx.load(src)
     opset = next(o.version for o in m.opset_import if o.domain in ("", "ai.onnx"))
     if opset < 13:
-        raise SystemExit(f"{src}: opset {opset} < 13, per-channel DequantizeLinear needs 13")
+        # Per-channel DequantizeLinear needs opset 13; the checks afterwards
+        # catch any change the upgrade makes to the results.
+        from onnx import version_converter
+        m = version_converter.convert_version(m, 13)
+        print(f"{src}: opset {opset} -> 13")
     g = m.graph
     inits = {t.name: t for t in g.initializer}
     users = {}

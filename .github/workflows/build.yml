@@ -48,6 +48,11 @@ jobs:
           pip install -q onnxruntime==1.22.1 numpy pillow tokenizers==0.21.1 requests
           python tool/check_model.py
 
+      - name: Face check on LFW
+        run: |
+          pip install -q scikit-learn
+          python tool/check_faces.py
+
       - name: Shrink models (8-bit weights) and compare search results
         run: |
           pip install -q onnx==1.17.0
@@ -109,6 +114,7 @@ jobs:
 
           NOTES
           cat models-report.md >> notes.md
+          cat faces-report.md >> notes.md
           if [ "$KEY_KIND" = "permanent" ]; then
             gh release create "$TAG" PhotoSearch.apk --target "$GITHUB_SHA" \
               --title "PhotoSearch ${APP_VERSION}.${GITHUB_RUN_NUMBER}" --notes-file notes.md --latest
