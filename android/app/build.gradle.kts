@@ -78,5 +78,6 @@ flutter {
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("androidx.work:work-runtime:2.10.1")
     testImplementation("junit:junit:4.13.2")
 }

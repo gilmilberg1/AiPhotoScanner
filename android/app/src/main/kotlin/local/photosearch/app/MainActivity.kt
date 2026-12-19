@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -26,13 +27,23 @@ class MainActivity : FlutterActivity() {
     private val searchPool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
+    private var deleteResult: MethodChannel.Result? = null
+    private var deleteIds: List<Long> = emptyList()
+    private var deleteSizes: Map<Long, Long> = emptyMap()
+    private var channel: MethodChannel? = null
+    private var pendingAction: String? = null
+    private var locationResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        MethodChannel(messenger, "photosearch").setMethodCallHandler { call, result ->
-            try { handle(call, result) } catch (e: Throwable) { result.error("error", e.message, null) }
+        channel = MethodChannel(messenger, "photosearch").apply {
+            setMethodCallHandler { call, result ->
+                try { handle(call, result) } catch (e: Throwable) { result.error("error", e.message, null) }
+            }
         }
+        pendingAction = intent?.getStringExtra(Memories.EXTRA)
+        intent?.removeExtra(Memories.EXTRA)
         EventChannel(messenger, "photosearch/scan").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
                 Scanner.listener = { events.success(it) }
@@ -41,6 +52,14 @@ class MainActivity : FlutterActivity() {
             override fun onCancel(arguments: Any?) { Scanner.listener = null }
         })
         Translator.prepare()
+        try { Memories.schedule(applicationContext) } catch (_: Throwable) {}
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val action = intent.getStringExtra(Memories.EXTRA) ?: return
+        intent.removeExtra(Memories.EXTRA)
+        channel?.invokeMethod("action", action)
     }
 
     private fun <T> bg(result: MethodChannel.Result, pool: java.util.concurrent.ExecutorService = io, block: () -> T) {
@@ -84,17 +103,29 @@ class MainActivity : FlutterActivity() {
                     Build.VERSION.SDK_INT >= 34 -> arrayOf(
                         Manifest.permission.READ_MEDIA_IMAGES,
                         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                        Manifest.permission.ACCESS_MEDIA_LOCATION,
                         Manifest.permission.POST_NOTIFICATIONS,
                     )
                     Build.VERSION.SDK_INT >= 33 -> arrayOf(
                         Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.ACCESS_MEDIA_LOCATION,
                         Manifest.permission.POST_NOTIFICATIONS,
                     )
-                    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+                    else -> arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.ACCESS_MEDIA_LOCATION,
+                    )
                 }
                 permissionResult?.success(access())
                 permissionResult = result
                 requestPermissions(perms, 41)
+            }
+            "locationAccess" -> result.success(Scanner.locationAllowed(ctx))
+            "requestLocation" -> {
+                if (Scanner.locationAllowed(ctx)) { result.success(true); return }
+                locationResult?.success(false)
+                locationResult = result
+                requestPermissions(arrayOf(Manifest.permission.ACCESS_MEDIA_LOCATION), 43)
             }
             "openSettings" -> {
                 startActivity(
@@ -118,6 +149,12 @@ class MainActivity : FlutterActivity() {
             "searchText" -> bg(result, searchPool) {
                 @Suppress("UNCHECKED_CAST")
                 val prompts = call.argument<List<Any>>("tokens") ?: emptyList()
+                val filter = SearchFilter.from(ctx, call.argument<Map<String, Any?>>("filter"))
+                if (prompts.isEmpty()) {
+                    if (filter == null) return@bg ranked(PhotoIndex.Ranked(LongArray(0), FloatArray(0)))
+                    val ids = Library.all(ctx).map { it.id }.filter { filter.allow(it) }.take(5000)
+                    return@bg ranked(PhotoIndex.Ranked(ids.toLongArray(), FloatArray(ids.size) { 1f })) + filter.info()
+                }
                 val sum = FloatArray(ClipModel.DIM)
                 for (p in prompts) {
                     val ids = when (p) {
@@ -131,7 +168,60 @@ class MainActivity : FlutterActivity() {
                 var n = 0.0
                 for (x in sum) n += x * x
                 val q = FloatArray(sum.size) { (sum[it] / Math.sqrt(n)).toFloat() }
-                ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400))
+                if (filter == null) {
+                    ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400))
+                } else {
+                    ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400, allow = filter::allow)) +
+                        filter.info()
+                }
+            }
+            "analyze" -> bg(result, searchPool) {
+                val kinds = (call.argument<List<Any?>>("kinds") ?: emptyList()).map { k ->
+                    val m = k as Map<*, *>
+                    val prompts = (m["tokens"] as List<*>).map { p ->
+                        when (p) {
+                            is IntArray -> p
+                            is List<*> -> IntArray(p.size) { (p[it] as Number).toInt() }
+                            else -> IntArray(0)
+                        }
+                    }
+                    Cleanup.Kind(m["name"] as String, prompts)
+                }
+                Cleanup.analyze(ctx, kinds)
+            }
+            "memories" -> bg(result) { Cleanup.onThisDay(ctx).toLongArray() }
+            "setMemories" -> {
+                val on = call.argument<Boolean>("on") ?: true
+                getSharedPreferences("prefs", MODE_PRIVATE).edit()
+                    .putString("memories", if (on) "on" else "off").apply()
+                Memories.schedule(ctx)
+                result.success(true)
+            }
+            "pendingAction" -> { result.success(pendingAction); pendingAction = null }
+            "delete" -> {
+                val list = ids(call).distinct().take(3000)
+                if (list.isEmpty()) { result.success(mapOf("deleted" to LongArray(0), "bytes" to 0L)); return }
+                if (Build.VERSION.SDK_INT < 30) {
+                    result.error("old", "Android 11 or newer is needed to delete from the app", null)
+                    return
+                }
+                deleteResult?.success(mapOf("deleted" to LongArray(0), "bytes" to 0L))
+                deleteResult = result
+                deleteIds = list
+                io.execute {
+                    // Sizes are read before the photos go, for the "space freed" counter.
+                    val sizes = list.associateWith { Library.get(ctx, it)?.size ?: 0L }
+                    main.post {
+                        deleteSizes = sizes
+                        try {
+                            val pi = MediaStore.createDeleteRequest(contentResolver, list.map { Photos.uri(it) })
+                            startIntentSenderForResult(pi.intentSender, 42, null, 0, 0, 0)
+                        } catch (e: Throwable) {
+                            deleteResult = null
+                            result.error("error", e.message ?: e.javaClass.simpleName, null)
+                        }
+                    }
+                }
             }
             "similar" -> bg(result, searchPool) {
                 val id = id(call)
@@ -216,11 +306,36 @@ class MainActivity : FlutterActivity() {
         return Uri.parse("content://${ctx.packageName}.clip/${file.name}")
     }
 
+    @Deprecated("Activity result API is not used by Flutter's activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 42) return
+        val result = deleteResult ?: return
+        deleteResult = null
+        val asked = deleteIds
+        val sizes = deleteSizes
+        val ctx = applicationContext
+        io.execute {
+            // Count only what is really gone, whatever the dialog answer was.
+            val left = try { Library.existing(ctx, asked) } catch (e: Throwable) { asked.toSet() }
+            val gone = asked.filter { it !in left }
+            if (gone.isNotEmpty()) try { Library.load(ctx) } catch (_: Throwable) {}
+            val bytes = gone.sumOf { sizes[it] ?: 0L }
+            main.post {
+                result.success(mapOf("deleted" to gone.toLongArray(), "bytes" to bytes, "ok" to (resultCode == RESULT_OK)))
+            }
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 41) {
             permissionResult?.success(access())
             permissionResult = null
+        }
+        if (requestCode == 43) {
+            locationResult?.success(Scanner.locationAllowed(applicationContext))
+            locationResult = null
         }
     }
 }

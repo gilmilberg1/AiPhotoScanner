@@ -1,0 +1,105 @@
+package local.photosearch.app
+
+import android.content.Context
+import android.provider.MediaStore
+
+/**
+ * What MediaStore says about every photo (date, size, folder), read in one
+ * query and kept in memory. Nothing here reads or changes the photos.
+ */
+object Library {
+    class Item(
+        val id: Long,
+        /** Changes when the photo is edited. */
+        val stamp: Long,
+        /** When it was taken (or added), in ms. */
+        val date: Long,
+        val size: Long,
+        val width: Int,
+        val height: Int,
+        /** Folder path such as "Pictures/Screenshots/", lower case. */
+        val path: String,
+        /** File name, lower case. */
+        val name: String,
+    )
+
+    @Volatile private var items: List<Item> = emptyList()
+    @Volatile private var byId: Map<Long, Item> = emptyMap()
+    @Volatile private var loaded = false
+
+    /** Reads every photo, newest first. */
+    fun load(ctx: Context): List<Item> {
+        val cols = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DATE_MODIFIED,
+            MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT,
+            MediaStore.Images.Media.RELATIVE_PATH,
+            MediaStore.Images.Media.DISPLAY_NAME,
+        )
+        val out = ArrayList<Item>()
+        ctx.contentResolver.query(Photos.collection, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val modified = c.getLong(1)
+                val size = if (c.isNull(2)) 0L else c.getLong(2)
+                val taken = if (c.isNull(3)) 0L else c.getLong(3)
+                val added = c.getLong(4) * 1000L
+                out.add(
+                    Item(
+                        id = id,
+                        stamp = modified * 1_000_003L + size,
+                        date = if (taken > 0) taken else added,
+                        size = size,
+                        width = if (c.isNull(5)) 0 else c.getInt(5),
+                        height = if (c.isNull(6)) 0 else c.getInt(6),
+                        path = (if (c.isNull(7)) "" else c.getString(7)).lowercase(),
+                        name = (if (c.isNull(8)) "" else c.getString(8)).lowercase(),
+                    )
+                )
+            }
+        }
+        out.sortWith(compareByDescending<Item> { it.date }.thenByDescending { it.id })
+        items = out
+        byId = out.associateBy { it.id }
+        loaded = true
+        return out
+    }
+
+    fun all(ctx: Context): List<Item> = if (loaded) items else load(ctx)
+
+    fun get(ctx: Context, id: Long): Item? {
+        if (!loaded) load(ctx)
+        return byId[id]
+    }
+
+    /** Which of [ids] are still on the phone. */
+    fun existing(ctx: Context, ids: List<Long>): Set<Long> {
+        val found = HashSet<Long>()
+        for (chunk in ids.chunked(500)) {
+            val sel = "${MediaStore.Images.Media._ID} IN (${chunk.joinToString(",")})"
+            ctx.contentResolver.query(
+                Photos.collection, arrayOf(MediaStore.Images.Media._ID), sel, null, null
+            )?.use { c -> while (c.moveToNext()) found.add(c.getLong(0)) }
+        }
+        return found
+    }
+
+    fun isScreenshot(i: Item): Boolean = Kinds.screenshot(i.path, i.name)
+    fun isWhatsApp(i: Item): Boolean = Kinds.whatsapp(i.path)
+}
+
+/** Folder rules, kept free of Android types so they can be unit tested. */
+object Kinds {
+    fun screenshot(path: String, name: String): Boolean =
+        path.contains("screenshot") || path.contains("צילומי מסך") ||
+            name.startsWith("screenshot") || name.startsWith("scrnshot")
+
+    fun whatsapp(path: String): Boolean = path.contains("whatsapp")
+
+    /** Photos the user sent from WhatsApp (kept in a "Sent" folder). */
+    fun whatsappSent(path: String): Boolean = whatsapp(path) && path.contains("/sent/")
+}

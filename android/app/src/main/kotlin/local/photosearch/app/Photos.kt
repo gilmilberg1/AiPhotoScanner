@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Size
@@ -18,31 +19,8 @@ object Photos {
 
     fun uri(id: Long): Uri = ContentUris.withAppendedId(collection, id)
 
-    class Entry(val id: Long, val stamp: Long, val order: Long)
-
     /** Every photo, newest first. The stamp changes when a photo is edited. */
-    fun list(ctx: Context): List<Entry> {
-        val cols = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DATE_MODIFIED,
-            MediaStore.Images.Media.SIZE,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_ADDED,
-        )
-        val out = ArrayList<Entry>()
-        ctx.contentResolver.query(collection, cols, null, null, null)?.use { c ->
-            while (c.moveToNext()) {
-                val id = c.getLong(0)
-                val modified = c.getLong(1)
-                val size = c.getLong(2)
-                val taken = if (c.isNull(3)) 0L else c.getLong(3)
-                val added = c.getLong(4) * 1000L
-                out.add(Entry(id, modified * 1_000_003L + size, if (taken > 0) taken else added))
-            }
-        }
-        out.sortWith(compareByDescending<Entry> { it.order }.thenByDescending { it.id })
-        return out
-    }
+    fun list(ctx: Context): List<Library.Item> = Library.load(ctx)
 
     private fun software(bmp: Bitmap): Bitmap =
         if (bmp.config == Bitmap.Config.HARDWARE) bmp.copy(Bitmap.Config.ARGB_8888, false) else bmp
@@ -87,6 +65,34 @@ object Photos {
         } catch (_: Exception) {}
         return try { decode(ctx, id, 4096, ClipModel.SIZE) } catch (e: Exception) { null }
     }
+
+    /** Brightness, contrast, sharpness and dark share of [bmp] (see [Pixels.stats]). */
+    fun stats(bmp: Bitmap): FloatArray {
+        var b = bmp
+        if (b.config != Bitmap.Config.ARGB_8888) b = b.copy(Bitmap.Config.ARGB_8888, false)
+        val s = 256f / max(b.width, b.height)
+        val w = max(1, (b.width * s).roundToInt())
+        val h = max(1, (b.height * s).roundToInt())
+        val small = if (w == b.width && h == b.height) b else Bitmap.createScaledBitmap(b, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== b && small !== bmp) small.recycle()
+        if (b !== bmp) b.recycle()
+        return Pixels.stats(px, w, h)
+    }
+
+    /**
+     * Where the photo was taken, from its own GPS tags, or null. Needs the
+     * "media location" permission; without it Android hides the tags.
+     */
+    fun gps(ctx: Context, id: Long): FloatArray? = try {
+        val original = MediaStore.setRequireOriginal(uri(id))
+        ctx.contentResolver.openFileDescriptor(original, "r")?.use { fd ->
+            val ll = FloatArray(2)
+            val found = ExifInterface(fd.fileDescriptor).getLatLong(ll)
+            if (!found || (ll[0] == 0f && ll[1] == 0f)) null else ll
+        }
+    } catch (e: Exception) { null }
 
     fun info(ctx: Context, id: Long): Map<String, Any?> {
         val cols = arrayOf(

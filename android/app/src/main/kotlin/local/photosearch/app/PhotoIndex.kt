@@ -113,13 +113,23 @@ class PhotoIndex(private val file: File, private val dim: Int) {
         stale = 0
     }
 
+    /** A copy of every id and vector (row r is vecs[r*dim until (r+1)*dim]). */
+    @Synchronized fun export(): Pair<LongArray, FloatArray> =
+        Pair(ids.copyOf(count), vecs.copyOf(count * dim))
+
     class Ranked(val ids: LongArray, val scores: FloatArray)
 
     /** Photos closest to [q] first. Always returns the closest ones, never nothing. */
-    @Synchronized fun rank(q: FloatArray, limit: Int, skip: Long? = null): Ranked {
+    @Synchronized fun rank(
+        q: FloatArray,
+        limit: Int,
+        skip: Long? = null,
+        allow: ((Long) -> Boolean)? = null,
+    ): Ranked {
         val scores = FloatArray(count)
         for (r in 0 until count) scores[r] = Pixels.dot(q, vecs, r * dim, dim)
-        val order = (0 until count).filter { skip == null || ids[it] != skip }
+        val order = (0 until count)
+            .filter { (skip == null || ids[it] != skip) && (allow == null || allow(ids[it])) }
             .sortedByDescending { scores[it] }.take(limit)
         return Ranked(LongArray(order.size) { ids[order[it]] }, FloatArray(order.size) { scores[order[it]] })
     }

@@ -175,6 +175,49 @@ object Pixels {
         }
     }
 
+    /**
+     * Brightness (0..1), contrast (standard deviation, 0..1), sharpness
+     * (variance of the Laplacian on grey 0..255) and the share of near-black
+     * pixels, for a picture about 256 pixels on its long side.
+     */
+    fun stats(px: IntArray, w: Int, h: Int): FloatArray {
+        val n = w * h
+        if (n == 0) return floatArrayOf(0f, 0f, 0f, 1f)
+        val g = FloatArray(n)
+        var sum = 0.0
+        var sq = 0.0
+        var dark = 0
+        for (i in 0 until n) {
+            val c = px[i]
+            val v = 0.299f * ((c shr 16) and 0xFF) + 0.587f * ((c shr 8) and 0xFF) + 0.114f * (c and 0xFF)
+            g[i] = v
+            sum += v
+            sq += v * v
+            if (v < 24f) dark++
+        }
+        val mean = sum / n
+        val variance = Math.max(0.0, sq / n - mean * mean)
+        var ls = 0.0
+        var lsq = 0.0
+        var m = 0
+        for (y in 1 until h - 1) {
+            for (x in 1 until w - 1) {
+                val i = y * w + x
+                val l = (g[i - 1] + g[i + 1] + g[i - w] + g[i + w] - 4f * g[i]).toDouble()
+                ls += l
+                lsq += l * l
+                m++
+            }
+        }
+        val lap = if (m == 0) 0.0 else lsq / m - (ls / m) * (ls / m)
+        return floatArrayOf(
+            (mean / 255).toFloat(),
+            (Math.sqrt(variance) / 255).toFloat(),
+            lap.toFloat(),
+            dark.toFloat() / n,
+        )
+    }
+
     fun dot(a: FloatArray, b: FloatArray, bOffset: Int, dim: Int): Float {
         var s = 0f
         for (i in 0 until dim) s += a[i] * b[bOffset + i]
