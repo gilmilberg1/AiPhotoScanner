@@ -78,9 +78,11 @@ rep = ["## Smaller models", ""]
 v32, t32, t16 = sess(VISION), sess(TEXT32), sess(TEXT)
 I32, ms32 = img_vecs(v32, xs)
 T32, T16 = txt_vecs(t32, qs), txt_vecs(t16, qs)
+made = set()
 for src, dst in ((VISION, "/tmp/vision8.onnx"), (TEXT32, "/tmp/text8.onnx")):
     try:
         print(dst, convert(src, dst), "weights stored as int8")
+        made.add(dst)
     except BaseException as e:  # the model can't take 8-bit weights: keep the current one
         print("::warning::", e)
         shutil.copy(src, dst)
@@ -100,8 +102,8 @@ rep += [
     f"- Photo-to-photo similarity (duplicates) largest change: {pair:.4f}",
     f"- Image model time on the CI computer: {ms32:.0f} ms -> {ms8:.0f} ms per photo",
 ]
-text_ok = tc.min() >= 0.98 and mixed >= 0.9
-vision_ok = text_ok and ic.min() >= 0.98 and ic.mean() >= 0.995 and new >= 0.9 and pair <= 0.02 and ms8 <= ms32 * 1.6
+text_ok = "/tmp/text8.onnx" in made and tc.min() >= 0.98 and mixed >= 0.9
+vision_ok = text_ok and "/tmp/vision8.onnx" in made and ic.min() >= 0.98 and ic.mean() >= 0.995 and new >= 0.9 and pair <= 0.02 and ms8 <= ms32 * 1.6
 if text_ok:
     shutil.copy("/tmp/text8.onnx", TEXT)
 if vision_ok:
