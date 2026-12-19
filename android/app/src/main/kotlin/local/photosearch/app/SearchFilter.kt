@@ -32,6 +32,7 @@ class SearchFilter private constructor(
         val p = gps[id] ?: return false
         return when (place) {
             "abroad" -> !Geo.inIsrael(p[0].toDouble(), p[1].toDouble())
+            "israel" -> Geo.inIsrael(p[0].toDouble(), p[1].toDouble())
             "home" -> home != null && Geo.km(p[0].toDouble(), p[1].toDouble(), home[0], home[1]) <= km
             else -> Geo.km(p[0].toDouble(), p[1].toDouble(), lat, lon) <= km
         }
