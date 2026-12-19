@@ -116,26 +116,30 @@ void main() {
     expect(model.analyzeError, isNull);
     expect(find.textContaining('כפולות ודומות (1)'), findsOneWidget);
     expect(find.text('לשמור'), findsOneWidget);
-    // The extra copy, the old screenshot and the greeting are ticked; the receipt is not.
-    expect(find.textContaining('מחק 3 תמונות'), findsOneWidget);
+    // Each tab has its own marks: here only the extra copy, shown with a delete badge.
+    expect(find.textContaining('מחק 1 מסומנות'), findsOneWidget);
+    expect(find.text('למחיקה'), findsOneWidget);
     // Keeping the whole group drops it and its ticked copy, and remembers it.
     await tester.tap(find.text('לשמור את כולן'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('מחק 2 תמונות'), findsOneWidget);
+    expect(find.text('סמן תמונות למחיקה'), findsOneWidget);
     expect(find.text('לשמור'), findsNothing);
     final kept = calls.lastWhere((c) => c.method == 'setPref' && (c.arguments as Map)['key'] == 'kept');
     expect((kept.arguments as Map)['value'], anyOf('1,2', '2,1'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.text('ביטול'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.textContaining('מחק 3 תמונות'), findsOneWidget);
+    expect(find.textContaining('מחק 1 מסומנות'), findsOneWidget);
     expect(find.text('לשמור'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
-    await tester.tap(find.textContaining('מחק 3 תמונות'));
+    await tester.tap(find.textContaining('מחק 1 מסומנות'));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(calls.where((c) => c.method == 'delete'), hasLength(1));
+    final firstDelete = calls.where((c) => c.method == 'delete').toList();
+    expect(firstDelete, hasLength(1));
+    // Only this tab's mark goes, not the screenshot or the greeting marked in other tabs.
+    expect(List<int>.from((firstDelete.single.arguments as Map)['ids'] as List), [1]);
     expect(find.textContaining('פינית 3.0 MB'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
 

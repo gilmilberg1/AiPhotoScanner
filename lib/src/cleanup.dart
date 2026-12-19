@@ -19,10 +19,18 @@ class CleanupPage extends StatefulWidget {
   State<CleanupPage> createState() => _CleanupPageState();
 }
 
-class _CleanupPageState extends State<CleanupPage> {
-  final Set<int> _selected = {};
+class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStateMixin {
+  // Each tab has its own marks, and its button deletes only what is marked
+  // in that tab, so what you see is what goes.
+  final List<Set<int>> _marks = List.generate(4, (_) => <int>{});
+  late final TabController _tabs = TabController(length: 4, vsync: this, initialIndex: widget.initialTab.clamp(0, 3))
+    ..addListener(() {
+      if (!_tabs.indexIsChanging) setState(() {});
+    });
   Suggestions? _seeded;
   bool _deleting = false;
+
+  Set<int> get _selected => _marks[_tabs.index];
 
   @override
   void initState() {
@@ -30,18 +38,30 @@ class _CleanupPageState extends State<CleanupPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => model.analyze());
   }
 
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
   void _seed(Suggestions s) {
     if (identical(_seeded, s)) return;
     final first = _seeded == null;
     _seeded = s;
-    final all = _all(s);
-    if (first) {
-      _selected
-        ..clear()
-        ..addAll(s.preselected());
-    } else {
-      _selected.retainAll(all);
+    for (var t = 0; t < 4; t++) {
+      if (first) {
+        _marks[t]
+          ..clear()
+          ..addAll(s.preselectedIn(t));
+      } else {
+        _marks[t].retainAll(_tabIds(s, t));
+      }
     }
+  }
+
+  void _unmarkAll() {
+    HapticFeedback.selectionClick();
+    setState(() => _selected.clear());
   }
 
   /// The photos of one tab, in the order shown.
@@ -50,13 +70,6 @@ class _CleanupPageState extends State<CleanupPage> {
     1 => [for (final l in s.bad.values) ...l],
     2 => s.screenshots,
     _ => [for (final l in s.whatsapp.values) ...l],
-  };
-
-  Set<int> _all(Suggestions s) => {
-    for (final g in s.duplicates) ...g.ids,
-    for (final l in s.bad.values) ...l,
-    ...s.screenshots,
-    for (final l in s.whatsapp.values) ...l,
   };
 
   int _bytes(Iterable<int> ids) {
@@ -201,7 +214,11 @@ class _CleanupPageState extends State<CleanupPage> {
       if (d.ids.isEmpty) {
         toast(context, 'לא נמחקה אף תמונה');
       } else {
-        setState(() => _selected.removeAll(d.ids));
+        setState(() {
+          for (final m in _marks) {
+            m.removeAll(d.ids);
+          }
+        });
         toast(
           context,
           'נמחקו ${count(d.ids.length)} תמונות ופינית ${bytesText(d.bytes)}. '
@@ -236,6 +253,7 @@ class _CleanupPageState extends State<CleanupPage> {
         final body = s == null
             ? _loading()
             : TabBarView(
+                controller: _tabs,
                 children: [
                   _duplicates(s),
                   _sections([
@@ -271,32 +289,34 @@ class _CleanupPageState extends State<CleanupPage> {
                   ),
                 ],
               );
-        return DefaultTabController(
-          length: 4,
-          initialIndex: widget.initialTab.clamp(0, 3),
-          child: Scaffold(
-            appBar: AppBar(
-              title: const Text('ניקוי הגלריה'),
-              actions: [
-                if (s != null)
-                  Builder(
-                    builder: (context) => IconButton(
-                      tooltip: 'אחת-אחת',
-                      icon: const Icon(Icons.style_outlined),
-                      onPressed: () => _review(_tabIds(s, DefaultTabController.of(context).index)),
-                    ),
-                  ),
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('ניקוי הגלריה'),
+            actions: [
+              if (s != null)
                 IconButton(
-                  tooltip: 'נתח מחדש',
-                  icon: const Icon(Icons.refresh_rounded),
-                  onPressed: model.analyzing ? null : () => model.analyze(force: true),
+                  tooltip: 'אחת-אחת',
+                  icon: const Icon(Icons.style_outlined),
+                  onPressed: () => _review(_tabIds(s, _tabs.index)),
                 ),
-              ],
-              bottom: s == null ? null : TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: tabs),
-            ),
-            body: body,
-            bottomNavigationBar: _bottom(),
+              if (s != null)
+                IconButton(
+                  tooltip: 'בטל את כל הסימונים בלשונית',
+                  icon: const Icon(Icons.deselect_rounded),
+                  onPressed: _selected.isEmpty ? null : _unmarkAll,
+                ),
+              IconButton(
+                tooltip: 'נתח מחדש',
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: model.analyzing ? null : () => model.analyze(force: true),
+              ),
+            ],
+            bottom: s == null
+                ? null
+                : TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: tabs),
           ),
+          body: body,
+          bottomNavigationBar: _bottom(),
         );
       },
     );
@@ -360,7 +380,7 @@ class _CleanupPageState extends State<CleanupPage> {
                 icon: _deleting
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.delete_outline_rounded),
-                label: Text(n == 0 ? 'בחר תמונות למחיקה' : 'מחק ${count(n)} תמונות · ${bytesText(_bytes(_selected))}'),
+                label: Text(n == 0 ? 'סמן תמונות למחיקה' : 'מחק ${count(n)} מסומנות · ${bytesText(_bytes(_selected))}'),
               ),
             ),
           ],
@@ -379,7 +399,7 @@ class _CleanupPageState extends State<CleanupPage> {
         [
           text,
           if (scanning || (a?.unscanned ?? 0) > 0) 'הסריקה עוד לא הסתיימה, אז חלק מהתמונות עוד לא נבדקו.',
-          'לחיצה מסמנת או מבטלת. לחיצה ארוכה וגרירה מסמנות כמה בבת אחת. '
+          'תמונה עם פח אדום מסומנת למחיקה; לחיצה עליה מבטלת. לחיצה ארוכה וגרירה מסמנות כמה בבת אחת. '
               'הסמל בפינה פותח את התמונה, וכפתור הכרטיסים למעלה עובר עליהן אחת-אחת.',
         ].join(' '),
         style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
@@ -558,11 +578,29 @@ class _PickTile extends StatelessWidget {
           PositionedDirectional(
             top: 5,
             start: 5,
-            child: Icon(
-              selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-              color: selected ? cs.error : Colors.white,
-              shadows: const [Shadow(blurRadius: 4)],
-            ),
+            child: selected
+                ? DecoratedBox(
+                    decoration: BoxDecoration(color: cs.error, borderRadius: BorderRadius.circular(12)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.delete_rounded, size: 15, color: cs.onError),
+                          const SizedBox(width: 2),
+                          Text(
+                            'למחיקה',
+                            style: TextStyle(color: cs.onError, fontSize: 11, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : const Icon(
+                    Icons.radio_button_unchecked_rounded,
+                    color: Colors.white,
+                    shadows: [Shadow(blurRadius: 4)],
+                  ),
           ),
           PositionedDirectional(
             top: 0,

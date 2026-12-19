@@ -213,8 +213,8 @@ class Analysis {
   WaKind? waKind(int r) {
     if (!isWhatsApp(r) || isWhatsAppSent(r)) return null;
     final top = topKind(r);
-    if (top == 'greeting' && chance(r, 'greeting') >= 0.4) return WaKind.greeting;
-    if (top == 'meme' && chance(r, 'meme') >= 0.4) return WaKind.meme;
+    if (top == 'greeting' && chance(r, 'greeting') >= 0.6) return WaKind.greeting;
+    if (top == 'meme' && chance(r, 'meme') >= 0.6) return WaKind.meme;
     return WaKind.other;
   }
 
@@ -392,6 +392,15 @@ class Suggestions {
   final Set<int> oldScreenshots;
   final Map<WaKind, List<int>> whatsapp;
   final Map<DocKind, List<int>> documents;
+
+  /// What is marked in one tab when the screen opens: 0 copies, 1 bad photos,
+  /// 2 screenshots older than a month, 3 WhatsApp greetings and memes.
+  Set<int> preselectedIn(int tab) => switch (tab) {
+    0 => {for (final g in duplicates) ...g.extra},
+    1 => {for (final l in bad.values) ...l},
+    2 => {...oldScreenshots},
+    _ => {...?whatsapp[WaKind.greeting], ...?whatsapp[WaKind.meme]},
+  };
 
   /// What is ticked when the screen opens: the extra copies, the bad photos,
   /// screenshots older than a month, and WhatsApp greetings and memes.
