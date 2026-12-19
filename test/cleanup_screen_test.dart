@@ -132,7 +132,7 @@ void main() {
     expect(find.textContaining('מחק 1 מסומנות'), findsOneWidget);
     expect(find.text('לשמור'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
-    await tester.tap(find.textContaining('מחק 1 מסומנות'));
+    await tester.tap(find.text('מחק את הקבוצה הזו (1)'));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

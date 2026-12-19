@@ -6,6 +6,7 @@ import 'actions.dart';
 import 'cleanup_logic.dart';
 import 'home.dart' show count;
 import 'model.dart';
+import 'native.dart';
 import 'thumbs.dart';
 import 'viewer.dart';
 
@@ -57,6 +58,21 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
         _marks[t].retainAll(_tabIds(s, t));
       }
     }
+  }
+
+  /// Deletes only what is marked in this one group or section.
+  Widget _deleteHere(List<int> ids, String label) {
+    final marked = [
+      for (final id in ids)
+        if (_selected.contains(id)) id,
+    ];
+    final cs = Theme.of(context).colorScheme;
+    return TextButton.icon(
+      style: TextButton.styleFrom(foregroundColor: cs.error),
+      onPressed: marked.isEmpty || _deleting ? null : () => _delete(marked),
+      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+      label: Text(marked.isEmpty ? label : '$label (${count(marked.length)})'),
+    );
   }
 
   void _unmarkAll() {
@@ -435,19 +451,16 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Text('${count(g.ids.length)} תמונות דומות · אפשר לפנות ${bytesText(saving)}', style: t.titleSmall),
+              Wrap(
+                spacing: 4,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${count(g.ids.length)} תמונות דומות · אפשר לפנות ${bytesText(saving)}',
-                      style: t.titleSmall,
-                    ),
-                  ),
                   TextButton.icon(
                     onPressed: () => _keepGroup(g.ids),
                     icon: const Icon(Icons.done_all_rounded, size: 18),
                     label: const Text('לשמור את כולן'),
                   ),
+                  _deleteHere(g.ids, 'מחק את הקבוצה הזו'),
                 ],
               ),
               const SizedBox(height: 2),
@@ -486,20 +499,25 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text('$title · ${count(ids.length)} · ${bytesText(_bytes(ids))}', style: t.titleSmall),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      if (ids.every(_selected.contains)) {
-                        _selected.removeAll(ids);
-                      } else {
-                        _selected.addAll(ids);
-                      }
-                    }),
-                    child: Text(ids.every(_selected.contains) ? 'בטל סימון' : 'סמן הכל'),
+                  Text('$title · ${count(ids.length)} · ${bytesText(_bytes(ids))}', style: t.titleSmall),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: () => setState(() {
+                          if (ids.every(_selected.contains)) {
+                            _selected.removeAll(ids);
+                          } else {
+                            _selected.addAll(ids);
+                          }
+                        }),
+                        child: Text(ids.every(_selected.contains) ? 'בטל סימון' : 'סמן הכל'),
+                      ),
+                      _deleteHere(ids, 'מחק את אלה'),
+                    ],
                   ),
                 ],
               ),
@@ -775,7 +793,7 @@ class _CardReviewState extends State<CardReview> with SingleTickerProviderStateM
                         borderRadius: BorderRadius.circular(18),
                         child: ColoredBox(
                           color: cs.surfaceContainerHighest,
-                          child: PhotoThumb(id, fit: BoxFit.contain, background: false),
+                          child: _CardPhoto(key: ValueKey(id), id: id),
                         ),
                       ),
                       if (p.abs() > 0.05)
@@ -879,6 +897,41 @@ class _CardReviewState extends State<CardReview> with SingleTickerProviderStateM
           TextButton(onPressed: () => _finish(false), child: const Text('חזרה לרשימה בלי למחוק')),
         ],
       ),
+    );
+  }
+}
+
+/// The card's photo: the small picture at once, then a sharp one.
+class _CardPhoto extends StatefulWidget {
+  const _CardPhoto({super.key, required this.id});
+  final int id;
+
+  @override
+  State<_CardPhoto> createState() => _CardPhotoState();
+}
+
+class _CardPhotoState extends State<_CardPhoto> {
+  Uint8List? _full;
+
+  @override
+  void initState() {
+    super.initState();
+    Native.image(widget.id, 1600)
+        .then((b) {
+          if (mounted && b != null) setState(() => _full = b);
+        })
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final full = _full;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PhotoThumb(widget.id, fit: BoxFit.contain, background: false),
+        if (full != null) Image.memory(full, fit: BoxFit.contain, gaplessPlayback: true),
+      ],
     );
   }
 }
