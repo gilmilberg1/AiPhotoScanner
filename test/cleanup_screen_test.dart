@@ -108,7 +108,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('ביום הזה'), findsOneWidget);
-    expect(find.textContaining('פינית 5.0 MB'), findsOneWidget);
+    expect(find.textContaining('5.0 MB'), findsOneWidget);
 
     await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {
@@ -142,7 +142,7 @@ void main() {
     expect(firstDelete, hasLength(1));
     // Only this tab's mark goes, not the screenshot or the greeting marked in other tabs.
     expect(List<int>.from((firstDelete.single.arguments as Map)['ids'] as List), [1]);
-    expect(find.textContaining('פינית 3.0 MB'), findsOneWidget);
+    expect(find.textContaining('3.0 MB'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
 
     // One by one, on the screenshots tab: swipe the card left to delete it.

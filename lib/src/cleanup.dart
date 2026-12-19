@@ -466,10 +466,13 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                 padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
                 child: Row(
                   children: [
-                    IconButton.filledTonal(
-                      tooltip: 'בטל את כל הסימונים בלשונית',
-                      onPressed: _unmarkAll,
-                      icon: const Icon(Icons.deselect_rounded),
+                    Tooltip(
+                      message: 'בטל את כל הסימונים בלשונית',
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(52, 52)),
+                        onPressed: _unmarkAll,
+                        child: const Text('נקה סימון'),
+                      ),
                     ),
                     const SizedBox(width: Gap.s),
                     Expanded(
@@ -520,21 +523,27 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${count(ids.length)} הצעות · ${bytesText(_bytes(ids))}', style: t.titleMedium),
+                        Text('${count(ids.length)} הצעות', style: t.titleMedium),
                         const SizedBox(height: 2),
                         Text(
-                          model.freedBytes > 0
-                              ? '$marked מסומנות · פינית עד היום ${bytesText(model.freedBytes)}'
-                              : '$marked מסומנות למחיקה',
+                          '${bytesText(_bytes(ids))} · ${count(marked)} מסומנות',
                           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'אחת-אחת',
-                    onPressed: ids.isEmpty ? null : () => _review(ids),
-                    icon: const Icon(Icons.style_outlined),
+                  Tooltip(
+                    message: 'אחת-אחת',
+                    child: FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(40, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: ids.isEmpty ? null : () => _review(ids),
+                      icon: const Icon(Icons.swipe_rounded, size: 18),
+                      label: const Text('אחת-אחת'),
+                    ),
                   ),
                 ],
               ),
@@ -655,7 +664,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                 children: [
                   TextSpan(text: title, style: t.titleSmall),
                   TextSpan(
-                    text: '  ${count(ids.length)} · ${bytesText(_bytes(ids))}',
+                    text: '  ${count(ids.length)}',
                     style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ],
@@ -665,7 +674,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           IconButton(
             tooltip: all ? 'בטל סימון' : 'סמן הכל',
             onPressed: () => setState(() => all ? _selected.removeAll(ids) : _selected.addAll(ids)),
-            icon: Icon(all ? Icons.remove_done_rounded : Icons.done_all_rounded),
+            icon: Icon(all ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded),
           ),
           _DeleteChip(count: marked.length, onPressed: marked.isEmpty || _deleting ? null : () => _delete(marked)),
         ],
@@ -760,7 +769,7 @@ class _GroupCard extends StatelessWidget {
                       children: [
                         Text('${count(g.ids.length)} תמונות דומות', style: t.titleSmall),
                         Text(
-                          'אפשר לפנות ${bytesText(bytes)}',
+                          bytesText(bytes),
                           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                         ),
                       ],

@@ -77,7 +77,7 @@ class _PeoplePageState extends State<PeoplePage> {
                             children: [
                               Text('מי זה?', style: t.titleMedium),
                               Text(
-                                'לחץ על פנים כדי לתת שם. אותו שם פעמיים מחבר אותם לאדם אחד.',
+                                'לחץ על פנים כדי לתת להן שם',
                                 style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                               ),
                             ],
@@ -131,7 +131,13 @@ class _PersonTile extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: Gap.xs),
-          LayoutBuilder(builder: (context, c) => FaceAvatar(p.cover, size: c.maxWidth - 12)),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) => Center(
+                child: FaceAvatar(p.cover, size: (c.maxWidth < c.maxHeight ? c.maxWidth : c.maxHeight) - 8),
+              ),
+            ),
+          ),
           const SizedBox(height: 6),
           Text(
             p.named ? p.name : 'הוסף שם',

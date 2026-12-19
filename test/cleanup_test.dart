@@ -275,8 +275,8 @@ void main() {
   });
 
   test('bytes text', () {
-    expect(bytesText(1536), '2 KB');
-    expect(bytesText(5 * 1024 * 1024), '5.0 MB');
-    expect(bytesText(3 * 1024 * 1024 * 1024), '3.0 GB');
+    expect(bytesText(1536), '\u20662 KB\u2069');
+    expect(bytesText(5 * 1024 * 1024), '\u20665.0 MB\u2069');
+    expect(bytesText(3 * 1024 * 1024 * 1024), '\u20663.0 GB\u2069');
   });
 }

@@ -444,9 +444,11 @@ class Suggestions {
   Set<int> preselected() => {for (var t = 0; t < 4; t++) ...preselectedIn(t)};
 }
 
-/// "12.3 MB", "850 KB", "1.2 GB".
+/// "12.3 MB", "850 KB", "1.2 GB", kept left to right inside Hebrew text.
 String bytesText(num b) {
-  if (b >= 1 << 30) return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
-  if (b >= 1 << 20) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
-  return '${(b / 1024).round()} KB';
+  String ltr(String s) => '\u2066$s\u2069';
+  if (b >= 1 << 30) return ltr('${(b / (1 << 30)).toStringAsFixed(1)} GB');
+  if (b >= 100 << 20) return ltr('${(b / (1 << 20)).round()} MB');
+  if (b >= 1 << 20) return ltr('${(b / (1 << 20)).toStringAsFixed(1)} MB');
+  return ltr('${(b / 1024).round()} KB');
 }

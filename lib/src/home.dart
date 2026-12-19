@@ -803,11 +803,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       ),
                     ),
                     if (_text.text.isNotEmpty || m.mode != Mode.gallery)
-                      IconButton(
-                        icon: const Icon(Icons.backspace_outlined),
-                        tooltip: 'נקה',
-                        onPressed: _clear,
-                      ),
+                      TextButton(onPressed: _clear, child: const Text('נקה')),
                     IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
                     const SizedBox(width: Gap.xs),
                   ],
