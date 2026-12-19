@@ -191,6 +191,25 @@ class MainActivity : FlutterActivity() {
                 }
                 Cleanup.analyze(ctx, kinds)
             }
+            "people" -> bg(result, searchPool) { People.summary(ctx) }
+            "nameGroup" -> bg(result, searchPool) {
+                People.name(ctx, call.argument<String>("id")!!, call.argument<String>("name")!!); true
+            }
+            "answerSame" -> bg(result, searchPool) {
+                People.answer(ctx, call.argument<String>("group")!!, call.argument<String>("person")!!,
+                    call.argument<Boolean>("same") == true); true
+            }
+            "notHim" -> bg(result, searchPool) { People.notHim(ctx, call.argument<String>("person")!!, id(call)); true }
+            "forgetPerson" -> bg(result, searchPool) { People.forget(ctx, call.argument<String>("person")!!); true }
+            "faceCrop" -> bg(result) {
+                val box = when (val b = call.argument<Any>("box")) {
+                    is FloatArray -> b
+                    is DoubleArray -> FloatArray(b.size) { b[it].toFloat() }
+                    is List<*> -> FloatArray(b.size) { (b[it] as Number).toFloat() }
+                    else -> floatArrayOf(0f, 0f, 1f, 1f)
+                }
+                Photos.faceCrop(ctx, id(call), box, call.argument<Int>("size") ?: 192)
+            }
             "memories" -> bg(result) { Cleanup.onThisDay(ctx).toLongArray() }
             "setMemories" -> {
                 val on = call.argument<Boolean>("on") ?: true

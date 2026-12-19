@@ -17,6 +17,8 @@ Stream<LicenseEntry> _licenses() async* {
     'Apple MobileCLIP (model weights)': 'assets/licenses/MobileCLIP-LICENSE',
     'PicQuery (ideas and tokenizer data layout)': 'assets/licenses/PicQuery-LICENSE',
     'ONNX Runtime': 'assets/licenses/onnxruntime-LICENSE',
+    'InsightFace MobileFaceNet (face model) and ML Kit Face Detection': 'assets/licenses/InsightFace-NOTICE',
+    'Heebo font': 'assets/licenses/Heebo-OFL.txt',
   };
   for (final e in files.entries) {
     try {

@@ -121,7 +121,18 @@ object Cleanup {
                 if (f.hasGps) { places[r * 2] = f.lat; places[r * 2 + 1] = f.lon }
             }
         }
+        // Faces: how many in each photo (-1 = not looked at yet) and which named people.
+        val store = Scanner.faces(ctx)
+        val faceCounts = IntArray(n) { r ->
+            val it = byId[ids[r]]!!
+            if (store.stamp(it.id) == it.stamp) store.count(it.id) ?: 0 else -1
+        }
+        val named = try { People.named(ctx) } catch (e: Throwable) { emptyMap() }
+        val people = ArrayList<String>(n)
+        for (r in 0 until n) people.add(named[ids[r]]?.joinToString(",") ?: "")
         return mapOf(
+            "faces" to faceCounts,
+            "people" to people,
             "ids" to ids,
             "kinds" to kv.map { it.first },
             "chances" to chances,

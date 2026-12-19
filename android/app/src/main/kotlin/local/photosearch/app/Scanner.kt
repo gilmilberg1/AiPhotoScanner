@@ -36,6 +36,19 @@ object Scanner {
         }
     }
 
+    @Volatile private var faceStore: FaceStore? = null
+
+    fun faces(ctx: Context): FaceStore {
+        faceStore?.let { return it }
+        synchronized(this) {
+            faceStore?.let { return it }
+            return FaceStore(File(ctx.applicationContext.filesDir, "faces-v1.bin")).also { faceStore = it }
+        }
+    }
+
+    @Volatile var facesTotal = 0; private set
+    @Volatile var facesDone = 0; private set
+
     /** True when Android lets the app read the GPS tags in photos. */
     fun locationAllowed(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -63,6 +76,8 @@ object Scanner {
         "finishedAt" to finishedAt,
         "msPerPhoto" to perPhotoMs,
         "location" to locationAllowed(ctx),
+        "facesTotal" to facesTotal,
+        "facesDone" to facesDone,
     )
 
     private var lastSent = 0L
@@ -108,6 +123,7 @@ object Scanner {
             val present = all.mapTo(HashSet(all.size)) { it.id }
             idx.retain(present)
             facts.retain(present)
+            faces(ctx).retain(present)
             val withGps = locationAllowed(ctx)
             fun needsVector(e: Library.Item) = idx.stamp(e.id) != e.stamp
             fun needsFacts(e: Library.Item): Boolean {
@@ -119,7 +135,10 @@ object Scanner {
             done = total - todo.size
             skipped = 0
             publish(ctx, true)
-            if (todo.isEmpty()) return
+            if (todo.isEmpty()) {
+                findFaces(ctx, all, onProgress)
+                return
+            }
             onProgress(done, total)
             if (todo.any { needsVector(it) }) ClipModel.visionReady(ctx)
 
@@ -192,17 +211,39 @@ object Scanner {
                 publish(ctx)
                 onProgress(done, total)
             }
+            val finishedMain = !stop
             stop = true
             reader.join(2000)
+            if (finishedMain) findFaces(ctx, all, onProgress)
         } catch (t: Throwable) {
             error = t.message ?: t.javaClass.simpleName
         } finally {
             try { idx.flush() } catch (_: Throwable) {}
             try { facts.flush() } catch (_: Throwable) {}
+            try { faces(ctx).flush() } catch (_: Throwable) {}
             running = false
             finishedAt = System.currentTimeMillis()
             if (lock.isHeld) lock.release()
             publish(ctx, true)
         }
+    }
+
+    /** Second pass: finds the faces in photos not looked at yet (newest first). */
+    private fun findFaces(ctx: Context, all: List<Library.Item>, onProgress: (Int, Int) -> Unit) {
+        val store = faces(ctx)
+        val todo = all.filter { store.stamp(it.id) != it.stamp }
+        facesTotal = all.size
+        facesDone = all.size - todo.size
+        publish(ctx, true)
+        stop = false
+        for (e in todo) {
+            if (stop) break
+            store.put(e.id, e.stamp, Faces.find(ctx, e.id))
+            facesDone++
+            if (facesDone % 20 == 0) store.flush()
+            publish(ctx)
+            onProgress(facesDone, facesTotal)
+        }
+        store.flush()
     }
 }

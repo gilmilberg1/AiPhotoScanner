@@ -1,7 +1,7 @@
 name: photosearch
 description: Offline Hebrew photo search for Android.
 publish_to: none
-version: 1.1.0+100
+version: 1.2.0+100
 
 environment:
   sdk: ^3.14.0
@@ -23,3 +23,11 @@ flutter:
     - assets/models/clip-vocab.json
     - assets/models/clip-merges.txt
     - assets/licenses/
+  fonts:
+    - family: Heebo
+      fonts:
+        - asset: assets/fonts/Heebo-Regular.ttf
+        - asset: assets/fonts/Heebo-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Heebo-Bold.ttf
+          weight: 700

@@ -118,3 +118,57 @@ class CleanupMathTest {
         assertEquals(1, Meta(f).size())
     }
 }
+
+class FaceMathTest {
+    @Test fun similarityRecoversRotationScaleAndShift() {
+        val dst = floatArrayOf(38.2946f, 51.6963f, 73.5318f, 51.5014f, 56.0252f, 71.7366f, 41.5493f, 92.3655f, 70.7299f, 92.2041f)
+        // src = dst rotated 30 degrees, scaled 2.5x, shifted; the fit must map it back.
+        val a = (Math.cos(Math.PI / 6) * 2.5).toFloat()
+        val b = (Math.sin(Math.PI / 6) * 2.5).toFloat()
+        val src = FloatArray(10)
+        for (i in 0 until 5) {
+            val x = dst[2 * i]; val y = dst[2 * i + 1]
+            src[2 * i] = a * x - b * y + 300f
+            src[2 * i + 1] = b * x + a * y - 40f
+        }
+        val t = FaceMath.similarity(src, dst)!!
+        for (i in 0 until 5) {
+            val x = src[2 * i]; val y = src[2 * i + 1]
+            assertEquals(dst[2 * i], t[0] * x - t[1] * y + t[2], 1e-2f)
+            assertEquals(dst[2 * i + 1], t[1] * x + t[0] * y + t[3], 1e-2f)
+        }
+    }
+
+    private fun face(photo: Long, vararg v: Float): FaceRec {
+        val vec = FloatArray(Faces.DIM)
+        for (i in v.indices) vec[i] = v[i]
+        return FaceRec(photo, 0, 0f, 0f, 0.5f, 0.5f, FaceMath.unit(vec)!!)
+    }
+
+    @Test fun clusteringSeparatesPeople() {
+        val faces = listOf(
+            face(1, 1f, 0.1f), face(2, 1f, 0.15f), face(3, 0.95f, 0.05f),
+            face(4, 0f, 1f, 0.1f), face(5, 0.1f, 1f),
+            face(6, 0f, 0f, 1f),
+        )
+        val groups = FaceMath.cluster(faces, 0.45f, 0.5f).map { g -> g.map { it.photo }.toSet() }
+        assertEquals(3, groups.size)
+        org.junit.Assert.assertTrue(groups.contains(setOf(1L, 2L, 3L)))
+        org.junit.Assert.assertTrue(groups.contains(setOf(4L, 5L)))
+    }
+
+    @Test fun faceStoreRoundTrip() {
+        val f = File.createTempFile("faces", ".bin"); f.delete()
+        val s = FaceStore(f)
+        s.put(10, 7, listOf(face(10, 1f), face(10, 0f, 1f)))
+        s.put(11, 7, emptyList())
+        s.flush()
+        val t = FaceStore(f)
+        assertEquals(2, t.count(10))
+        assertEquals(0, t.count(11))
+        assertEquals(7L, t.stamp(11))
+        assertEquals(2, t.all().size)
+        t.retain(setOf(11L))
+        assertEquals(null, FaceStore(f).count(10))
+    }
+}

@@ -1,0 +1,5 @@
+Face recognition model: InsightFace "buffalo_s" w600k_mbf (MobileFaceNet trained on WebFace600K),
+https://github.com/deepinsight/insightface. The InsightFace pretrained models are available for
+non-commercial research purposes only. Used here in a personal, non-commercial app; the model runs
+on the phone and no face data leaves it.
+Face detection: Google ML Kit Face Detection, used under the ML Kit Terms of Service.
