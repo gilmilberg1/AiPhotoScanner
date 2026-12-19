@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
+import 'format.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
@@ -179,8 +180,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                             color: Colors.white,
                             onPressed: () => Navigator.pop(context),
                           ),
-                          Text('${_index + 1} מתוך $count', style: const TextStyle(color: Colors.white, fontSize: 16)),
-                          const Spacer(),
+                          Expanded(child: _title(count)),
                           IconButton(
                             icon: const Icon(Icons.info_outline_rounded),
                             color: Colors.white,
@@ -223,6 +223,25 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
           ],
         ),
       ),
+    );
+  }
+
+  /// The day and time the photo was taken, and where it is in the list.
+  Widget _title(int count) {
+    final d = model.dateOf(_id);
+    final t = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          d == null ? '${_index + 1} מתוך $count' : dayLabel(d),
+          style: t.titleMedium?.copyWith(color: Colors.white),
+          overflow: TextOverflow.ellipsis,
+        ),
+        if (d != null)
+          Text('${timeLabel(d)} · ${_index + 1} מתוך $count', style: t.bodySmall?.copyWith(color: Colors.white70)),
+      ],
     );
   }
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'actions.dart';
 import 'cleanup_logic.dart';
-import 'home.dart' show count;
+import 'format.dart';
 import 'model.dart';
 import 'thumbs.dart';
 import 'viewer.dart';

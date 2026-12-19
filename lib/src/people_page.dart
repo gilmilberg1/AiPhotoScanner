@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
-import 'home.dart' show count;
+import 'format.dart';
 import 'model.dart';
 import 'people.dart';
 import 'thumbs.dart';
@@ -12,7 +12,10 @@ import 'viewer.dart';
 /// Everyone found in the photos: named people, faces still without a name,
 /// and "is this the same person?" questions.
 class PeoplePage extends StatefulWidget {
-  const PeoplePage({super.key});
+  const PeoplePage({super.key, this.embedded = false});
+
+  /// Shown as a tab of the app rather than a page of its own.
+  final bool embedded;
 
   @override
   State<PeoplePage> createState() => _PeoplePageState();
@@ -35,24 +38,33 @@ class _PeoplePageState extends State<PeoplePage> {
         final t = Theme.of(context).textTheme;
         final cs = Theme.of(context).colorScheme;
         final nothing = p.people.isEmpty && p.groups.isEmpty;
+        final bar = SliverAppBar(title: const Text('אנשים'), automaticallyImplyLeading: !widget.embedded);
         return Scaffold(
-          appBar: AppBar(title: const Text('אנשים')),
           body: nothing
-              ? (s.findingFaces || model.peopleLoading || s.running
-                    ? EmptyState(
-                        icon: Icons.face_retouching_natural_rounded,
-                        title: 'מזהה אנשים בתמונות',
-                        subtitle: s.facesTotal > 0
-                            ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
-                            : 'זה מתחיל אחרי סריקת הגלריה.',
-                      )
-                    : const EmptyState(
-                        icon: Icons.face_rounded,
-                        title: 'עוד לא נמצאו אנשים',
-                        subtitle: 'כשהסריקה תסתיים, הפנים בתמונות יקובצו כאן לפי אדם.',
-                      ))
+              ? CustomScrollView(
+                  slivers: [
+                    bar,
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: s.findingFaces || model.peopleLoading || s.running
+                          ? EmptyState(
+                              icon: Icons.face_retouching_natural_rounded,
+                              title: 'מזהה אנשים בתמונות',
+                              subtitle: s.facesTotal > 0
+                                  ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
+                                  : 'זה מתחיל אחרי סריקת הגלריה.',
+                            )
+                          : const EmptyState(
+                              icon: Icons.face_rounded,
+                              title: 'עוד לא נמצאו אנשים',
+                              subtitle: 'כשהסריקה תסתיים, הפנים בתמונות יקובצו כאן לפי אדם.',
+                            ),
+                    ),
+                  ],
+                )
               : CustomScrollView(
                   slivers: [
+                    bar,
                     if (s.findingFaces)
                       SliverToBoxAdapter(
                         child: StatusCard(
@@ -63,7 +75,9 @@ class _PeoplePageState extends State<PeoplePage> {
                         ),
                       ),
                     if (p.questions.isNotEmpty)
-                      SliverToBoxAdapter(child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length)),
+                      SliverToBoxAdapter(
+                        child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
+                      ),
                     if (p.people.isNotEmpty) ...[
                       const SliverToBoxAdapter(child: SectionTitle('עם שם')),
                       _grid(context, p.people),
@@ -106,10 +120,7 @@ class _PeoplePageState extends State<PeoplePage> {
           crossAxisSpacing: Gap.s,
           childAspectRatio: 0.78,
         ),
-        delegate: SliverChildBuilderDelegate(
-          (context, i) => _PersonTile(p: list[i]),
-          childCount: list.length,
-        ),
+        delegate: SliverChildBuilderDelegate((context, i) => _PersonTile(p: list[i]), childCount: list.length),
       ),
     );
   }
@@ -133,9 +144,8 @@ class _PersonTile extends StatelessWidget {
           const SizedBox(height: Gap.xs),
           Expanded(
             child: LayoutBuilder(
-              builder: (context, c) => Center(
-                child: FaceAvatar(p.cover, size: (c.maxWidth < c.maxHeight ? c.maxWidth : c.maxHeight) - 8),
-              ),
+              builder: (context, c) =>
+                  Center(child: FaceAvatar(p.cover, size: (c.maxWidth < c.maxHeight ? c.maxWidth : c.maxHeight) - 8)),
             ),
           ),
           const SizedBox(height: 6),
@@ -192,9 +202,7 @@ Future<void> askName(BuildContext context, PersonInfo p) async {
               const SizedBox(height: Gap.xs),
               Wrap(
                 spacing: Gap.s,
-                children: [
-                  for (final n in names) ActionChip(label: Text(n), onPressed: () => Navigator.pop(sheet, n)),
-                ],
+                children: [for (final n in names) ActionChip(label: Text(n), onPressed: () => Navigator.pop(sheet, n))],
               ),
             ],
             const SizedBox(height: Gap.l),
@@ -231,9 +239,10 @@ class _QuestionCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Text('זה $name?', style: t.titleLarge?.copyWith(color: cs.onPrimaryContainer))),
-                  if (left > 1)
-                    Text('עוד ${left - 1}', style: t.labelLarge?.copyWith(color: cs.onPrimaryContainer)),
+                  Expanded(
+                    child: Text('זה $name?', style: t.titleLarge?.copyWith(color: cs.onPrimaryContainer)),
+                  ),
+                  if (left > 1) Text('עוד ${left - 1}', style: t.labelLarge?.copyWith(color: cs.onPrimaryContainer)),
                 ],
               ),
               const SizedBox(height: Gap.l),
@@ -363,7 +372,7 @@ class PersonPage extends StatelessWidget {
                 child: HintCard(
                   id: 'person',
                   icon: Icons.touch_app_outlined,
-                  text: 'לחיצה ארוכה על תמונה שבה הוא לא מופיע מוציאה אותה מכאן.',
+                  text: 'לחיצה ארוכה על תמונה שלא שייכת לכאן מוציאה אותה',
                 ),
               ),
               SliverPadding(
@@ -377,7 +386,9 @@ class PersonPage extends StatelessWidget {
                   delegate: SliverChildBuilderDelegate(
                     (context, i) => GestureDetector(
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => Viewer(ids: ids, index: i)),
+                        MaterialPageRoute<void>(
+                          builder: (_) => Viewer(ids: ids, index: i),
+                        ),
                       ),
                       onLongPress: () async {
                         HapticFeedback.mediumImpact();

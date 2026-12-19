@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'src/home.dart';
+import 'src/shell.dart';
 import 'src/model.dart';
 import 'src/ui.dart';
 
@@ -49,7 +49,7 @@ class PhotoSearchApp extends StatelessWidget {
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
         themeMode: model.themeMode,
-        home: const HomePage(),
+        home: const AppShell(),
       ),
     );
   }

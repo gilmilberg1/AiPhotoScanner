@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
+import 'package:photosearch/src/thumbs.dart';
 
 const dir = 'build/screen_images';
 Uint8List pic(String name) => File('$dir/$name.jpg').readAsBytesSync();
@@ -67,7 +68,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     }
   }
   final now = DateTime.now();
-  final dates = [for (var i = 1; i <= n; i++) now.subtract(Duration(days: i * 9)).millisecondsSinceEpoch];
+  final dates = [for (var i = 1; i <= n; i++) now.subtract(Duration(days: (i ~/ 4) * 3, hours: i)).millisecondsSinceEpoch];
   final ids = [for (var i = 1; i <= n; i++) i];
   String path(int id) => switch (id) {
     >= 20 && <= 22 => 'pictures/screenshots/',
@@ -197,40 +198,41 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
 
   await tester.pumpWidget(const PhotoSearchApp());
-  await shot('1-home');
+  await shot('01-photos');
+  await tester.longPress(find.byType(PhotoThumb).at(2));
+  await tester.tap(find.byType(PhotoThumb).at(3));
+  await shot('02-select');
+  await tester.tap(find.byTooltip('סיום'));
+  await settle(3);
 
   await tester.tap(find.text('ניקוי'));
-  await shot('2-cleanup-dups');
+  await shot('03-cleanup');
   if (short) return;
-  await tester.tap(find.text('לא מוצלחות'));
-  await shot('3-cleanup-bad');
-  await tester.tap(find.text('צילומי מסך'));
-  await shot('4-cleanup-screens');
-  await tester.tap(find.text('נועה').first);
-  await shot('5-cleanup-person');
-  await tester.tap(find.text('כולם'));
-  await settle(3);
+  await tester.tap(find.text('כפולות ודומות'));
+  await shot('04-cleanup-dups');
+  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+  await settle(4);
+  await tester.tap(find.text('צילומי מסך').last);
+  await shot('05-cleanup-screens');
   await tester.tap(find.byTooltip('אחת-אחת').first);
-  await shot('6-cards');
+  await shot('06-cards');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
   await tester.tap(find.text('אנשים').last);
-  await shot('7-people');
+  await shot('07-people');
   await tester.tap(find.text('נועה').last);
-  await shot('8-person');
-  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-  await settle(4);
+  await shot('08-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
-  await tester.tap(find.byType(TextField));
-  await shot('9-search-focus');
+  await tester.tap(find.text('חיפוש'));
+  await shot('09-search');
   await tester.enterText(find.byType(TextField), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await shot('10-results');
-  await tester.tap(find.byType(Image).at(1));
+  await tester.tap(find.byType(PhotoThumb).at(1));
   await shot('11-viewer');
 }

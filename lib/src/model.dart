@@ -324,12 +324,21 @@ class AppModel extends ChangeNotifier {
       final (ids, dates) = await Native.photos();
       gallery = ids;
       galleryDates = dates;
+      _dates = {for (var i = 0; i < ids.length && i < dates.length; i++) ids[i]: dates[i]};
     } catch (_) {
       gallery = const [];
       galleryDates = const [];
     }
     galleryLoaded = true;
     notifyListeners();
+  }
+
+  Map<int, int> _dates = const {};
+
+  /// When a photo was taken, if known.
+  DateTime? dateOf(int id) {
+    final d = _dates[id];
+    return d == null || d <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(d);
   }
 
   Future<void> rescan() => Native.startScan();
@@ -352,10 +361,7 @@ class AppModel extends ChangeNotifier {
       // A named person ("נועה בים") narrows the search to their photos.
       final who = people.nameIn(q);
       final ww = parseWhenWhere(who?.$2 ?? q);
-      final filter = <String, Object>{
-        ...?ww.toFilter(),
-        if (who != null) 'ids': Int64List.fromList(who.$1.photos),
-      };
+      final filter = <String, Object>{...?ww.toFilter(), if (who != null) 'ids': Int64List.fromList(who.$1.photos)};
       var tokens = <Int32List>[];
       var shown = '';
       if (ww.rest.isNotEmpty) {

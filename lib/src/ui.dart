@@ -24,6 +24,7 @@ ThemeData appTheme(Brightness b) {
     scaffoldBackgroundColor: cs.surface,
     textTheme: t.copyWith(
       headlineSmall: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+      headlineMedium: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
       titleLarge: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
       titleMedium: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
       titleSmall: t.titleSmall?.copyWith(fontWeight: FontWeight.w600),
@@ -51,6 +52,12 @@ ThemeData appTheme(Brightness b) {
       indicatorSize: TabBarIndicatorSize.label,
       labelStyle: t.titleSmall?.copyWith(fontWeight: FontWeight.w700, fontFamily: 'Heebo'),
       unselectedLabelStyle: t.titleSmall?.copyWith(fontFamily: 'Heebo'),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 72,
+      backgroundColor: cs.surfaceContainer,
+      indicatorColor: cs.secondaryContainer,
+      labelTextStyle: WidgetStatePropertyAll(t.labelMedium?.copyWith(fontFamily: 'Heebo', fontWeight: FontWeight.w600)),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -164,7 +171,11 @@ class EmptyState extends StatelessWidget {
             Text(title, style: t.titleMedium, textAlign: TextAlign.center),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
-              Text(subtitle!, style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant), textAlign: TextAlign.center),
+              Text(
+                subtitle!,
+                style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
             ],
             if (action != null) ...[const SizedBox(height: Gap.l), action!],
           ],
@@ -193,9 +204,11 @@ class _HintCardState extends State<HintCard> {
   void initState() {
     super.initState();
     if (_closed.contains(widget.id)) return;
-    Native.getPref('hint_${widget.id}').then((v) {
-      if (mounted && v != 'closed') setState(() => _hidden = false);
-    }).catchError((_) {});
+    Native.getPref('hint_${widget.id}')
+        .then((v) {
+          if (mounted && v != 'closed') setState(() => _hidden = false);
+        })
+        .catchError((_) {});
   }
 
   void _close() {
@@ -273,8 +286,7 @@ class StatusCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(title, style: t.titleSmall),
-                        if (subtitle != null)
-                          Text(subtitle!, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                        if (subtitle != null) Text(subtitle!, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                       ],
                     ),
                   ),

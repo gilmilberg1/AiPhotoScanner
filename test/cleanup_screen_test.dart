@@ -108,7 +108,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('ביום הזה'), findsOneWidget);
-    expect(find.textContaining('5.0 MB'), findsOneWidget);
 
     await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {
@@ -116,7 +115,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(model.analyzeError, isNull);
-    expect(find.text('כפולות'), findsOneWidget);
+    expect(find.textContaining('5.0 MB'), findsOneWidget);
+    await tester.tap(find.text('כפולות ודומות'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.byIcon(Icons.star_rounded), findsOneWidget);
     // Each tab has its own marks: here only the extra copy, shown with a delete badge.
     expect(find.textContaining('מחק 1 ·'), findsOneWidget);
@@ -146,7 +147,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
 
     // One by one, on the screenshots tab: swipe the card left to delete it.
-    await tester.ensureVisible(find.text('צילומי מסך'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     await tester.tap(find.text('צילומי מסך'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
@@ -181,6 +182,8 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await tester.tap(find.text('חיפוש'));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(find.byType(TextField), 'ים בקיץ שעבר');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     for (var i = 0; i < 5; i++) {

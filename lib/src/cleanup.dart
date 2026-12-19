@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'cleanup_logic.dart';
-import 'home.dart' show count;
+import 'format.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -285,7 +285,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
               );
         return Scaffold(
           appBar: AppBar(
-            title: const Text('ניקוי הגלריה'),
+            title: Text(const ['כפולות ודומות', 'לא מוצלחות', 'צילומי מסך', 'התקבלו בוואטסאפ'][_tabs.index]),
             actions: [
               IconButton(tooltip: 'איך זה עובד', icon: const Icon(Icons.help_outline_rounded), onPressed: _help),
               IconButton(
@@ -294,32 +294,20 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                 onPressed: model.analyzing ? null : () => model.analyze(force: true),
               ),
             ],
-            bottom: s == null
+            bottom: s == null || _peopleChips().isEmpty
                 ? null
                 : PreferredSize(
-                    preferredSize: Size.fromHeight(_peopleChips().isEmpty ? 56 : 104),
+                    preferredSize: const Size.fromHeight(48),
                     child: Column(
                       children: [
-                        TabBar(
-                          controller: _tabs,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          tabs: [
-                            _tab(Icons.filter_none_rounded, 'כפולות', _dupCount(s)),
-                            _tab(Icons.blur_on_rounded, 'לא מוצלחות', s.bad.values.fold(0, (n, l) => n + l.length)),
-                            _tab(Icons.screenshot_outlined, 'צילומי מסך', s.screenshots.length),
-                            _tab(Icons.chat_outlined, 'וואטסאפ', s.whatsapp.values.fold(0, (n, l) => n + l.length)),
-                          ],
-                        ),
-                        if (_peopleChips().isNotEmpty)
-                          SizedBox(
-                            height: 48,
-                            child: ListView(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 6),
-                              children: _peopleChips(),
-                            ),
+                        SizedBox(
+                          height: 48,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 6),
+                            children: _peopleChips(),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -330,16 +318,6 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       },
     );
   }
-
-  int _dupCount(Suggestions s) => s.duplicates.fold(0, (n, g) => n + g.extra.length);
-
-  Widget _tab(IconData icon, String label, int n) => Tab(
-    height: 48,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label), const SizedBox(width: 6), _CountPill(n)],
-    ),
-  );
 
   /// Filter by person: everyone, only photos with no people, or one named person.
   List<Widget> _peopleChips() {
@@ -683,23 +661,6 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
   }
 }
 
-class _CountPill extends StatelessWidget {
-  const _CountPill(this.n);
-  final int n;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(10)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-        child: Text(count(n), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: cs.onSecondaryContainer)),
-      ),
-    );
-  }
-}
-
 /// A small red "delete N" button for one group or section.
 class _DeleteChip extends StatelessWidget {
   const _DeleteChip({required this.count, required this.onPressed});
@@ -768,10 +729,7 @@ class _GroupCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('${count(g.ids.length)} תמונות דומות', style: t.titleSmall),
-                        Text(
-                          bytesText(bytes),
-                          style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                        ),
+                        Text(bytesText(bytes), style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                       ],
                     ),
                   ),

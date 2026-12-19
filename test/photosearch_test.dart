@@ -115,9 +115,12 @@ void main() {
       if (call.method == 'listen') {
         await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
           'photosearch/scan',
-          const StandardMethodCodec().encodeSuccessEnvelope(
-            {'running': true, 'total': 4305, 'done': 1200, 'indexed': 1200},
-          ),
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'running': true,
+            'total': 4305,
+            'done': 1200,
+            'indexed': 1200,
+          }),
           (_) {},
         );
       }
@@ -126,6 +129,9 @@ void main() {
     await tester.pumpWidget(const PhotoSearchApp());
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.textContaining('1,200 מתוך 4,305'), findsOneWidget);
     expect(find.byType(GestureDetector), findsWidgets);
   });
