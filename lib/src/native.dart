@@ -9,10 +9,22 @@ const _ch = MethodChannel('photosearch');
 const _scan = EventChannel('photosearch/scan');
 
 class Ranked {
-  const Ranked(this.ids, this.scores);
+  const Ranked(this.ids, this.scores, {this.noPlace = 0, this.homeKnown = true});
   final List<int> ids;
   final List<double> scores;
+
+  /// With a place filter: photos of that time that have no place, so were left out.
+  final int noPlace;
+
+  /// With "near home": whether the phone could tell where home is.
+  final bool homeKnown;
   static const empty = Ranked([], []);
+}
+
+class Deleted {
+  const Deleted(this.ids, this.bytes);
+  final List<int> ids;
+  final int bytes;
 }
 
 class ScanState {
@@ -23,6 +35,7 @@ class ScanState {
     this.skipped = 0,
     this.indexed = 0,
     this.error,
+    this.location = false,
   });
 
   factory ScanState.from(Map m) => ScanState(
@@ -32,11 +45,15 @@ class ScanState {
     skipped: (m['skipped'] as num?)?.toInt() ?? 0,
     indexed: (m['indexed'] as num?)?.toInt() ?? 0,
     error: m['error'] as String?,
+    location: m['location'] == true,
   );
 
   final bool running;
   final int total, done, skipped, indexed;
   final String? error;
+
+  /// Whether Android lets the app read where photos were taken.
+  final bool location;
   double? get fraction => total == 0 ? null : done / total;
 }
 
@@ -45,52 +62,72 @@ Ranked _ranked(Object? r) {
   return Ranked(
     List<int>.from(m['ids'] as List),
     List<double>.from(m['scores'] as List),
+    noPlace: (m['noPlace'] as num?)?.toInt() ?? 0,
+    homeKnown: m['homeKnown'] != false,
   );
 }
 
 class Native {
-  static Future<String> access() async =>
-      await _ch.invokeMethod<String>('access') ?? 'none';
-  static Future<String> requestAccess() async =>
-      await _ch.invokeMethod<String>('requestAccess') ?? 'none';
+  static Future<String> access() async => await _ch.invokeMethod<String>('access') ?? 'none';
+  static Future<String> requestAccess() async => await _ch.invokeMethod<String>('requestAccess') ?? 'none';
   static Future<void> openSettings() => _ch.invokeMethod('openSettings');
 
-  static Future<List<int>> photos() async =>
-      List<int>.from(await _ch.invokeMethod('photos') as List);
-  static Future<Uint8List?> thumb(int id, int size) =>
-      _ch.invokeMethod<Uint8List>('thumb', {'id': id, 'size': size});
-  static Future<Uint8List?> image(int id, int max) =>
-      _ch.invokeMethod<Uint8List>('image', {'id': id, 'max': max});
-  static Future<Map> info(int id) async =>
-      await _ch.invokeMethod<Map>('info', {'id': id}) ?? const {};
+  static Future<List<int>> photos() async => List<int>.from(await _ch.invokeMethod('photos') as List);
+  static Future<Uint8List?> thumb(int id, int size) => _ch.invokeMethod<Uint8List>('thumb', {'id': id, 'size': size});
+  static Future<Uint8List?> image(int id, int max) => _ch.invokeMethod<Uint8List>('image', {'id': id, 'max': max});
+  static Future<Map> info(int id) async => await _ch.invokeMethod<Map>('info', {'id': id}) ?? const {};
 
   static Future<void> startScan() => _ch.invokeMethod('startScan');
   static Future<void> stopScan() => _ch.invokeMethod('stopScan');
-  static Future<ScanState> scanState() async =>
-      ScanState.from(await _ch.invokeMethod<Map>('scanState') ?? const {});
-  static Stream<ScanState> scanUpdates() =>
-      _scan.receiveBroadcastStream().map((e) => ScanState.from(e as Map));
+  static Future<ScanState> scanState() async => ScanState.from(await _ch.invokeMethod<Map>('scanState') ?? const {});
+  static Stream<ScanState> scanUpdates() => _scan.receiveBroadcastStream().map((e) => ScanState.from(e as Map));
 
-  static Future<bool> translatorReady() async =>
-      await _ch.invokeMethod<bool>('translatorReady') ?? false;
+  static Future<bool> translatorReady() async => await _ch.invokeMethod<bool>('translatorReady') ?? false;
   static Future<String> translate(String text) async =>
       await _ch.invokeMethod<String>('translate', {'text': text}) ?? '';
 
-  static Future<Ranked> searchText(List<Int32List> tokens) async =>
-      _ranked(await _ch.invokeMethod('searchText', {'tokens': tokens}));
-  static Future<Ranked> similar(int id) async =>
-      _ranked(await _ch.invokeMethod('similar', {'id': id}));
+  static Future<Ranked> searchText(List<Int32List> tokens, {Map<String, Object>? filter}) async => _ranked(
+    await _ch.invokeMethod('searchText', {
+      'tokens': tokens,
+      if (filter != null)
+        'filter': {
+          ...filter,
+          if (filter['ranges'] is List<int>) 'ranges': Int64List.fromList(filter['ranges'] as List<int>),
+        },
+    }),
+  );
+
+  /// Facts for the cleanup screens; see Analysis.from.
+  static Future<Map> analyze(List<Map<String, Object>> kinds) async =>
+      await _ch.invokeMethod<Map>('analyze', {'kinds': kinds}) ?? const {};
+
+  /// Asks Android to delete the photos. Android shows its own confirmation;
+  /// the answer lists what is really gone and how many bytes that freed.
+  static Future<Deleted> delete(List<int> ids) async {
+    final m = await _ch.invokeMethod<Map>('delete', {'ids': Int64List.fromList(ids)}) ?? const {};
+    return Deleted(List<int>.from((m['deleted'] as List?) ?? const []), (m['bytes'] as num?)?.toInt() ?? 0);
+  }
+
+  static Future<List<int>> memories() async => List<int>.from(await _ch.invokeMethod('memories') as List? ?? const []);
+  static Future<void> setMemories(bool on) => _ch.invokeMethod('setMemories', {'on': on});
+  static Future<String?> pendingAction() => _ch.invokeMethod<String>('pendingAction');
+
+  /// Called when a notification is tapped while the app is open.
+  static void onAction(void Function(String action) f) {
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'action' && call.arguments is String) f(call.arguments as String);
+      return null;
+    });
+  }
+
+  static Future<bool> requestLocation() async => await _ch.invokeMethod<bool>('requestLocation') ?? false;
+  static Future<Ranked> similar(int id) async => _ranked(await _ch.invokeMethod('similar', {'id': id}));
 
   static Future<void> copy(int id) => _ch.invokeMethod('copy', {'id': id});
-  static Future<void> share(List<int> ids) =>
-      _ch.invokeMethod('share', {'ids': Int64List.fromList(ids)});
-  static Future<bool> open(int id) async =>
-      await _ch.invokeMethod<bool>('open', {'id': id}) ?? false;
+  static Future<void> share(List<int> ids) => _ch.invokeMethod('share', {'ids': Int64List.fromList(ids)});
+  static Future<bool> open(int id) async => await _ch.invokeMethod<bool>('open', {'id': id}) ?? false;
 
-  static Future<String?> getPref(String key) =>
-      _ch.invokeMethod<String>('getPref', {'key': key});
-  static Future<void> setPref(String key, String value) =>
-      _ch.invokeMethod('setPref', {'key': key, 'value': value});
-  static Future<String> version() async =>
-      await _ch.invokeMethod<String>('version') ?? '';
+  static Future<String?> getPref(String key) => _ch.invokeMethod<String>('getPref', {'key': key});
+  static Future<void> setPref(String key, String value) => _ch.invokeMethod('setPref', {'key': key, 'value': value});
+  static Future<String> version() async => await _ch.invokeMethod<String>('version') ?? '';
 }

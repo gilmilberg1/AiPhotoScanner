@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'cleanup_logic.dart';
 import 'native.dart';
 import 'search.dart';
 import 'tokenizer.dart';
+import 'when_where.dart';
 
 enum Mode { gallery, search, similar }
 
@@ -31,6 +34,29 @@ class AppModel extends ChangeNotifier {
 
   ThemeMode themeMode = ThemeMode.dark;
 
+  /// Time and place the current search is narrowed to, e.g. "קיץ 2026 · ליד הבית".
+  String filterLabel = '';
+
+  /// The last search asked for a place, but Android hides photo locations.
+  bool needLocation = false;
+
+  /// Cleanup facts and suggestions; rebuilt when the gallery changes.
+  Analysis? analysis;
+  Suggestions? suggestions;
+  bool analyzing = false;
+  String? analyzeError;
+  bool _analysisStale = true;
+
+  /// Bytes freed by cleanups so far, kept on the phone.
+  int freedBytes = 0;
+
+  /// "On this day": photos from today's date in earlier years.
+  List<int> memories = const [];
+  bool memoriesReminder = true;
+
+  /// Set by a tapped notification; the home screen opens it and clears it.
+  String? pendingAction;
+
   ClipTokenizer? _tokenizer;
   StreamSubscription<ScanState>? _scanSub;
   int _seq = 0;
@@ -45,10 +71,104 @@ class AppModel extends ChangeNotifier {
       'system' => ThemeMode.system,
       _ => ThemeMode.dark,
     };
+    freedBytes = int.tryParse(await Native.getPref('freed') ?? '') ?? 0;
+    memoriesReminder = await Native.getPref('memories') != 'off';
     notifyListeners();
     unawaited(_loadTokenizer());
     _scanSub = Native.scanUpdates().listen(_onScan, onError: (_) {});
+    Native.onAction(_action);
+    final pending = await Native.pendingAction();
     await refreshAccess(startScan: true);
+    unawaited(loadMemories());
+    if (pending != null) _action(pending);
+  }
+
+  void _action(String a) {
+    pendingAction = a;
+    if (a == 'memories') unawaited(loadMemories());
+    notifyListeners();
+  }
+
+  Future<void> loadMemories() async {
+    if (access == 'none') return;
+    try {
+      memories = await Native.memories();
+    } catch (_) {
+      memories = const [];
+    }
+    notifyListeners();
+  }
+
+  Future<void> setMemoriesReminder(bool on) async {
+    memoriesReminder = on;
+    notifyListeners();
+    await Native.setMemories(on);
+  }
+
+  /// Gathers the cleanup facts (a few seconds; longer the first time).
+  Future<void> analyze({bool force = false}) async {
+    if (analyzing) return;
+    if (!force && !_analysisStale && analysis != null) return;
+    analyzing = true;
+    analyzeError = null;
+    notifyListeners();
+    try {
+      final tok = await _loadTokenizer();
+      final kinds = [
+        for (final e in kindPrompts.entries)
+          {
+            'name': e.key,
+            'tokens': [for (final p in e.value) tok.tokens(p)],
+          },
+      ];
+      final a = Analysis.from(await Native.analyze(kinds));
+      analysis = a;
+      suggestions = a.suggest();
+      _analysisStale = false;
+    } catch (e) {
+      analyzeError = '$e';
+    } finally {
+      analyzing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Asks Android to delete [ids] (it shows its own confirmation). Returns
+  /// what was really deleted and adds the space to the counter.
+  Future<Deleted> deletePhotos(List<int> ids) async {
+    final d = await Native.delete(ids);
+    if (d.ids.isEmpty) return d;
+    freedBytes += d.bytes;
+    await Native.setPref('freed', '$freedBytes');
+    final gone = d.ids.toSet();
+    final a = analysis;
+    if (a != null) {
+      analysis = a.without(gone);
+      suggestions = analysis!.suggest();
+    }
+    gallery = [
+      for (final id in gallery)
+        if (!gone.contains(id)) id,
+    ];
+    results = [
+      for (var i = 0; i < results.length; i++)
+        if (!gone.contains(results[i])) results[i],
+    ];
+    memories = [
+      for (final id in memories)
+        if (!gone.contains(id)) id,
+    ];
+    notifyListeners();
+    return d;
+  }
+
+  Future<void> requestLocation() async {
+    final ok = await Native.requestLocation();
+    if (ok) {
+      needLocation = false;
+      notifyListeners();
+      await Native.startScan();
+    }
   }
 
   Future<ClipTokenizer> _loadTokenizer() async {
@@ -64,7 +184,9 @@ class AppModel extends ChangeNotifier {
     scan = s;
     // Refresh the gallery when a scan finishes (photos may have been added).
     if (wasRunning && !s.running) {
+      _analysisStale = true;
       unawaited(loadGallery());
+      unawaited(loadMemories());
       // Re-run the search so it covers the photos scanned since.
       if (mode == Mode.search && query.isNotEmpty && s.indexed > _indexedAtSearch) {
         unawaited(search(query, quiet: true));
@@ -118,19 +240,43 @@ class AppModel extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      final built = await buildQuery(q, Native.translate);
-      final tok = await _loadTokenizer();
-      final tokens = [for (final p in promptsFor(built)) tok.tokens(p)];
+      final ww = parseWhenWhere(q);
+      final filter = ww.toFilter();
+      var tokens = <Int32List>[];
+      var shown = '';
+      if (ww.rest.isNotEmpty) {
+        final built = await buildQuery(ww.rest, Native.translate);
+        final tok = await _loadTokenizer();
+        tokens = [for (final p in promptsFor(built)) tok.tokens(p)];
+        shown = built.shown;
+      }
       _indexedAtSearch = scan.indexed;
-      final r = await Native.searchText(tokens);
+      final r = await Native.searchText(tokens, filter: filter);
       if (seq != _seq) return;
       mode = Mode.search;
       similarTo = null;
       results = r.ids;
       scores = r.scores;
-      strong = strongCount(r.scores);
-      searchedFor = built.shown;
-      message = r.ids.isEmpty ? 'עדיין אין תמונות סרוקות. הסריקה תמשיך ברקע.' : null;
+      strong = tokens.isEmpty ? r.ids.length : strongCount(r.scores);
+      searchedFor = shown;
+      filterLabel = ww.label;
+      needLocation = ww.place != null && !scan.location;
+      message = null;
+      if (needLocation) {
+        message =
+            'כדי לחפש לפי מקום, צריך לאפשר לאפליקציה לקרוא איפה צולמה כל תמונה. '
+            'המיקום נקרא מהתמונה עצמה ולא יוצא מהטלפון.';
+      } else if (ww.place?.kind == 'home' && !r.homeKnown) {
+        message =
+            'עדיין לא ברור לי איפה הבית: צריך לפחות 15 תמונות עם מיקום מאותו מקום. '
+            'אם הסריקה עוד רצה, נסה שוב כשתסתיים.';
+      } else if (r.ids.isEmpty && filter != null) {
+        message = 'לא מצאתי תמונות מ${ww.label}.';
+      } else if (r.ids.isEmpty) {
+        message = 'עדיין אין תמונות סרוקות. הסריקה תמשיך ברקע.';
+      } else if (ww.place != null && r.noPlace > 0) {
+        message = '${r.noPlace} תמונות מהזמן הזה בלי מיקום שמור, אז הן לא נכללו.';
+      }
     } on TranslatorNotReady {
       if (seq != _seq) return;
       message =
@@ -158,6 +304,8 @@ class AppModel extends ChangeNotifier {
       mode = Mode.similar;
       similarTo = id;
       query = '';
+      filterLabel = '';
+      needLocation = false;
       results = r.ids;
       scores = r.scores;
       strong = strongCount(r.scores, similar: true);
@@ -178,6 +326,8 @@ class AppModel extends ChangeNotifier {
     mode = Mode.gallery;
     query = '';
     searchedFor = '';
+    filterLabel = '';
+    needLocation = false;
     results = const [];
     scores = const [];
     similarTo = null;

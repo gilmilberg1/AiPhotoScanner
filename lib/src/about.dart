@@ -20,7 +20,8 @@ class AboutPage extends StatelessWidget {
             const SizedBox(height: 16),
             const Text(
               'מחפש בגלריה לפי מה שרואים בתמונה, בעברית או באנגלית. '
-              'הכל רץ בטלפון: התמונות לא יוצאות ממנו, והאפליקציה אף פעם לא מוחקת או משנה תמונה.',
+              'הכל רץ בטלפון: התמונות לא יוצאות ממנו. האפליקציה רק מציעה תמונות למחיקה; '
+              'תמונה נמחקת רק אחרי שבחרת אותה ואישרת בחלון של אנדרואיד.',
             ),
             const SizedBox(height: 16),
             const ListTile(
@@ -33,18 +34,17 @@ class AboutPage extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.translate_rounded),
               title: Text('תרגום: Google ML Kit'),
-              subtitle: Text('חבילת עברית-אנגלית יורדת פעם אחת, ואז התרגום רץ בטלפון. '
-                  'מילים כמו פרלינים, טראפלים ומארז מתנה מתורגמות ממילון מובנה.'),
+              subtitle: Text(
+                'חבילת עברית-אנגלית יורדת פעם אחת, ואז התרגום רץ בטלפון. '
+                'מילים כמו פרלינים, טראפלים ומארז מתנה מתורגמות ממילון מובנה.',
+              ),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.description_outlined),
               label: const Text('רישיונות קוד פתוח'),
-              onPressed: () => showLicensePage(
-                context: context,
-                applicationName: 'חיפוש תמונות',
-                applicationVersion: v.data,
-              ),
+              onPressed: () =>
+                  showLicensePage(context: context, applicationName: 'חיפוש תמונות', applicationVersion: v.data),
             ),
           ],
         ),
