@@ -1,0 +1,55 @@
+name: Publish signed PhotoSearch
+
+# The build workflow leaves each new version as a draft release. The app's
+# permanent signing key never comes to GitHub: the APK is signed elsewhere and
+# only the difference (the public signature, a few KB) is committed under
+# release-signatures/. This workflow applies it, checks that the result is
+# signed with the app's permanent certificate, and publishes the release.
+
+on:
+  push:
+    branches: [photosearch-1.1]
+    paths: ['release-signatures/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: photosearch-release
+  cancel-in-progress: false
+
+env:
+  CERT_SHA256: efb129c929c6f6addbb8052b727170310fbadd9a16f53ff1303b8680af6344f9
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish drafts that have a signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -q xdelta3 > /dev/null
+          APKSIGNER="$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" > releases.json
+          for patch in release-signatures/*.xd3; do
+            TAG=$(basename "$patch" .xd3)
+            REL=$(jq -r --arg t "$TAG" '.[] | select(.tag_name==$t and .draft) | .id' releases.json)
+            if [ -z "$REL" ]; then echo "$TAG: no draft, skipping"; continue; fi
+            ASSET=$(jq -r --arg t "$TAG" '.[] | select(.tag_name==$t) | .assets[] | select(.name=="PhotoSearch.apk") | .id' releases.json)
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" -H "Accept: application/octet-stream" > built.apk
+            xdelta3 -d -f -s built.apk "$patch" PhotoSearch.apk
+            echo "$(cat "release-signatures/$TAG.sha256")  PhotoSearch.apk" | sha256sum -c -
+            "$APKSIGNER" verify --print-certs PhotoSearch.apk | tee certs.txt
+            grep -q "certificate SHA-256 digest: $CERT_SHA256" certs.txt
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET"
+            curl -sSf -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @PhotoSearch.apk \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL/assets?name=PhotoSearch.apk" > /dev/null
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$REL" -F draft=false -f make_latest=true --jq .html_url
+          done
