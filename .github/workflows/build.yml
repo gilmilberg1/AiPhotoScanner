@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_VERSION: '1.4'
+  APP_VERSION: '1.5'
   MODEL_REV: main
   VISION_SHA256: 17d3c037b1d488c10c50e09f6009ea5a198caef4e0e8f4ea5617b7cb2d067ac0
   TEXT_SHA256: 2f74b7b3abd9f3a70dcc60115f627bbadb9534606ac841400f9841f49bf980cc
