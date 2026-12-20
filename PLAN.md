@@ -1,7 +1,12 @@
-# PhotoSearch • Family
-Base: photosearch-1.1 @ 97284e0. Work on gpt/family. Read AGENTS.md and PROGRESS.md first.
-1. Store one optional self ID and one directed relationship per pair of named person IDs in local Android preferences. Resolve reverse labels on read. Reject impossible generation loops. No name-based matching.
-2. Add People / Family picker, generation layout, glowing links, highlight direct relatives, separate unlinked people. Preserve People and photo navigation.
-3. Hold and release for self/relationship actions. Hold and drag onto another bubble for the same explicit relationship editor. Allow change, cancellation and removal. No writes on drop alone.
-4. Test persistence, inverse direction, invalid edits, layout, tap/hold/drop and render with synthetic fixtures. Review screenshots with Gil before release.
-Out of scope: search by family, inferred kinship, face engine changes, signing, publishing. Claude owns merging and release.
+# Family tree • gpt/family-tree from photosearch-1.1 b41e0ed
+1. Keep family.v1 IDs. Derive safe kinship at read time. Confirm shared parents and children individually, persist refusals.
+2. Compact focus-relative generations, expandable branches, free camera, long-press linking and return to self.
+3. Colored curves. Pink heart at partner midpoint and purple at child fork. Hit-test real paths to open shared photos.
+4. Test graph, interactions, screenshots with synthetic fixtures. Claude handles merge and signing per AGENTS.md.
+
+## How to verify
+- Run flutter test --concurrency=1 test. For synthetic screenshots set MOCKUP_NAMES=1 and SCREEN_IMAGES to your fixture directory and run flutter test test_screens/screens_test.dart --update-goldens. Check 09-family and 09-family-focus.
+- On Android load a saved tree. Add a sibling then a mother in either order, approve one link, decline another, restart. Ensure the saved decisions hold. The suggestions button also covers existing trees.
+- Link a partner, confirm one shared child and leave another unconfirmed. Check pink heart opens partner intersection, shared path offers a pair and the unconfirmed child stays on a single parent's line.
+- Pinch, pan, recenter, expand, change focus, return to self. Check many siblings, long names and large system font on the Redmi.
+- Derived relations are computed from confirmed links. Person IDs remain the existing face group IDs. No face-model changes, no migrations for merged IDs. All UI and logic live in Flutter.

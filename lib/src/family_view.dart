@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'album.dart';
 import 'family.dart';
+import 'family_map.dart';
 import 'glass.dart';
 import 'native.dart';
 import 'obsidian.dart';
@@ -111,10 +113,62 @@ class _FamilyViewState extends State<FamilyView> {
     ]);
     if (!mounted || pick == null) return;
     try {
-      await save(family!.edit(a.id, b.id, pick == 'remove' ? null : Kin.values.byName(pick)));
+      final next = family!.edit(a.id, b.id, pick == 'remove' ? null : Kin.values.byName(pick));
+      await save(next);
+      if (mounted && family == next && pick != 'remove') await propose({for (final p in widget.people) p.id: p});
     } on FormatException {
       message('הקשר סותר את סדר הדורות הקיים. בדקו את הקשרים שסימנתם');
     }
+  }
+
+  final expanded = <String>{};
+  bool all = false;
+  final camera = TransformationController();
+  String? framing;
+  @override
+  void dispose() {
+    camera.dispose();
+    super.dispose();
+  }
+
+  void select(String? id) {
+    setState(() {
+      focus = id;
+      expanded.clear();
+      all = false;
+      framing = null;
+    });
+  }
+
+  Future<void> propose(Map<String, PersonInfo> people) async {
+    for (final (p, c) in family!.suggestions()) {
+      if (!people.containsKey(p) || !people.containsKey(c)) continue;
+      final answer = await choose<bool>('האם ${people[p]!.name} גם הורה של ${people[c]!.name}?', [
+        option('כן, לחבר', true),
+        option('לא', false),
+      ]);
+      if (!mounted || answer == null) return;
+      await save(answer ? family!.edit(p, c, Kin.parent) : family!.decline(p, c));
+      if (!mounted) return;
+    }
+  }
+
+  Future<void> shared(List<(String, String)> pairs, Map<String, PersonInfo> people) async {
+    if (pairs.isEmpty) return;
+    final pair = pairs.length == 1
+        ? pairs.single
+        : await choose<(String, String)>('תמונות משותפות', [
+            for (final (a, b) in pairs) option('${people[a]!.name} · ${people[b]!.name}', (a, b)),
+          ]);
+    if (!mounted || pair == null) return;
+    final a = people[pair.$1]!, b = people[pair.$2]!;
+    final ids = a.photos.toSet().intersection(b.photos.toSet()).toList();
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => AlbumPage(title: '${a.name} · ${b.name}', ids: ids),
+      ),
+    );
   }
 
   @override
@@ -127,109 +181,176 @@ class _FamilyViewState extends State<FamilyView> {
     final f = family;
     if (f == null) return const Center(child: CircularProgressIndicator());
     final people = {for (final p in widget.people) p.id: p};
-    final active = people[focus];
-    final ties = f.ties.where((t) => people.containsKey(t.from) && people.containsKey(t.to)).toList();
-    final linked = {
-      for (final t in ties) ...[t.from, t.to],
-      if (people.containsKey(f.me)) f.me!,
-    };
-    final levels = Family(ties: ties).levels();
-    final rows = <int, List<String>>{};
-    for (final id in linked) {
-      (rows[levels[id] ?? 0] ??= []).add(id);
-    }
-    final loose = people.keys.where((id) => !linked.contains(id)).toList();
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = math.max(2, (width / 115).floor());
-    final step = width / columns;
-    final size = math.min(106.0, step - 10);
-    final positions = <String, Offset>{};
-    double y = 0;
-    void place(List<String> ids) {
-      for (var i = 0; i < ids.length; i += columns) {
-        final n = math.min(columns, ids.length - i);
-        for (var j = 0; j < n; j++) {
-          positions[ids[i + j]] = Offset(width / 2 + ((n - 1) / 2 - j) * step, y + size / 2 + (j.isOdd ? 10 : 0));
-        }
-        y += size + 49;
-      }
-    }
-
-    for (final level in rows.keys.toList()..sort()) {
-      place(rows[level]!);
-    }
-    final divider = y;
-    if (linked.isNotEmpty && loose.isNotEmpty) y += 37;
-    place(loose);
-    return ListView(
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 32),
-      children: [
-        if (active == null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-            child: Text(
-              people.isEmpty
-                  ? 'תנו שמות לאנשים בכרטיס ״מי זה?״ כדי להוסיף אותם למשפחה'
-                  : 'לחיצה ארוכה להגדרת ״זה אני״ או קשר משפחתי. אפשר גם להחזיק ולגרור בועה לבועה אחרת.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Aurora.muted, fontSize: 13),
-            ),
-          ),
-        if (active != null)
+    if (people.isEmpty) return const Center(child: Text('תנו שמות לאנשים כדי להוסיף אותם למשפחה'));
+    final root = people[focus]?.id ?? people[f.me]?.id;
+    final pending = f.suggestions().where((pair) => people.containsKey(pair.$1) && people.containsKey(pair.$2)).length;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: Column(
+        children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              if (root != null && focus != null)
+                TextButton(onPressed: () => select(null), child: Text(f.me == null ? 'חזרה' : 'חזרה אליי')),
+              if (pending > 0) TextButton(onPressed: () => propose(people), child: Text('הצעות ($pending)')),
               Flexible(
-                child: TextButton(
-                  onPressed: () => widget.open(active),
-                  child: Text('לתמונות של ${active.name}', overflow: TextOverflow.ellipsis),
+                child: TextButton.icon(
+                  icon: Icon(all ? Icons.unfold_less : Icons.unfold_more, size: 17),
+                  onPressed: () => setState(() {
+                    all = !all;
+                    framing = null;
+                    expanded.clear();
+                  }),
+                  label: Text(all ? 'קיפול' : 'כולם', maxLines: 1),
                 ),
               ),
               IconButton(
-                tooltip: 'הצגת כולם',
-                onPressed: () => setState(() => focus = null),
-                icon: const Icon(Icons.groups_rounded),
+                tooltip: 'מרכוז',
+                icon: const Icon(Icons.center_focus_strong),
+                onPressed: () => setState(() => framing = null),
               ),
-            ],
-          ),
-        SizedBox(
-          height: y,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(child: CustomPaint(painter: _Threads(positions, ties, active?.id))),
-              ),
-              if (linked.isNotEmpty && loose.isNotEmpty)
-                Positioned(
-                  top: divider,
-                  right: 22,
-                  child: const Text('טרם חוברו', style: TextStyle(color: Aurora.muted)),
-                ),
-              for (final entry in positions.entries)
-                AnimatedPositioned(
-                  key: ValueKey(entry.key),
-                  duration: const Duration(milliseconds: 390),
-                  curve: Curves.easeOutCubic,
-                  left: entry.value.dx - size / 2,
-                  top: entry.value.dy - size / 2,
-                  width: size,
-                  child: _Relative(
-                    person: people[entry.key]!,
-                    size: size,
-                    self: f.me == entry.key,
-                    selected: active?.id == entry.key,
-                    kin: active == null ? null : f.relation(entry.key, active.id),
-                    filtering: active != null,
-                    onTap: () => setState(() => focus = focus == entry.key ? null : entry.key),
-                    actions: actions,
-                    edit: edit,
+              IconButton(
+                tooltip: 'איך משתמשים?',
+                icon: const Icon(Icons.help_outline),
+                onPressed: () => choose<void>('מפת המשפחה', const [
+                  ListTile(
+                    title: Text(
+                      'לחיצה על אדם מעבירה אליו את מרכז המפה. לחיצה ארוכה מאפשרת לסמן ״זה אני״ או לערוך קשר.',
+                    ),
                   ),
-                ),
+                  ListTile(
+                    title: Text(
+                      'החזיקו וגררו מאדם לאדם להגדרת קשר. לחצו על קו לתמונות משותפות. אפשר להזיז את המפה ולצבוט להגדלה.',
+                    ),
+                  ),
+                ]),
+              ),
             ],
           ),
-        ),
-      ],
+          if (root == null)
+            const Text(
+              'לחיצה ארוכה לסימון ״זה אני״ · גרירה בין בועות לקישור',
+              style: TextStyle(color: Aurora.muted, fontSize: 12),
+            ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final view = box.biggest;
+                final map = FamilyMap(f, people.keys.toList(), root, expanded, all, view);
+                final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
+                if (framing != key) {
+                  framing = key;
+                  final scale = math.min(
+                    1.0,
+                    math.max(.58, math.min(view.width / map.size.width, view.height / map.size.height)),
+                  );
+                  final dx =
+                      view.width / 2 -
+                      (map.size.width * scale <= view.width + 0.01 ? map.size.width / 2 : map.center.dx) * scale;
+                  final dy = map.size.height * scale <= view.height
+                      ? (view.height - map.size.height * scale) / 2
+                      : view.height / 2 - map.center.dy * scale;
+                  camera.value = Matrix4.identity()
+                    ..translateByDouble(dx, dy, 0, 1)
+                    ..scaleByDouble(scale, scale, 1, 1);
+                }
+                return Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: InteractiveViewer(
+                    transformationController: camera,
+                    constrained: false,
+                    boundaryMargin: const EdgeInsets.all(double.infinity),
+                    minScale: .32,
+                    maxScale: 3,
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: SizedBox.fromSize(
+                        size: map.size,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTapUp: (d) => shared(map.hit(d.localPosition), people),
+                                child: TweenAnimationBuilder<double>(
+                                  key: ValueKey(root),
+                                  tween: Tween(begin: 0.0, end: 1.0),
+                                  duration: const Duration(milliseconds: 650),
+                                  builder: (_, progress, _) => CustomPaint(painter: FamilyThreads(map, progress)),
+                                ),
+                              ),
+                            ),
+                            for (final id in map.points.keys)
+                              AnimatedPositioned(
+                                key: ValueKey(id),
+                                duration: const Duration(milliseconds: 310),
+                                curve: Curves.easeOutCubic,
+                                left: map.points[id]!.dx - 46,
+                                top: map.points[id]!.dy - map.sizes[id]! / 2,
+                                width: 92,
+                                child: _Relative(
+                                  person: people[id]!,
+                                  size: map.sizes[id]!,
+                                  self: id == f.me,
+                                  selected: id == root,
+                                  kin: map.relatives[id],
+                                  actions: actions,
+                                  edit: edit,
+                                  onTap: () => select(id == focus ? null : id),
+                                ),
+                              ),
+                            if (!all)
+                              for (final id in map.branches)
+                                Positioned(
+                                  left: map.points[id]!.dx + map.sizes[id]! / 2 - 10,
+                                  top: map.points[id]!.dy - 49,
+                                  child: IconButton.filledTonal(
+                                    tooltip: 'ענף ${people[id]!.name}',
+                                    visualDensity: VisualDensity.compact,
+                                    iconSize: 17,
+                                    icon: Icon(expanded.contains(id) ? Icons.unfold_less : Icons.unfold_more),
+                                    onPressed: () => setState(() {
+                                      if (!expanded.add(id)) expanded.remove(id);
+                                    }),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 32),
+            child: Wrap(
+              spacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final (label, color) in [
+                  ('זוגיות', rose),
+                  ('ילדים', violet),
+                  ('אחים', mint),
+                  ('הורים', blue),
+                  ('סבים', gold),
+                  ('דודים', peach),
+                ])
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.circle, size: 7, color: color),
+                      const SizedBox(width: 3),
+                      Text(label, style: const TextStyle(color: Aurora.muted, fontSize: 11)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -240,7 +361,7 @@ class _Relative extends StatefulWidget {
     required this.size,
     required this.self,
     required this.selected,
-    required this.filtering,
+
     required this.kin,
     required this.actions,
     required this.edit,
@@ -248,7 +369,7 @@ class _Relative extends StatefulWidget {
   });
   final PersonInfo person;
   final double size;
-  final bool self, selected, filtering;
+  final bool self, selected;
   final Kin? kin;
   final ValueChanged<PersonInfo> actions;
   final void Function(PersonInfo, PersonInfo) edit;
@@ -280,7 +401,7 @@ class _RelativeState extends State<_Relative> {
           childWhenDragging: Opacity(opacity: .32, child: FaceAvatar(p.cover, size: widget.size)),
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 220),
-            opacity: widget.filtering && !widget.selected && widget.kin == null && !target ? 0.35 : 1,
+            opacity: target ? 0.85 : 1,
             child: Semantics(
               button: true,
               onLongPress: () => widget.actions(p),
@@ -297,17 +418,20 @@ class _RelativeState extends State<_Relative> {
                           pebble: Pebble.tracedHero,
                           glow: target || widget.selected ? 0.85 : .26,
                           image: FaceAvatar(p.cover, size: widget.size),
-                          child: Align(
-                            alignment: const Alignment(0, .68),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: onPhoto(13)),
-                            ),
-                          ),
+                          child: const SizedBox.expand(),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
+                    ColoredBox(
+                      color: const Color(0xff0b0913),
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
                     if (widget.self || widget.kin != null)
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -317,7 +441,7 @@ class _RelativeState extends State<_Relative> {
                         ),
                         child: Text(
                           [if (widget.self) 'זה אני', if (widget.kin != null) widget.kin!.label].join(' · '),
-                          style: const TextStyle(color: Aurora.lilac, fontSize: 12),
+                          style: TextStyle(color: kinColor(widget.kin), fontSize: 10),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -331,51 +455,4 @@ class _RelativeState extends State<_Relative> {
       },
     );
   }
-}
-
-class _Threads extends CustomPainter {
-  _Threads(this.positions, this.ties, this.focus);
-  final Map<String, Offset> positions;
-  final List<Tie> ties;
-  final String? focus;
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final t in ties) {
-      final a = positions[t.from]!, b = positions[t.to]!;
-      final color = switch (t.kin) {
-        Kin.partner => const Color(0xFFFFDA93),
-        Kin.sibling => const Color(0xFF99DAEE),
-        _ => Aurora.lilac,
-      };
-      final bright = focus == t.from || focus == t.to;
-      final opacity = bright
-          ? 1.0
-          : focus == null
-          ? 0.68
-          : .12;
-      final path = Path()..moveTo(a.dx, a.dy);
-      if ((a.dy - b.dy).abs() < 20) {
-        path.cubicTo(a.dx, a.dy - 56, b.dx, b.dy - 56, b.dx, b.dy);
-      } else {
-        final mid = (a.dy + b.dy) / 2;
-        path.cubicTo(a.dx + 28, mid, b.dx - 28, mid, b.dx, b.dy);
-      }
-      final paint = Paint()..style = PaintingStyle.stroke;
-      canvas.drawPath(
-        path,
-        paint
-          ..strokeWidth = 5
-          ..color = color.withValues(alpha: opacity * .15),
-      );
-      canvas.drawPath(
-        path,
-        paint
-          ..strokeWidth = bright ? 2 : 1.3
-          ..color = color.withValues(alpha: opacity),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Threads old) => old.focus != focus || old.positions != positions || old.ties != ties;
 }
