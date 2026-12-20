@@ -188,7 +188,7 @@ class _FamilyViewState extends State<FamilyView> {
               IconButton(
                 tooltip: 'הצגת כולם',
                 onPressed: () => setState(() => focus = null),
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.groups_rounded),
               ),
             ],
           ),
