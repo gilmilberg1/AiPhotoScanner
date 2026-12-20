@@ -229,7 +229,15 @@ class _BarPainter extends CustomPainter {
   /// Where the orb is, across.
   final double sx;
 
-  static const _r = 22.0, _bump = 2.0;
+  /// The orb's radius, and the radius of the rim that wraps over it.
+  static const _r = 22.0, _rim = 24.5;
+
+  /// How far below the arc the orb's middle sits: most of it rises above the
+  /// arc, and the rim lifts to hold it.
+  static const lift = 8.0;
+
+  /// How softly the rim leaves the arc and climbs onto the orb.
+  static const _soft = 14.0;
 
   /// The height of the arc at [x] (without the orb), measured from the design.
   static double archY(double x, double w) {
@@ -237,19 +245,26 @@ class _BarPainter extends CustomPainter {
     return 1 + 30 * t * t;
   }
 
-  static double bubbleCenterY(double x, double w) => archY(x, w) + 21;
+  static double bubbleCenterY(double x, double w) => archY(x, w) + lift;
 
-  /// The rim: the arc, rising smoothly around the orb so it holds the orb's top.
+  /// The rim: the arc itself, which climbs over the orb so that its top is
+  /// the orb's top, joining the arc again with soft shoulders on each side.
   static double rimY(double x, double w, double sx) {
-    final d = (x - sx) / (_r * 1.05);
-    return archY(x, w) - _bump * math.exp(-d * d);
+    final a = archY(x, w);
+    final dx = x - sx;
+    if (dx.abs() >= _rim + _soft * 2) return a;
+    final cy = bubbleCenterY(sx, w);
+    final b = dx.abs() < _rim ? cy - math.sqrt(_rim * _rim - dx * dx) : a + _soft * 2;
+    // A smooth minimum: whichever is higher on screen, with rounded joins.
+    final hh = (0.5 + 0.5 * (b - a) / _soft).clamp(0.0, 1.0);
+    return b + (a - b) * hh - _soft * hh * (1 - hh);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     final top = Path()..moveTo(0, rimY(0, w, sx));
-    for (var x = 2.0; x <= w; x += 2) {
+    for (var x = 1.0; x <= w; x += 1) {
       top.lineTo(x, rimY(x, w, sx));
     }
     final body = Path.from(top)
@@ -405,7 +420,7 @@ class _NavItem extends StatelessWidget {
     final t = Curves.easeOut.transform(near);
     final size = 25 - 2 * t;
     // Keep labels on the arc while the selected icon rises into the orb.
-    final iconMid = arc + 30 + (23 - 30) * t + 3 * (arc / 12) * (1 - t);
+    final iconMid = arc + 30 + (_BarPainter.lift - 30) * t + 3 * (arc / 12) * (1 - t);
     final nameMid = arc + 50 + 3 * t;
     return Semantics(
       button: true,

@@ -19,3 +19,4 @@ tool/tokenizer.json
 tool/text_fp32.onnx
 test_screens/out/
 test_screens/mock/
+test_screens/bar/
