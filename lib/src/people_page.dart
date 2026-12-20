@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
+import 'family_view.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'model.dart';
@@ -32,6 +33,8 @@ class PeoplePage extends StatefulWidget {
 }
 
 class _PeoplePageState extends State<PeoplePage> {
+  bool familyMode = false;
+
   @override
   void initState() {
     super.initState();
@@ -48,106 +51,131 @@ class _PeoplePageState extends State<PeoplePage> {
         final p = model.people;
         final s = model.scan;
         final nothing = p.people.isEmpty && p.groups.isEmpty;
-        final title = ScreenTitle(
-          'אנשים',
-          subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(p.people.length)} אנשים מזוהים',
-          actions: [if (!widget.embedded) const BackButton()],
+        final title = Column(
+          children: [
+            ScreenTitle(
+              'אנשים',
+              subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(p.people.length)} אנשים מזוהים',
+              actions: [if (!widget.embedded) const BackButton()],
+            ),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('אנשים')),
+                ButtonSegment(value: true, label: Text('משפחה')),
+              ],
+              selected: {familyMode},
+              onSelectionChanged: (s) => setState(() => familyMode = s.single),
+            ),
+          ],
         );
         final bottom = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
         return Scaffold(
           backgroundColor: widget.embedded ? Colors.transparent : Aurora.night,
-          body: nothing
-              ? CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(child: title),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: s.findingFaces || model.peopleLoading || s.running
-                          ? EmptyState(
-                              icon: Icons.face_retouching_natural_rounded,
-                              title: 'מזהה אנשים בתמונות',
-                              subtitle: s.facesTotal > 0
-                                  ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
-                                  : 'זה מתחיל אחרי סריקת הגלריה.',
-                            )
-                          : const EmptyState(
-                              icon: Icons.face_rounded,
-                              title: 'עוד לא נמצאו אנשים',
-                              subtitle: 'כשהסריקה תסתיים, הפנים בתמונות יקובצו כאן לפי אדם.',
-                            ),
-                    ),
-                  ],
-                )
-              : CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(child: title),
-                    if (s.findingFaces)
-                      SliverToBoxAdapter(
-                        child: StatusCard(
-                          icon: Icons.face_retouching_natural_rounded,
-                          title: 'עדיין מזהה אנשים',
-                          subtitle: '${count(s.facesDone)} מתוך ${count(s.facesTotal)}',
-                          progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
-                        ),
-                      ),
-                    if (p.groups.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: _WhoCard(groups: p.groups, onOpen: _open),
-                      ),
-                    if (p.people.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: _BubbleCloud(
-                          people: [...p.people]..sort((a, b) => b.count.compareTo(a.count)),
-                          linkFromTop: p.groups.isNotEmpty,
-                          onOpen: _open,
-                        ),
-                      ),
-                    if (p.questions.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
-                      ),
-                    if (p.groups.length > 1) ...[
-                      const SliverToBoxAdapter(child: GlassSection('מחכים לזיהוי')),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          child: Wrap(
-                            spacing: 14,
-                            runSpacing: 14,
-                            children: [
-                              for (final (i, g) in p.groups.indexed)
-                                GestureDetector(
-                                  onTap: () => _open(g),
-                                  child: SizedBox(
-                                    width: 60,
-                                    child: Column(
-                                      children: [
-                                        SizedBox.square(
-                                          dimension: 56,
-                                          child: Glass(
-                                            shape: BlobShape.round(i + 40),
-                                            glow: 0.25,
-                                            fade: false,
-                                            image: FaceAvatar(g.cover, size: 56),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${count(g.count)} תמונות',
-                                          style: const TextStyle(fontSize: 11.5, color: Aurora.muted),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            child: familyMode
+                ? Column(
+                    children: [
+                      title,
+                      Expanded(
+                        child: FamilyView(people: p.people, open: _open),
                       ),
                     ],
-                    bottom,
-                  ],
-                ),
+                  )
+                : nothing
+                ? CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(child: title),
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: s.findingFaces || model.peopleLoading || s.running
+                            ? EmptyState(
+                                icon: Icons.face_retouching_natural_rounded,
+                                title: 'מזהה אנשים בתמונות',
+                                subtitle: s.facesTotal > 0
+                                    ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
+                                    : 'זה מתחיל אחרי סריקת הגלריה.',
+                              )
+                            : const EmptyState(
+                                icon: Icons.face_rounded,
+                                title: 'עוד לא נמצאו אנשים',
+                                subtitle: 'כשהסריקה תסתיים, הפנים בתמונות יקובצו כאן לפי אדם.',
+                              ),
+                      ),
+                    ],
+                  )
+                : CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(child: title),
+                      if (s.findingFaces)
+                        SliverToBoxAdapter(
+                          child: StatusCard(
+                            icon: Icons.face_retouching_natural_rounded,
+                            title: 'עדיין מזהה אנשים',
+                            subtitle: '${count(s.facesDone)} מתוך ${count(s.facesTotal)}',
+                            progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
+                          ),
+                        ),
+                      if (p.groups.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: _WhoCard(groups: p.groups, onOpen: _open),
+                        ),
+                      if (p.people.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: _BubbleCloud(
+                            people: [...p.people]..sort((a, b) => b.count.compareTo(a.count)),
+                            linkFromTop: p.groups.isNotEmpty,
+                            onOpen: _open,
+                          ),
+                        ),
+                      if (p.questions.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
+                        ),
+                      if (p.groups.length > 1) ...[
+                        const SliverToBoxAdapter(child: GlassSection('מחכים לזיהוי')),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            child: Wrap(
+                              spacing: 14,
+                              runSpacing: 14,
+                              children: [
+                                for (final (i, g) in p.groups.indexed)
+                                  GestureDetector(
+                                    onTap: () => _open(g),
+                                    child: SizedBox(
+                                      width: 60,
+                                      child: Column(
+                                        children: [
+                                          SizedBox.square(
+                                            dimension: 56,
+                                            child: Glass(
+                                              shape: BlobShape.round(i + 40),
+                                              glow: 0.25,
+                                              fade: false,
+                                              image: FaceAvatar(g.cover, size: 56),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '${count(g.count)} תמונות',
+                                            style: const TextStyle(fontSize: 11.5, color: Aurora.muted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      bottom,
+                    ],
+                  ),
+          ),
         );
       },
     );

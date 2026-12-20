@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
+import 'package:photosearch/src/family.dart';
 import 'package:photosearch/src/grid.dart';
 import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/shell.dart';
@@ -152,6 +153,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         return Int64List.fromList([13, 14, 15, 16, 17, 18, 29, 30]);
       case 'getPref':
         return switch (a['key']) {
+          Family.key when mockup =>
+            const Family(me: 'demo1')
+                .edit('demo4', 'demo1', Kin.parent)
+                .edit('demo1', 'demo3', Kin.partner)
+                .edit('demo1', 'p1', Kin.parent)
+                .edit('demo3', 'p1', Kin.parent)
+                .edit('p1', 'p2', Kin.sibling)
+                .encode(),
           'freed' => '${120 << 20}',
           'recent' => mockup ? 'ים\nעוגה\nנועה בקיץ\nטיול משפחתי' : 'ים\nעוגה\nנועה בים',
           'theme' => brightness == Brightness.light ? 'light' : 'dark',
@@ -355,6 +364,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.text('אנשים').last);
   await shot('09-people');
+  if (mockup) {
+    await tester.tap(find.text('משפחה'));
+    await shot('09-family');
+    await tester.tap(find.text('מיטל').first);
+    await shot('09-family-focus');
+    await tester.tap(find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.text('אנשים')));
+    await settle(6);
+  }
   await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').first);
   await shot('10-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
