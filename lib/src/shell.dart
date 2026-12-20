@@ -12,6 +12,7 @@ import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
 import 'model.dart';
+import 'obsidian.dart';
 import 'people_page.dart';
 import 'photos_tab.dart';
 import 'search_tab.dart';
@@ -159,10 +160,10 @@ class GlassNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final items = <(Widget Function(Color, double), String)>[
-      ((c, s) => Icon(Icons.wb_sunny_outlined, color: c, size: s), 'תמונות'),
-      ((c, s) => Icon(Icons.search_rounded, color: c, size: s), 'חיפוש'),
-      ((c, s) => Icon(Icons.people_outline_rounded, color: c, size: s), 'אנשים'),
-      ((c, s) => WandIcon(color: c, size: s - 2), 'ניקוי'),
+      ((c, s) => LineIconView(LineIcon.photos, color: c, size: s), 'תמונות'),
+      ((c, s) => LineIconView(LineIcon.search, color: c, size: s), 'חיפוש'),
+      ((c, s) => LineIconView(LineIcon.people, color: c, size: s), 'אנשים'),
+      ((c, s) => LineIconView(LineIcon.clean, color: c, size: s), 'ניקוי'),
     ];
     return SizedBox(
       height: height + bottom,
@@ -193,7 +194,8 @@ class GlassNavBar extends StatelessWidget {
                       near: (1 - (at - i).abs()).clamp(0.0, 1.0),
                       icon: items[i].$1,
                       label: items[i].$2,
-                      iconTop: _BarPainter.bubbleCenterY(xOf(i.toDouble()), w) - 12,
+                      activeTop: _BarPainter.bubbleCenterY(xOf(i.toDouble()), w) - 11.5,
+                      restTop: _BarPainter.archY(xOf(i.toDouble()), w) + 11,
                       onTap: () => onTap(i),
                     ),
                   ),
@@ -206,15 +208,19 @@ class GlassNavBar extends StatelessWidget {
   }
 }
 
+/// The bar: dark frosted glass from edge to edge, its top a smooth arc
+/// rising to the middle with a thin lavender light along it. The open tab
+/// sits in a glowing lavender orb of glass whose top is the bar's own arc,
+/// rising around it, and the orb slides along the arc.
 class _BarPainter extends CustomPainter {
   _BarPainter(this.sx);
 
-  /// Where the bubble is, across.
+  /// Where the orb is, across.
   final double sx;
 
   static const _r = 23.0, _bump = 14.0;
 
-  /// The height of the arch at [x] (without the bump).
+  /// The height of the arc at [x] (without the orb).
   static double archY(double x, double w) {
     final t = (x / w) * 2 - 1;
     return 12 + 22 * t * t;
@@ -222,9 +228,9 @@ class _BarPainter extends CustomPainter {
 
   static double bubbleCenterY(double x, double w) => archY(x, w) + _r - _bump + 3;
 
-  /// The rim: the arch, rising smoothly around the bubble.
+  /// The rim: the arc, rising smoothly around the orb.
   static double rimY(double x, double w, double sx) {
-    final d = (x - sx) / (_r * 1.25);
+    final d = (x - sx) / (_r * 1.2);
     return archY(x, w) - _bump * math.exp(-d * d);
   }
 
@@ -240,77 +246,126 @@ class _BarPainter extends CustomPainter {
       ..lineTo(0, h)
       ..close();
     final r = Offset.zero & size;
+    // A faint lavender light spilling up from the arc.
     canvas.drawPath(
       body,
       Paint()
-        ..color = Aurora.violet.withValues(alpha: 0.2)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 14),
+        ..color = Obsidian.glow.withValues(alpha: 0.16)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xFF13101C));
+    canvas.drawPath(body, Paint()..color = const Color(0xF515131C));
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x24CDBDFF), Color(0x06CDBDFF)],
+          colors: [Color(0x26C5B4E3), Color(0x00C5B4E3)],
+          stops: [0, 0.6],
         ).createShader(r),
     );
-    // A soft light in the middle of the arch.
+    // A soft light in the middle of the arc.
+    final mid = Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w) + 2), width: w * 0.8, height: 40);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w) + 4), width: w * 0.7, height: 46),
+      mid,
       Paint()
-        ..shader = RadialGradient(colors: [Aurora.violet.withValues(alpha: 0.28), Aurora.violet.withValues(alpha: 0)])
-            .createShader(Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w)), width: w * 0.7, height: 46)),
+        ..shader = RadialGradient(colors: [Obsidian.glow.withValues(alpha: 0.2), Obsidian.glow.withValues(alpha: 0)])
+            .createShader(mid),
     );
-    // The bubble.
+    // The orb of glass.
     final c = Offset(sx, bubbleCenterY(sx, w));
+    final orb = Rect.fromCircle(center: c, radius: _r);
     canvas.drawCircle(
       c,
-      _r + 6,
+      _r + 4,
       Paint()
-        ..color = Aurora.violet.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+        ..color = Obsidian.glow.withValues(alpha: 0.42)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
     );
     canvas.drawCircle(
       c,
       _r,
       Paint()
         ..shader = const RadialGradient(
-          center: Alignment(-0.35, -0.45),
-          radius: 1,
-          colors: [Color(0xFFC9B6FF), Color(0xFF9273FF), Color(0xFF5E43C9)],
-        ).createShader(Rect.fromCircle(center: c, radius: _r)),
+          center: Alignment(-0.3, -0.45),
+          radius: 1.05,
+          colors: [Color(0xD9E2D7F4), Color(0xB3A790D8), Color(0x996C57A6)],
+          stops: [0, 0.55, 1],
+        ).createShader(orb),
     );
+    canvas.save();
+    canvas.clipPath(Path()..addOval(orb));
     canvas.drawCircle(
-      c.translate(-6, -8),
-      9,
+      c,
+      _r,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..color = Colors.white.withValues(alpha: 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
-    // The glowing rim, brightest in the middle and over the bubble.
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(-6, -11), width: 24, height: 12),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.restore();
+    canvas.drawCircle(
+      c,
+      _r - 0.5,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Colors.white.withValues(alpha: 0.4),
+    );
+    // The arc's thin light: brightest in the middle, gone at the edges.
     canvas.drawPath(
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..color = Aurora.violet.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawPath(
-      top,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
+        ..strokeWidth = 4
         ..shader = LinearGradient(
           colors: [
-            Aurora.lilac.withValues(alpha: 0.1),
-            Aurora.lilac.withValues(alpha: 0.95),
-            Aurora.lilac.withValues(alpha: 0.1),
+            Obsidian.glow.withValues(alpha: 0),
+            Obsidian.glow.withValues(alpha: 0.5),
+            Obsidian.glow.withValues(alpha: 0),
+          ],
+        ).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawPath(
+      top,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = LinearGradient(
+          colors: [
+            Obsidian.lavender.withValues(alpha: 0.05),
+            Obsidian.lavender.withValues(alpha: 0.9),
+            Obsidian.lavender.withValues(alpha: 0.05),
           ],
         ).createShader(r),
     );
+    // Over the orb the arc is its rim: a little brighter.
+    canvas.drawPath(
+      top,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)])
+            .createShader(Rect.fromCircle(center: c, radius: _r * 1.6)),
+    );
+    // The small glowing dot under the open tab's name.
+    final dot = Offset(sx, 80);
+    canvas.drawCircle(
+      dot,
+      4,
+      Paint()
+        ..color = Obsidian.glow.withValues(alpha: 0.7)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawCircle(dot, 1.5, Paint()..color = Obsidian.text);
   }
 
   @override
@@ -322,20 +377,22 @@ class _NavItem extends StatelessWidget {
     required this.near,
     required this.icon,
     required this.label,
-    required this.iconTop,
+    required this.activeTop,
+    required this.restTop,
     required this.onTap,
   });
 
-  /// 1 when the bubble is on this place, 0 when it is a place away or more.
+  /// 1 when the orb is on this place, 0 when it is a place away or more.
   final double near;
   final Widget Function(Color, double) icon;
   final String label;
-  final double iconTop;
+  final double activeTop, restTop;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = Color.lerp(Aurora.muted, Colors.white, near)!;
+    final c = Color.lerp(Obsidian.muted, Colors.white, near)!;
+    final t = Curves.easeOut.transform(near);
     return Semantics(
       button: true,
       selected: near > 0.5,
@@ -347,16 +404,16 @@ class _NavItem extends StatelessWidget {
           alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
           children: [
-            Positioned(top: iconTop + 2 * (1 - near), child: icon(c, 24)),
+            Positioned(top: restTop + (activeTop - restTop) * t, child: icon(c, 23)),
             Positioned(
               top: 60,
               child: Text(
                 label,
                 style: TextStyle(
                   fontFamily: 'Heebo',
-                  fontSize: 12.5,
-                  fontWeight: near > 0.5 ? FontWeight.w800 : FontWeight.w500,
-                  color: c,
+                  fontSize: 11.5,
+                  fontWeight: near > 0.5 ? FontWeight.w700 : FontWeight.w400,
+                  color: Color.lerp(Obsidian.muted, Obsidian.text, near),
                 ),
               ),
             ),

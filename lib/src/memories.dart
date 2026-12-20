@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'model.dart';
+import 'obsidian.dart';
 import 'people.dart';
 import 'story.dart';
 import 'thumbs.dart';
@@ -85,52 +86,71 @@ class MemoriesStrip extends StatelessWidget {
       );
     }
     if (items.isEmpty) return const SizedBox.shrink();
-    // Two at a time, as in the design: the person first, then the year.
+    // Two, as in the design: the person big on the right, the year smaller
+    // on the left and a little lower, the two pebbles just touching.
     if (items.length > 2) items.removeRange(2, items.length);
-    // Big and small blobs in turn, touching and a little overlapping, as in the design.
-    final screen = MediaQuery.sizeOf(context).width;
-    final big = (screen * 0.48).clamp(140.0, 200.0), small = (screen * 0.38).clamp(110.0, 160.0);
-    const overlap = 20.0;
-    final sizes = [for (var i = 0; i < items.length; i++) i.isEven ? big : small];
-    final starts = <double>[];
-    var x = 18.0;
-    for (final sz in sizes) {
-      starts.add(x);
-      x += sz - overlap;
-    }
-    final width = math.max(screen, x + overlap + 18);
-    final order = [
-      for (var i = 0; i < items.length; i++)
-        if (i.isOdd) i,
-      for (var i = 0; i < items.length; i++)
-        if (i.isEven) i,
-    ];
+    final w = MediaQuery.sizeOf(context).width;
+    final big = (w * 0.53).clamp(150.0, 215.0), small = (w * 0.41).clamp(120.0, 170.0);
+    final height = big + 28;
     return SizedBox(
-      height: big + 34,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      height: height,
+      child: Stack(
         clipBehavior: Clip.none,
-        child: SizedBox(
-          width: width,
-          height: big + 34,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              for (final i in order)
-                PositionedDirectional(
-                  start: starts[i],
-                  top: i.isEven ? 8 : big - small + 14,
-                  width: sizes[i],
-                  height: sizes[i],
-                  child: _MemoryBlob(item: items[i], seed: i * 3 + 1, big: i.isEven),
-                ),
-            ],
+        children: [
+          const Positioned(left: -60, right: -60, top: -90, bottom: -90, child: Ambience(radius: 0.5)),
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _MemoryFlow(hasSmall: items.length > 1, small: small),
+            ),
           ),
-        ),
+          if (items.length > 1)
+            Positioned(
+              left: w * 0.055,
+              top: 8 + big - small + 2,
+              width: small,
+              height: small,
+              child: _MemoryBlob(item: items[1], pebble: Pebble.b, big: false),
+            ),
+          Positioned(
+            right: w * 0.06,
+            top: 8,
+            width: big,
+            height: big,
+            child: _MemoryBlob(item: items[0], pebble: Pebble.a, big: true),
+          ),
+        ],
       ),
     );
   }
 }
+
+/// The start of the flow line: from under the memories, down toward the
+/// first day.
+class _MemoryFlow extends CustomPainter {
+  _MemoryFlow({required this.hasSmall, required this.small});
+  final bool hasSmall;
+  final double small;
+
+  /// Where the line leaves the bottom, as a fraction of the width.
+  static const exitX = 0.6;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final sx = hasSmall ? w * 0.055 + small * 0.72 : w * 0.3;
+    final sy = h - 24;
+    final p = Path()
+      ..moveTo(sx, sy)
+      ..cubicTo(sx + 20, sy + 12, w * exitX - 22, h - 16, w * exitX, h);
+    paintFlow(canvas, p, Rect.fromLTRB(sx, sy, w * exitX, h), fadeStart: true);
+  }
+
+  @override
+  bool shouldRepaint(_MemoryFlow old) => old.hasSmall != hasSmall || old.small != small;
+}
+
+/// Where the flow line leaves the memories, for the first day to pick it up.
+const memoryFlowExit = _MemoryFlow.exitX;
 
 class _Memory {
   const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill});
@@ -141,23 +161,24 @@ class _Memory {
   final VoidCallback onTap;
 }
 
-/// A memory as a round blob of glass with the photo inside.
+/// A memory as a pebble of glass with the photo inside.
 class _MemoryBlob extends StatelessWidget {
-  const _MemoryBlob({required this.item, required this.seed, required this.big});
+  const _MemoryBlob({required this.item, required this.pebble, required this.big});
   final _Memory item;
-  final int seed;
+  final Pebble pebble;
   final bool big;
 
   @override
-  Widget build(BuildContext context) => Glass(
-    shape: BlobShape(seed: seed, wobble: 0.07, squircle: 2.25),
-    glow: big ? 0.45 : 0.32,
+  Widget build(BuildContext context) => PebbleGlass(
+    pebble: pebble,
+    glow: big ? 0.5 : 0.32,
+    warm: !big,
     onTap: item.onTap,
     image: BigPhoto(item.cover, focus: item.focus, max: 640),
     child: Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 22 : 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -165,9 +186,35 @@ class _MemoryBlob extends StatelessWidget {
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: onPhoto(big ? 18 : 11, weight: big ? FontWeight.w800 : FontWeight.w600),
+              style: TextStyle(
+                fontFamily: 'Heebo',
+                fontSize: big ? 22 : 11.5,
+                fontWeight: big ? FontWeight.w800 : FontWeight.w500,
+                color: Obsidian.text,
+                height: 1.15,
+                shadows: const [Shadow(color: Color(0xCC07070A), blurRadius: 12)],
+              ),
             ),
-            if (item.pill != null) ...[const SizedBox(height: 4), CountPill(item.pill!, size: 10.5)],
+            if (item.pill != null) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xD9E4DAF3),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [BoxShadow(color: Color(0x55A890D8), blurRadius: 10)],
+                ),
+                child: Text(
+                  item.pill!,
+                  style: const TextStyle(
+                    fontFamily: 'Heebo',
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF231A33),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

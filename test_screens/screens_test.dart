@@ -15,7 +15,8 @@ import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/shell.dart';
 import 'package:photosearch/src/thumbs.dart';
 
-const dir = 'build/screen_images';
+final dir = Platform.environment['SCREEN_IMAGES'] ?? 'build/screen_images';
+final mockup = Platform.environment['MOCKUP_NAMES'] == '1';
 Uint8List pic(String name) => File('$dir/$name.jpg').readAsBytesSync();
 
 Future<void> loadFonts() async {
@@ -51,6 +52,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.runAsync(loadFonts);
   tester.view.physicalSize = const Size(720, 1600);
   tester.view.devicePixelRatio = 2;
+  tester.view.padding = const FakeViewPadding(top: 80);
   addTearDown(tester.view.reset);
 
   final kinds = kindPrompts.keys.toList();
@@ -151,8 +153,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'people': [
             {
               'id': 'p1',
-              'name': 'נועה',
-              'count': 4,
+              'name': mockup ? 'הלל יהונתן' : 'נועה',
+              'count': mockup ? 248 : 4,
               'cover': face(11),
               'photos': [11, 12, 13, 19],
             },
@@ -309,7 +311,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.text('אנשים').last);
   await shot('09-people');
-  await tester.tap(find.text('נועה').first);
+  await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').first);
   await shot('10-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);

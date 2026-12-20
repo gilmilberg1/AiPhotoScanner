@@ -40,6 +40,17 @@ String dayLabel(DateTime d, [DateTime? now]) {
   return d.year == n.year ? '${hebrewDays[d.weekday - 1]}, $base' : '$base ${d.year}';
 }
 
+/// A short day name for the photos: "היום", "אתמול", "17 בדצמבר", or with
+/// the year when it is not this year.
+String shortDayLabel(DateTime d, [DateTime? now]) {
+  final n = now ?? DateTime.now();
+  final diff = DateTime(n.year, n.month, n.day).difference(DateTime(d.year, d.month, d.day)).inDays;
+  if (diff == 0) return 'היום';
+  if (diff == 1) return 'אתמול';
+  final base = '${d.day} ב${hebrewMonths[d.month - 1]}';
+  return d.year == n.year ? base : '$base ${d.year}';
+}
+
 /// "דצמבר" or "דצמבר 2024".
 String monthLabel(DateTime d, [DateTime? now]) {
   final n = now ?? DateTime.now();
