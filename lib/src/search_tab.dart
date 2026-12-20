@@ -247,6 +247,20 @@ class SearchTabState extends State<SearchTab> {
         ),
       );
     }
+    if (!m.videoAccess) {
+      out.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, 0),
+            child: StatusCard(
+              icon: Icons.videocam_outlined,
+              title: 'אפשר לחפש גם בתוך הסרטונים. צריך לאשר לאפליקציה לקרוא אותם.',
+              action: TextButton(onPressed: m.requestVideoAccess, child: const Text('אפשר')),
+            ),
+          ),
+        ),
+      );
+    }
     final cats = _categories(m);
     if (cats.isNotEmpty) {
       out.add(const SliverToBoxAdapter(child: SectionTitle('אלבומים אוטומטיים')));
@@ -341,6 +355,7 @@ class SearchTabState extends State<SearchTab> {
       final wa = [for (final l in s.whatsapp.values) ...l];
       add('וואטסאפ', Icons.chat_outlined, wa, () => _push(AlbumPage(title: 'התקבלו בוואטסאפ', ids: wa)));
     }
+    add('סרטונים', Icons.videocam_outlined, m.videos, () => _push(AlbumPage(title: 'סרטונים', ids: m.videos)));
     add('ביום הזה', Icons.history_edu_rounded, m.memories, () => openPhotos(context, m.memories, 0));
     return out;
   }
@@ -416,6 +431,9 @@ class SearchTabState extends State<SearchTab> {
         out.add(('l$name', name, null));
       }
     }
+    if (m.results.any(m.isVideo) && !m.results.every(m.isVideo)) {
+      out.insert(0, ('videos', 'סרטונים', const Icon(Icons.videocam_outlined, size: 18)));
+    }
     if (ids.any((id) => (_kinds[id] ?? 0) & 1 != 0)) out.add(('noShots', 'בלי צילומי מסך', null));
     if (ids.any((id) => (_kinds[id] ?? 0) & 2 != 0)) out.add(('noWa', 'בלי וואטסאפ', null));
     return out;
@@ -442,6 +460,7 @@ class SearchTabState extends State<SearchTab> {
         if ((years.isEmpty || years.contains(m.dateOf(id)?.year)) &&
             (places.isEmpty || places.contains(_placeOf[id])) &&
             (!hasPeople || people.contains(id)) &&
+            (!_on.contains('videos') || m.isVideo(id)) &&
             !(_on.contains('noShots') && (_kinds[id] ?? 0) & 1 != 0) &&
             !(_on.contains('noWa') && (_kinds[id] ?? 0) & 2 != 0))
           id,
@@ -604,7 +623,8 @@ class SearchTabState extends State<SearchTab> {
               onPlay: e.length >= 3
                   ? () => openStory(
                       context,
-                      [...e]..sort((a, b) => (model.dateOf(a) ?? DateTime(0)).compareTo(model.dateOf(b) ?? DateTime(0))),
+                      [...e]
+                        ..sort((a, b) => (model.dateOf(a) ?? DateTime(0)).compareTo(model.dateOf(b) ?? DateTime(0))),
                       title: d == null ? m.query : dayLabel(d),
                       subtitle: place ?? '',
                     )

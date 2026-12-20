@@ -319,7 +319,41 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  /// Videos: their length (ms) by id, and when each was taken.
+  Map<int, int> videoDurations = const {};
+  List<int> videos = const [];
+  bool videoAccess = true;
+
+  /// For the results on screen: the moment in each video that matched.
+  Map<int, int> videoMs = const {};
+
+  bool isVideo(int id) => videoDurations.containsKey(id);
+
+  Future<void> loadVideos() async {
+    try {
+      final v = await Native.videos();
+      videos = v.ids;
+      videoAccess = v.access;
+      videoDurations = {for (var i = 0; i < v.ids.length && i < v.durations.length; i++) v.ids[i]: v.durations[i]};
+      _videoDates = {for (var i = 0; i < v.ids.length && i < v.dates.length; i++) v.ids[i]: v.dates[i]};
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> requestVideoAccess() async {
+    final ok = await Native.requestVideoAccess();
+    videoAccess = ok;
+    notifyListeners();
+    if (ok) {
+      await loadVideos();
+      await rescan();
+    }
+  }
+
+  Map<int, int> _videoDates = const {};
+
   Future<void> loadGallery() async {
+    unawaited(loadVideos());
     try {
       final (ids, dates) = await Native.photos();
       gallery = ids;
@@ -337,7 +371,7 @@ class AppModel extends ChangeNotifier {
 
   /// When a photo was taken, if known.
   DateTime? dateOf(int id) {
-    final d = _dates[id];
+    final d = _dates[id] ?? _videoDates[id];
     return d == null || d <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(d);
   }
 
@@ -377,6 +411,7 @@ class AppModel extends ChangeNotifier {
       similarTo = null;
       results = r.ids;
       scores = r.scores;
+      videoMs = r.videoMs;
       strong = tokens.isEmpty ? r.ids.length : strongCount(r.scores);
       searchedFor = shown;
       filterLabel = [if (who != null) who.$1.name, if (ww.label.isNotEmpty) ww.label].join(' · ');
@@ -428,6 +463,7 @@ class AppModel extends ChangeNotifier {
       needLocation = false;
       results = r.ids;
       scores = r.scores;
+      videoMs = r.videoMs;
       strong = strongCount(r.scores, similar: true);
       searchedFor = '';
     } catch (e) {

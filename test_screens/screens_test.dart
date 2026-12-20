@@ -113,7 +113,16 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         return {'ids': Int64List.fromList(ids), 'dates': Int64List.fromList(dates)};
       case 'thumb':
       case 'image':
-        return pic('${a['id']}');
+      case 'videoFrame':
+        final id = a['id'] as int;
+        return pic('${id > 30 ? id - 22 : id}');
+      case 'videos':
+        return {
+          'ids': Int64List.fromList([31, 32]),
+          'dates': Int64List.fromList([dateOf(2) - 1000, dateOf(9) - 1000]),
+          'durations': Int64List.fromList([42000, 95000]),
+          'access': true,
+        };
       case 'faceCrop':
         return pic('f${a['id']}');
       case 'scanState':
@@ -221,8 +230,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         };
       case 'searchText':
         return {
-          'ids': Int64List.fromList([1, 2, 10, 14, 15, 19, 20, 29, 3, 5]),
-          'scores': Float32List.fromList([0.31, 0.30, 0.29, 0.288, 0.285, 0.282, 0.28, 0.27, 0.2, 0.19]),
+          'ids': Int64List.fromList([1, 31, 2, 10, 14, 15, 19, 20, 29, 3, 5]),
+          'scores': Float32List.fromList([0.31, 0.305, 0.30, 0.29, 0.288, 0.285, 0.282, 0.28, 0.27, 0.2, 0.19]),
+          'videos': Int64List.fromList([31]),
+          'videoMs': Int64List.fromList([18000]),
           'strong': 4,
         };
       case 'translate':

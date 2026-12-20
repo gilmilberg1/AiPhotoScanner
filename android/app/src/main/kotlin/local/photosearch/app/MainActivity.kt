@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pendingAction: String? = null
     private var locationResult: MethodChannel.Result? = null
+    private var videoResult: MethodChannel.Result? = null
     private var listenResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -101,6 +102,13 @@ class MainActivity : FlutterActivity() {
 
     private fun ranked(r: PhotoIndex.Ranked) = mapOf("ids" to r.ids, "scores" to r.scores)
 
+    /** Photos and videos in one list by score; videos carry the moment that matched. */
+    private fun withVideos(photos: PhotoIndex.Ranked, vids: Videos.Hits, limit: Int): Map<String, Any?> {
+        if (vids.ids.isEmpty()) return ranked(photos)
+        val (ids, scores) = SearchMerge.merge(photos.ids, photos.scores, vids.ids, vids.scores, limit)
+        return mapOf("ids" to ids, "scores" to scores, "videos" to vids.ids, "videoMs" to vids.ms)
+    }
+
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
         val ctx: Context = applicationContext
         when (call.method) {
@@ -109,12 +117,14 @@ class MainActivity : FlutterActivity() {
                 val perms = when {
                     Build.VERSION.SDK_INT >= 34 -> arrayOf(
                         Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VIDEO,
                         Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
                         Manifest.permission.ACCESS_MEDIA_LOCATION,
                         Manifest.permission.POST_NOTIFICATIONS,
                     )
                     Build.VERSION.SDK_INT >= 33 -> arrayOf(
                         Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VIDEO,
                         Manifest.permission.ACCESS_MEDIA_LOCATION,
                         Manifest.permission.POST_NOTIFICATIONS,
                     )
@@ -179,12 +189,12 @@ class MainActivity : FlutterActivity() {
                 var n = 0.0
                 for (x in sum) n += x * x
                 val q = FloatArray(sum.size) { (sum[it] / Math.sqrt(n)).toFloat() }
-                if (filter == null) {
-                    ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400))
-                } else {
-                    ranked(Scanner.index(ctx).rank(q, call.argument<Int>("limit") ?: 400, allow = filter::allow)) +
-                        filter.info()
-                }
+                val limit = call.argument<Int>("limit") ?: 400
+                val photos = if (filter == null) Scanner.index(ctx).rank(q, limit)
+                else Scanner.index(ctx).rank(q, limit, allow = filter::allow)
+                if (Videos.all().isEmpty()) Videos.load(ctx)
+                val vids = Videos.rank(ctx, q, 60, allow = filter?.let { f -> { v: Long -> f.allowVideo(v) } })
+                withVideos(photos, vids, limit) + (filter?.info() ?: emptyMap())
             }
             "analyze" -> bg(result, searchPool) {
                 val kinds = (call.argument<List<Any?>>("kinds") ?: emptyList()).map { k ->
@@ -218,6 +228,33 @@ class MainActivity : FlutterActivity() {
                     else -> floatArrayOf(0f, 0f, 1f, 1f)
                 }
                 Photos.faceCrop(ctx, id(call), box, call.argument<Int>("size") ?: 192)
+            }
+            "videos" -> bg(result) {
+                val l = Videos.load(ctx)
+                mapOf(
+                    "ids" to LongArray(l.size) { l[it].id },
+                    "dates" to LongArray(l.size) { l[it].date },
+                    "durations" to LongArray(l.size) { l[it].duration },
+                    "access" to Videos.allowed(ctx),
+                )
+            }
+            "videoFrame" -> bg(result) {
+                Photos.videoFrame(ctx, id(call), (call.argument<Any>("ms") as? Number)?.toLong() ?: 0L,
+                    call.argument<Int>("max") ?: 1200)
+            }
+            "playVideo" -> {
+                startActivity(
+                    Intent(this, VideoActivity::class.java)
+                        .putExtra(VideoActivity.ID, id(call))
+                        .putExtra(VideoActivity.MS, (call.argument<Any>("ms") as? Number)?.toLong() ?: 0L)
+                )
+                result.success(true)
+            }
+            "requestVideoAccess" -> {
+                if (Videos.allowed(ctx) || Build.VERSION.SDK_INT < 33) { result.success(Videos.allowed(ctx)); return }
+                videoResult?.success(false)
+                videoResult = result
+                requestPermissions(arrayOf(Manifest.permission.READ_MEDIA_VIDEO), 45)
             }
             "memories" -> bg(result) {
                 Cleanup.onThisDay(ctx, limit = call.argument<Int>("limit") ?: 60,
@@ -281,7 +318,7 @@ class MainActivity : FlutterActivity() {
                 deleteIds = list
                 io.execute {
                     // Sizes are read before the photos go, for the "space freed" counter.
-                    val sizes = list.associateWith { Library.get(ctx, it)?.size ?: 0L }
+                    val sizes = list.associateWith { Library.get(ctx, it)?.size ?: Videos.get(it)?.size ?: 0L }
                     main.post {
                         deleteSizes = sizes
                         try {
@@ -321,7 +358,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 }
-                send.type = "image/*"
+                send.type = if (ids(call).any { Videos.isVideo(it) }) "*/*" else "image/*"
                 send.clipData = ClipData.newRawUri("photos", uris[0]).apply {
                     for (u in uris.drop(1)) addItem(ClipData.Item(u))
                 }
@@ -331,7 +368,7 @@ class MainActivity : FlutterActivity() {
             }
             "open" -> {
                 val view = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(Photos.uri(id(call)), "image/*")
+                    .setDataAndType(Photos.uri(id(call)), if (Videos.isVideo(id(call))) "video/*" else "image/*")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 try { startActivity(view); result.success(true) }
                 catch (e: ActivityNotFoundException) { result.success(false) }
@@ -413,6 +450,10 @@ class MainActivity : FlutterActivity() {
         if (requestCode == 43) {
             locationResult?.success(Scanner.locationAllowed(applicationContext))
             locationResult = null
+        }
+        if (requestCode == 45) {
+            videoResult?.success(Videos.allowed(applicationContext))
+            videoResult = null
         }
     }
 }

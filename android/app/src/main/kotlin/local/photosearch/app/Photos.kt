@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 object Photos {
     val collection: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
-    fun uri(id: Long): Uri = ContentUris.withAppendedId(collection, id)
+    fun uri(id: Long): Uri = if (Videos.isVideo(id)) Videos.uri(id) else ContentUris.withAppendedId(collection, id)
 
     /** Every photo, newest first. The stamp changes when a photo is edited. */
     fun list(ctx: Context): List<Library.Item> = Library.load(ctx)
@@ -54,8 +54,17 @@ object Photos {
 
     /** A screen-sized picture for the full-screen view. */
     fun image(ctx: Context, id: Long, maxSide: Int): ByteArray? = try {
-        jpeg(decode(ctx, id, maxSide), 90)
+        if (Videos.isVideo(id)) {
+            val v = Videos.get(id)
+            Videos.frame(ctx, id, (v?.duration ?: 0) / 3, maxSide)?.let { jpeg(it, 88) }
+        } else {
+            jpeg(decode(ctx, id, maxSide), 90)
+        }
     } catch (e: Exception) { null }
+
+    /** The picture at [ms] of a video, for search results. */
+    fun videoFrame(ctx: Context, id: Long, ms: Long, maxSide: Int): ByteArray? =
+        Videos.frame(ctx, id, ms, maxSide)?.let { jpeg(it, 88) }
 
     /** The picture the model looks at: the stored thumbnail is plenty for 256x256. */
     fun forModel(ctx: Context, id: Long): Bitmap? {

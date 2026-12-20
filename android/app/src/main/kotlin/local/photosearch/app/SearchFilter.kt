@@ -41,6 +41,19 @@ class SearchFilter private constructor(
 
     fun allow(id: Long): Boolean = (only == null || id in only) && dateOk(id) && placeOk(id)
 
+    /** Videos have no place or people here: they pass on the date alone. */
+    fun allowVideo(id: Long): Boolean {
+        if (only != null || place != null) return false
+        if (ranges.isEmpty()) return true
+        val d = Videos.get(id)?.date ?: return false
+        var i = 0
+        while (i + 1 < ranges.size) {
+            if (d >= ranges[i] && d < ranges[i + 1]) return true
+            i += 2
+        }
+        return false
+    }
+
     /** Extra facts for the screen: photos of that time with no place, and whether home is known. */
     fun info(): Map<String, Any?> {
         var noPlace = 0

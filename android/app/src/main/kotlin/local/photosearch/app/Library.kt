@@ -79,10 +79,12 @@ object Library {
     /** Which of [ids] are still on the phone. */
     fun existing(ctx: Context, ids: List<Long>): Set<Long> {
         val found = HashSet<Long>()
+        // The files table holds photos and videos alike.
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
         for (chunk in ids.chunked(500)) {
-            val sel = "${MediaStore.Images.Media._ID} IN (${chunk.joinToString(",")})"
+            val sel = "${MediaStore.Files.FileColumns._ID} IN (${chunk.joinToString(",")})"
             ctx.contentResolver.query(
-                Photos.collection, arrayOf(MediaStore.Images.Media._ID), sel, null, null
+                files, arrayOf(MediaStore.Files.FileColumns._ID), sel, null, null
             )?.use { c -> while (c.moveToNext()) found.add(c.getLong(0)) }
         }
         return found

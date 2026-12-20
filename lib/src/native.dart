@@ -9,9 +9,12 @@ const _ch = MethodChannel('photosearch');
 const _scan = EventChannel('photosearch/scan');
 
 class Ranked {
-  const Ranked(this.ids, this.scores, {this.noPlace = 0, this.homeKnown = true});
+  const Ranked(this.ids, this.scores, {this.noPlace = 0, this.homeKnown = true, this.videoMs = const {}});
   final List<int> ids;
   final List<double> scores;
+
+  /// Videos among [ids], with the moment (ms) that matched best.
+  final Map<int, int> videoMs;
 
   /// With a place filter: photos of that time that have no place, so were left out.
   final int noPlace;
@@ -39,6 +42,9 @@ class ScanState {
     this.facesTotal = 0,
     this.facesDone = 0,
     this.refreshing = 0,
+    this.videosTotal = 0,
+    this.videosDone = 0,
+    this.videoAccess = true,
   });
 
   factory ScanState.from(Map m) => ScanState(
@@ -52,6 +58,9 @@ class ScanState {
     facesTotal: (m['facesTotal'] as num?)?.toInt() ?? 0,
     facesDone: (m['facesDone'] as num?)?.toInt() ?? 0,
     refreshing: (m['refreshing'] as num?)?.toInt() ?? 0,
+    videosTotal: (m['videosTotal'] as num?)?.toInt() ?? 0,
+    videosDone: (m['videosDone'] as num?)?.toInt() ?? 0,
+    videoAccess: m['videoAccess'] != false,
   );
 
   final bool running;
@@ -68,6 +77,11 @@ class ScanState {
   /// old vectors are still searched meanwhile.
   final int refreshing;
   bool get findingFaces => running && facesTotal > 0 && facesDone < facesTotal;
+
+  /// Pictures from videos being read, after the photos.
+  final int videosTotal, videosDone;
+  final bool videoAccess;
+  bool get readingVideos => running && videosTotal > 0 && videosDone < videosTotal;
   double? get fraction => total == 0 ? null : done / total;
 }
 
@@ -78,6 +92,11 @@ Ranked _ranked(Object? r) {
     List<double>.from(m['scores'] as List),
     noPlace: (m['noPlace'] as num?)?.toInt() ?? 0,
     homeKnown: m['homeKnown'] != false,
+    videoMs: {
+      if (m['videos'] is List && m['videoMs'] is List)
+        for (var i = 0; i < (m['videos'] as List).length && i < (m['videoMs'] as List).length; i++)
+          ((m['videos'] as List)[i] as num).toInt(): ((m['videoMs'] as List)[i] as num).toInt(),
+    },
   );
 }
 
@@ -151,6 +170,24 @@ class Native {
     final r = await _ch.invokeMethod('kinds', {'ids': Int64List.fromList(ids)});
     return r == null ? const [] : List<int>.from(r as List);
   }
+
+  /// Every video: ids, dates and lengths (ms), and whether the app may read videos.
+  static Future<({List<int> ids, List<int> dates, List<int> durations, bool access})> videos() async {
+    final m = await _ch.invokeMethod<Map>('videos') ?? const {};
+    return (
+      ids: List<int>.from(m['ids'] as List? ?? const []),
+      dates: List<int>.from(m['dates'] as List? ?? const []),
+      durations: List<int>.from(m['durations'] as List? ?? const []),
+      access: m['access'] == true,
+    );
+  }
+
+  static Future<Uint8List?> videoFrame(int id, int ms, int max) =>
+      _ch.invokeMethod<Uint8List>('videoFrame', {'id': id, 'ms': ms, 'max': max});
+
+  static Future<void> playVideo(int id, int ms) => _ch.invokeMethod('playVideo', {'id': id, 'ms': ms});
+
+  static Future<bool> requestVideoAccess() async => await _ch.invokeMethod<bool>('requestVideoAccess') ?? false;
 
   static Future<void> music(bool on, {String asset = 'assets/audio/story.ogg'}) =>
       _ch.invokeMethod('music', {'on': on, 'asset': asset}).catchError((_) => null);

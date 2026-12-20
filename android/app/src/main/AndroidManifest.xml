@@ -2,6 +2,8 @@
 
     <!-- Read the photo library (Android 13+, Android 14 partial access, and older). -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Read videos too, so a search finds the moment in a video. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Read where a photo was taken from its own GPS tags, for "near home" searches. -->
@@ -39,6 +41,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity
+            android:name=".VideoActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <service
             android:name=".ScanService"
             android:exported="false"

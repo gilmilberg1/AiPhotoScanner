@@ -167,14 +167,39 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                     _index = i;
                     _zoomed = false;
                   }),
-                  itemBuilder: (_, i) => _FullPhoto(
-                    key: ValueKey(_ids[i]),
-                    id: _ids[i],
-                    onTap: () => setState(() => _bars = !_bars),
-                    onZoom: (z) {
-                      if (z != _zoomed) setState(() => _zoomed = z);
-                    },
-                  ),
+                  itemBuilder: (_, i) {
+                    final id = _ids[i];
+                    final photo = _FullPhoto(
+                      key: ValueKey(id),
+                      id: id,
+                      onTap: () => setState(() => _bars = !_bars),
+                      onZoom: (z) {
+                        if (z != _zoomed) setState(() => _zoomed = z);
+                      },
+                    );
+                    if (!model.isVideo(id)) return photo;
+                    // A video: its picture, and a big play button that starts it at the moment found.
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        photo,
+                        Center(
+                          child: Material(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => Native.playVideo(id, model.videoMs[id] ?? 0),
+                              child: const Padding(
+                                padding: EdgeInsets.all(18),
+                                child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 52),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

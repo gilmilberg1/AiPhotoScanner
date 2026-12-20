@@ -25,7 +25,10 @@ class AlbumPage extends StatelessWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s),
-                child: Text('${count(ids.length)} תמונות', style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                child: Text(
+                  '${count(ids.length)} ${ids.isNotEmpty && ids.every(model.isVideo) ? 'סרטונים' : 'תמונות'}',
+                  style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
               ),
             ),
             if (ids.isEmpty)

@@ -79,7 +79,13 @@ object Scanner {
         "facesTotal" to facesTotal,
         "facesDone" to facesDone,
         "refreshing" to index(ctx).staleCount(),
+        "videosTotal" to videosTotal,
+        "videosDone" to videosDone,
+        "videoAccess" to Videos.allowed(ctx),
     )
+
+    @Volatile var videosTotal = 0; private set
+    @Volatile var videosDone = 0; private set
 
     /**
      * When the image model in the app changed, every photo needs a new vector.
@@ -95,6 +101,8 @@ object Scanner {
         }
         val idx = index(ctx)
         if (idx.size() > 0) idx.markAllStale()
+        val vi = Videos.index(ctx)
+        if (vi.size() > 0) vi.markAllStale()
         tag.writeText(now)
     }
 
@@ -155,7 +163,8 @@ object Scanner {
             skipped = 0
             publish(ctx, true)
             if (todo.isEmpty()) {
-                findFaces(ctx, all, onProgress)
+                scanVideos(ctx, onProgress)
+                if (!stop) findFaces(ctx, all, onProgress)
                 return
             }
             onProgress(done, total)
@@ -233,18 +242,68 @@ object Scanner {
             val finishedMain = !stop
             stop = true
             reader.join(2000)
-            if (finishedMain) findFaces(ctx, all, onProgress)
+            if (finishedMain) {
+                scanVideos(ctx, onProgress)
+                if (!stop) findFaces(ctx, all, onProgress)
+            }
         } catch (t: Throwable) {
             error = t.message ?: t.javaClass.simpleName
         } finally {
             try { idx.flush() } catch (_: Throwable) {}
             try { facts.flush() } catch (_: Throwable) {}
             try { faces(ctx).flush() } catch (_: Throwable) {}
+            try { Videos.index(ctx).flush() } catch (_: Throwable) {}
             running = false
             finishedAt = System.currentTimeMillis()
             if (lock.isHeld) lock.release()
             publish(ctx, true)
         }
+    }
+
+    /**
+     * Videos: a picture every few seconds of each new or changed video, read
+     * with the image model. Skipped without permission to read videos.
+     */
+    private fun scanVideos(ctx: Context, onProgress: (Int, Int) -> Unit) {
+        stop = false
+        val vids = Videos.load(ctx)
+        val vi = Videos.index(ctx)
+        val keep = HashSet<Long>()
+        for (v in vids) {
+            for (k in Videos.frameTimes(v.duration).indices) keep.add(Videos.key(v.id, k))
+            keep.add(Videos.key(v.id, Videos.DONE))
+        }
+        vi.retain(keep)
+        val todo = vids.filter { vi.stamp(Videos.key(it.id, Videos.DONE)) != it.stamp }
+        videosTotal = vids.size
+        videosDone = vids.size - todo.size
+        publish(ctx, true)
+        if (todo.isEmpty()) return
+        ClipModel.visionReady(ctx)
+        val buf = ClipModel.newTensorBuffer()
+        for (v in todo) {
+            if (stop) break
+            val times = Videos.frameTimes(v.duration)
+            for (k in times.indices) {
+                if (stop) break
+                val bmp = try { Videos.frame(ctx, v.id, times[k], 384) } catch (_: Throwable) { null } ?: continue
+                try {
+                    buf.rewind()
+                    ClipModel.fillTensor(bmp, buf)
+                    vi.put(Videos.key(v.id, k), v.stamp, ClipModel.encodeImage(ctx, buf))
+                } catch (_: Throwable) {
+                } finally {
+                    bmp.recycle()
+                }
+            }
+            if (stop) break
+            vi.put(Videos.key(v.id, Videos.DONE), v.stamp, FloatArray(ClipModel.DIM))
+            videosDone++
+            if (videosDone % 5 == 0) vi.flush()
+            publish(ctx)
+            onProgress(videosDone, videosTotal)
+        }
+        vi.flush()
     }
 
     /** Second pass: finds the faces in photos not looked at yet (newest first). */

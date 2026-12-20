@@ -260,6 +260,16 @@ class ScanBanner extends StatelessWidget {
         icon: const Icon(Icons.pause_rounded, size: 20),
         visualDensity: VisualDensity.compact,
       );
+    } else if (s.readingVideos) {
+      icon = Icons.videocam_outlined;
+      text = 'קורא סרטונים לחיפוש · ${count(s.videosDone)} מתוך ${count(s.videosTotal)}';
+      progress = s.videosDone / s.videosTotal;
+      action = IconButton(
+        tooltip: 'עצור',
+        onPressed: m.stopScan,
+        icon: const Icon(Icons.pause_rounded, size: 20),
+        visualDensity: VisualDensity.compact,
+      );
     } else if (s.findingFaces) {
       icon = Icons.face_retouching_natural_rounded;
       text = 'מזהה אנשים · ${count(s.facesDone)} מתוך ${count(s.facesTotal)}';

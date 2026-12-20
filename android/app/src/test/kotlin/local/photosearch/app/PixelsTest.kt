@@ -229,4 +229,25 @@ class FaceMathTest {
         assertFalse(Cleanup.nearDay(c.timeInMillis, 2024, 0, 5, 3))
         assertTrue(Cleanup.nearDay(c.timeInMillis, 2023, 11, 30, 1))
     }
+
+    @Test fun videoFramesEveryFewSeconds() {
+        assertArrayEquals(longArrayOf(0), VideoFrames.times(0))
+        assertEquals(10, VideoFrames.times(30_000).size)
+        assertEquals(VideoFrames.MAX_FRAMES, VideoFrames.times(600_000).size)
+        val t = VideoFrames.times(9_000)
+        assertEquals(1500L, t[0])
+        assertEquals(7500L, t[2])
+        val k = VideoFrames.key(1_000_000_123L, 7)
+        assertEquals(1_000_000_123L, VideoFrames.videoOf(k))
+        assertEquals(7, VideoFrames.frameOf(k))
+    }
+
+    @Test fun photosAndVideosMergeByScore() {
+        val (ids, scores) = SearchMerge.merge(
+            longArrayOf(1, 2, 3), floatArrayOf(0.3f, 0.2f, 0.1f),
+            longArrayOf(9), floatArrayOf(0.25f), 3,
+        )
+        assertArrayEquals(longArrayOf(1, 9, 2), ids)
+        assertEquals(0.25f, scores[1], 0f)
+    }
 }

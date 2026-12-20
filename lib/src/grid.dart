@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'format.dart';
 import 'model.dart';
+import 'native.dart';
 import 'peek.dart';
 import 'thumbs.dart';
 import 'ui.dart';
@@ -101,8 +102,19 @@ class PhotoTile extends StatelessWidget {
     final m = model;
     final cs = Theme.of(context).colorScheme;
     final selected = m.selected.contains(id);
+    final video = m.isVideo(id);
+    final at = m.videoMs[id];
     return GestureDetector(
-      onTap: () => m.selecting && selectable ? m.toggle(id) : openPhotos(context, ids, index),
+      onTap: () {
+        if (m.selecting && selectable) {
+          m.toggle(id);
+        } else if (video) {
+          HapticFeedback.selectionClick();
+          Native.playVideo(id, at ?? 0);
+        } else {
+          openPhotos(context, ids, index);
+        }
+      },
       onLongPress: !selectable
           ? null
           : () {
@@ -124,9 +136,13 @@ class PhotoTile extends StatelessWidget {
               padding: EdgeInsets.all(selected ? 10 : 0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(selected ? 10 : 0),
-                child: Hero(tag: 'photo-$id', child: PhotoThumb(id)),
+                child: Hero(
+                  tag: 'photo-$id',
+                  child: at != null ? VideoFrameThumb(id: id, ms: at) : PhotoThumb(id),
+                ),
               ),
             ),
+            if (video) VideoBadge(durationMs: m.videoDurations[id] ?? 0, atMs: at),
             if (m.selecting && selectable)
               PositionedDirectional(
                 top: 6,
@@ -363,5 +379,109 @@ class _FastScrollerState extends State<FastScroller> {
         );
       },
     );
+  }
+}
+
+/// A play mark and the length on a video's tile; "from 0:42" when a search
+/// matched a moment in it.
+class VideoBadge extends StatelessWidget {
+  const VideoBadge({super.key, required this.durationMs, this.atMs});
+  final int durationMs;
+  final int? atMs;
+
+  static String clock(int ms) {
+    final s = (ms / 1000).round();
+    final m = s ~/ 60;
+    return '$m:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = atMs != null && atMs! > 1500 ? 'מ-${clock(atMs!)}' : (durationMs > 0 ? clock(durationMs) : '');
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 40,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.bottomCenter,
+                  end: Alignment.topCenter,
+                  colors: [Color(0x99000000), Color(0x00000000)],
+                ),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            end: 6,
+            bottom: 4,
+            child: Row(
+              children: [
+                if (text.isNotEmpty)
+                  Text(
+                    text,
+                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                const SizedBox(width: 2),
+                const Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 18),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The picture from a video at the moment a search matched.
+class VideoFrameThumb extends StatefulWidget {
+  const VideoFrameThumb({super.key, required this.id, required this.ms});
+  final int id, ms;
+
+  @override
+  State<VideoFrameThumb> createState() => _VideoFrameThumbState();
+}
+
+class _VideoFrameThumbState extends State<VideoFrameThumb> {
+  static final _cache = <String, Uint8List>{};
+  Uint8List? _bytes;
+
+  String get _key => '${widget.id}:${widget.ms}';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(VideoFrameThumb old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id || old.ms != widget.ms) _load();
+  }
+
+  void _load() {
+    final key = _key;
+    _bytes = _cache[key];
+    if (_bytes != null) return;
+    Native.videoFrame(widget.id, widget.ms, 320)
+        .then((b) {
+          if (b == null) return;
+          if (_cache.length > 200) _cache.remove(_cache.keys.first);
+          _cache[key] = b;
+          if (mounted && _key == key) setState(() => _bytes = b);
+        })
+        .catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _bytes;
+    if (b == null) return PhotoThumb(widget.id);
+    return Image.memory(b, fit: BoxFit.cover, gaplessPlayback: true);
   }
 }
