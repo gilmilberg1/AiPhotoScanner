@@ -163,7 +163,7 @@ class AppModel extends ChangeNotifier {
   Future<void> loadMemories() async {
     if (access == 'none') return;
     try {
-      memories = await Native.memories();
+      memories = await Native.memories(window: 3, limit: 400);
     } catch (_) {
       memories = const [];
     }

@@ -296,6 +296,33 @@ object People {
         save(ctx)
     }
 
+    /** One face per photo of a person or group, best first within each photo. */
+    fun facesOf(ctx: Context, id: String): List<Map<String, Any>> {
+        val g = groupById(ctx, id) ?: return emptyList()
+        return g.faces.groupBy { it.photo }.map { (photo, fs) ->
+            val f = fs.maxByOrNull { it.q * 1000 + it.px }!!
+            mapOf("photo" to photo, "box" to floatArrayOf(f.left, f.top, f.right, f.bottom), "q" to f.q, "px" to f.px)
+        }
+    }
+
+    /** The faces found in one photo and who each one is, if known. */
+    fun inPhoto(ctx: Context, photo: Long): List<Map<String, Any>> {
+        val store = Scanner.faces(ctx)
+        val faces = store.of(photo)
+        if (faces.isEmpty()) return emptyList()
+        val who = HashMap<String, Group>()
+        for (g in group(ctx)) for (f in g.faces) if (f.photo == photo) who[f.key] = g
+        return faces.map { f ->
+            val g = who[f.key]
+            mapOf(
+                "box" to floatArrayOf(f.left, f.top, f.right, f.bottom),
+                "id" to (g?.id ?: ""),
+                "name" to (g?.person?.name ?: ""),
+                "good" to f.good,
+            )
+        }
+    }
+
     /** For each photo, the ids of the named people in it. */
     fun named(ctx: Context): Map<Long, List<String>> {
         val out = HashMap<Long, MutableList<String>>()

@@ -57,7 +57,7 @@ android {
 
     // The models are read straight from the APK, so they must not be compressed.
     androidResources {
-        noCompress += listOf("onnx")
+        noCompress += listOf("onnx", "ogg")
     }
 
     packaging {

@@ -5,10 +5,11 @@ import 'package:flutter/material.dart';
 import 'about.dart';
 import 'format.dart';
 import 'grid.dart';
+import 'memories.dart';
 import 'model.dart';
 import 'shell.dart';
-import 'thumbs.dart';
 import 'ui.dart';
+import 'zoom_views.dart';
 
 class PhotosTab extends StatefulWidget {
   const PhotosTab({super.key});
@@ -20,10 +21,22 @@ class PhotosTab extends StatefulWidget {
 class _PhotosTabState extends State<PhotosTab> {
   final _scroll = ScrollController();
 
+  /// 0 years, 1 months, 2 every photo.
+  int _level = 2;
+  int? _year;
+
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _setLevel(int level, {int? year}) {
+    if (level == _level && year == _year) return;
+    setState(() {
+      _level = level;
+      _year = year;
+    });
   }
 
   @override
@@ -32,68 +45,135 @@ class _PhotosTabState extends State<PhotosTab> {
   Widget _build(BuildContext context) {
     final m = model;
     final ids = m.gallery;
+    final zoomable = ids.isNotEmpty && m.access != 'none' && !m.selecting;
+    final level = zoomable ? _level : 2;
+    final Widget appBar = m.selecting && m.mode == Mode.gallery
+        ? SelectionBar(ids: ids)
+        : SliverAppBar(
+            floating: true,
+            snap: true,
+            toolbarHeight: 64,
+            title: const TabTitle('תמונות'),
+            actions: [
+              if (ids.isNotEmpty && level == 2)
+                IconButton(
+                  tooltip: 'בחירה',
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  onPressed: () => m.startSelecting(),
+                ),
+              const _Menu(),
+            ],
+            bottom: zoomable
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(50),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s + 4),
+                      child: LevelSwitch(level: level, onChanged: (l) => _setLevel(l)),
+                    ),
+                  )
+                : null,
+          );
+    Widget body;
+    if (level == 2) {
+      body = FastScroller(
+        key: const ValueKey('all'),
+        controller: _scroll,
+        label: (f) {
+          final d = m.galleryDates;
+          if (d.isEmpty) return null;
+          return monthLabel(DateTime.fromMillisecondsSinceEpoch(d[(f * (d.length - 1)).round()]));
+        },
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            appBar,
+            if (m.access == 'none')
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.photo_library_outlined,
+                  title: 'צריך גישה לתמונות',
+                  subtitle: 'הכל קורה בטלפון. שום תמונה לא יוצאת ממנו, ושום תמונה לא נמחקת בלי שתבחר ותאשר.',
+                  action: FilledButton.icon(
+                    onPressed: m.requestAccess,
+                    icon: const Icon(Icons.lock_open_rounded),
+                    label: const Text('אפשר גישה'),
+                  ),
+                ),
+              )
+            else ...[
+              const SliverToBoxAdapter(child: ScanBanner()),
+              if (!m.selecting) const SliverToBoxAdapter(child: MemoriesStrip()),
+              if (ids.isEmpty && m.galleryLoaded)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
+                ),
+              ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            ],
+          ],
+        ),
+      );
+    } else {
+      final (years, months) = spans(ids, m.galleryDates);
+      body = CustomScrollView(
+        key: ValueKey('level$level$_year'),
+        slivers: [
+          appBar,
+          if (level == 0)
+            ...yearSlivers(context, years, (y) => _setLevel(1, year: y))
+          else ...[
+            if (_year != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, 0),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ActionChip(
+                      avatar: const Icon(Icons.calendar_month_rounded, size: 18),
+                      label: const Text('כל השנים'),
+                      onPressed: () => _setLevel(1),
+                    ),
+                  ),
+                ),
+              ),
+            ...monthSlivers(context, months, onlyYear: _year),
+          ],
+        ],
+      );
+    }
     return PinchColumns(
+      columns: level == 2,
+      onZoomOut: zoomable
+          ? () {
+              if (_level == 0) return false;
+              _setLevel(_level - 1);
+              return true;
+            }
+          : null,
+      onZoomIn: zoomable
+          ? () {
+              if (_level == 2) return false;
+              _setLevel(_level + 1, year: _level == 0 ? null : _year);
+              return true;
+            }
+          : null,
       child: RefreshIndicator(
         onRefresh: () async {
           await m.loadGallery();
           await m.rescan();
         },
-        child: FastScroller(
-          controller: _scroll,
-          label: (f) {
-            final d = m.galleryDates;
-            if (d.isEmpty) return null;
-            return monthLabel(DateTime.fromMillisecondsSinceEpoch(d[(f * (d.length - 1)).round()]));
-          },
-          child: CustomScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (m.selecting && m.mode == Mode.gallery)
-                SelectionBar(ids: ids)
-              else
-                SliverAppBar(
-                  floating: true,
-                  snap: true,
-                  toolbarHeight: 64,
-                  title: const TabTitle('תמונות'),
-                  actions: [
-                    if (ids.isNotEmpty)
-                      IconButton(
-                        tooltip: 'בחירה',
-                        icon: const Icon(Icons.check_circle_outline_rounded),
-                        onPressed: () => m.startSelecting(),
-                      ),
-                    const _Menu(),
-                  ],
-                ),
-              if (m.access == 'none')
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.photo_library_outlined,
-                    title: 'צריך גישה לתמונות',
-                    subtitle: 'הכל קורה בטלפון. שום תמונה לא יוצאת ממנו, ושום תמונה לא נמחקת בלי שתבחר ותאשר.',
-                    action: FilledButton.icon(
-                      onPressed: m.requestAccess,
-                      icon: const Icon(Icons.lock_open_rounded),
-                      label: const Text('אפשר גישה'),
-                    ),
-                  ),
-                )
-              else ...[
-                const SliverToBoxAdapter(child: ScanBanner()),
-                if (m.memories.isNotEmpty && !m.selecting) const SliverToBoxAdapter(child: _Memories()),
-                if (ids.isEmpty && m.galleryLoaded)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
-                  ),
-                ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
-              ],
-            ],
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, a) => FadeTransition(
+            opacity: a,
+            child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(a), child: child),
           ),
+          child: body,
         ),
       ),
     );
@@ -221,79 +301,6 @@ class ScanBanner extends StatelessWidget {
               LinearProgressIndicator(value: progress, minHeight: 3, backgroundColor: Colors.transparent),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// "ביום הזה" as cards, one per year.
-class _Memories extends StatelessWidget {
-  const _Memories();
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
-
-  Widget _build(BuildContext context) {
-    final m = model;
-    final now = DateTime.now();
-    final byYear = <int, List<int>>{};
-    for (final id in m.memories) {
-      final d = m.dateOf(id);
-      byYear.putIfAbsent(d == null ? 0 : now.year - d.year, () => []).add(id);
-    }
-    final years = byYear.keys.toList()..sort();
-    final t = Theme.of(context).textTheme;
-    return SizedBox(
-      height: 196,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.s),
-        itemCount: years.length,
-        separatorBuilder: (_, _) => const SizedBox(width: Gap.s),
-        itemBuilder: (context, i) {
-          final y = years[i];
-          final ids = byYear[y]!;
-          final label = switch (y) {
-            0 => 'ביום הזה',
-            1 => 'לפני שנה',
-            2 => 'לפני שנתיים',
-            _ => 'לפני $y שנים',
-          };
-          return SizedBox(
-            width: 128,
-            child: Material(
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => openPhotos(context, ids, 0),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PhotoThumb(ids.first),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment(0, -0.1),
-                          colors: [Color(0xB3000000), Color(0x00000000)],
-                        ),
-                      ),
-                    ),
-                    PositionedDirectional(
-                      start: 10,
-                      end: 10,
-                      bottom: 10,
-                      child: Text(
-                        label,
-                        style: t.titleSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }

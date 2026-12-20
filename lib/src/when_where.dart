@@ -2,6 +2,8 @@
 // "ליד הבית", and turns them into date ranges and a place. What is left is
 // searched by picture as before. Everything runs on the phone.
 
+import 'dart:math' as math;
+
 /// A place to search near.
 class Place {
   const Place.near(this.label, this.lat, this.lon, this.km) : kind = 'near';
@@ -285,4 +287,37 @@ WhenWhere parseWhenWhere(String query, {DateTime? now}) {
         .join(' ');
   }
   return WhenWhere(rest, ranges, place, labels);
+}
+
+const _sameAs = {'תל-אביב', 'פתח תקוה', 'כנרת', 'הרמת הגולן', 'קרית שמונה'};
+
+bool _inIsrael(double lat, double lon) => lat > 29.45 && lat < 33.35 && lon > 34.2 && lon < 35.95;
+
+double _km(double lat1, double lon1, double lat2, double lon2) {
+  const r = 6371.0;
+  double rad(double d) => d * math.pi / 180;
+  final dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  final a =
+      math.pow(math.sin(dLat / 2), 2) + math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.pow(math.sin(dLon / 2), 2);
+  return 2 * r * math.asin(math.sqrt(a));
+}
+
+/// A short Hebrew name for where a photo was taken: the nearest known town,
+/// or "בארץ" / "בחו"ל". Null when [lat]/[lon] are unknown.
+String? placeName(double lat, double lon) {
+  if (lat.isNaN || lon.isNaN) return null;
+  String? best;
+  var bestScore = double.infinity;
+  _places.forEach((name, p) {
+    if (_sameAs.contains(name)) return;
+    final d = _km(lat, lon, p.$1, p.$2);
+    if (d > p.$3 * 1.6) return;
+    final score = d / p.$3;
+    if (score < bestScore) {
+      bestScore = score;
+      best = name;
+    }
+  });
+  if (best != null) return best;
+  return _inIsrael(lat, lon) ? 'בארץ' : 'בחו"ל';
 }

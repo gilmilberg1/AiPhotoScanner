@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'cleanup_hub.dart';
 import 'format.dart';
-import 'grid.dart';
 import 'model.dart';
 import 'people_page.dart';
 import 'photos_tab.dart';
 import 'search_tab.dart';
+import 'story.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -77,9 +77,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
         final m = model;
         if (m.pendingAction == 'memories' && m.memories.isNotEmpty) {
           m.pendingAction = null;
-          final ids = List<int>.of(m.memories);
+          final now = DateTime.now();
+          final today = [
+            for (final id in m.memories)
+              if (m.dateOf(id) case final d? when d.month == now.month && d.day == now.day) id,
+          ];
+          final ids = today.isEmpty ? List<int>.of(m.memories) : today;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) openPhotos(context, ids, 0);
+            if (mounted) openStory(context, spread(ids, 30), title: 'ביום הזה', subtitle: 'בשנים קודמות');
           });
         }
         return PopScope(

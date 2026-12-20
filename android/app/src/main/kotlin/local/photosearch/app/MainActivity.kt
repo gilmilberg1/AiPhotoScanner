@@ -57,6 +57,11 @@ class MainActivity : FlutterActivity() {
         try { Memories.schedule(applicationContext) } catch (_: Throwable) {}
     }
 
+    override fun onStop() {
+        Music.stop()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val action = intent.getStringExtra(Memories.EXTRA) ?: return
@@ -214,7 +219,33 @@ class MainActivity : FlutterActivity() {
                 }
                 Photos.faceCrop(ctx, id(call), box, call.argument<Int>("size") ?: 192)
             }
-            "memories" -> bg(result) { Cleanup.onThisDay(ctx).toLongArray() }
+            "memories" -> bg(result) {
+                Cleanup.onThisDay(ctx, limit = call.argument<Int>("limit") ?: 60,
+                    window = call.argument<Int>("window") ?: 0).toLongArray()
+            }
+            "personFaces" -> bg(result, searchPool) { People.facesOf(ctx, call.argument<String>("id")!!) }
+            "photoFaces" -> bg(result, searchPool) { People.inPhoto(ctx, id(call)) }
+            "places" -> bg(result) {
+                val ids = ids(call)
+                val meta = Scanner.meta(ctx)
+                val out = FloatArray(ids.size * 2) { Float.NaN }
+                for (i in ids.indices) {
+                    val r = meta.get(ids[i]) ?: continue
+                    if (r.hasGps) { out[2 * i] = r.lat; out[2 * i + 1] = r.lon }
+                }
+                out
+            }
+            "kinds" -> bg(result) {
+                val ids = ids(call)
+                IntArray(ids.size) { i ->
+                    val it = Library.get(ctx, ids[i])
+                    if (it == null) 0 else (if (Library.isScreenshot(it)) 1 else 0) or (if (Library.isWhatsApp(it)) 2 else 0)
+                }
+            }
+            "music" -> {
+                Music.set(ctx, call.argument<String>("asset"), call.argument<Boolean>("on") == true)
+                result.success(true)
+            }
             "setMemories" -> {
                 val on = call.argument<Boolean>("on") ?: true
                 getSharedPreferences("prefs", MODE_PRIVATE).edit()

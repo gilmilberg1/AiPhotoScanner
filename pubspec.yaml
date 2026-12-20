@@ -23,6 +23,7 @@ flutter:
     - assets/models/clip-vocab.json
     - assets/models/clip-merges.txt
     - assets/licenses/
+    - assets/audio/
   fonts:
     - family: Heebo
       fonts:

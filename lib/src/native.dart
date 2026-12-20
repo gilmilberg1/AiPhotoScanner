@@ -129,7 +129,31 @@ class Native {
     return Deleted(List<int>.from((m['deleted'] as List?) ?? const []), (m['bytes'] as num?)?.toInt() ?? 0);
   }
 
-  static Future<List<int>> memories() async => List<int>.from(await _ch.invokeMethod('memories') as List? ?? const []);
+  static Future<List<int>> memories({int window = 0, int limit = 60}) async =>
+      List<int>.from(await _ch.invokeMethod('memories', {'window': window, 'limit': limit}) as List? ?? const []);
+
+  /// One face per photo of a person or a group of faces.
+  static Future<List<Map>> personFaces(String id) async =>
+      List<Map>.from(await _ch.invokeMethod('personFaces', {'id': id}) as List? ?? const []);
+
+  /// The faces in one photo and who each one is ("id"/"name" empty when unknown).
+  static Future<List<Map>> photoFaces(int id) async =>
+      List<Map>.from(await _ch.invokeMethod('photoFaces', {'id': id}) as List? ?? const []);
+
+  /// Where each photo was taken: [lat, lon] pairs, NaN when unknown.
+  static Future<List<double>> places(List<int> ids) async {
+    final r = await _ch.invokeMethod('places', {'ids': Int64List.fromList(ids)});
+    return r == null ? const [] : List<double>.from((r as List).map((v) => (v as num).toDouble()));
+  }
+
+  /// Per photo: 1 = screenshot, 2 = WhatsApp (bits).
+  static Future<List<int>> kinds(List<int> ids) async {
+    final r = await _ch.invokeMethod('kinds', {'ids': Int64List.fromList(ids)});
+    return r == null ? const [] : List<int>.from(r as List);
+  }
+
+  static Future<void> music(bool on, {String asset = 'assets/audio/story.ogg'}) =>
+      _ch.invokeMethod('music', {'on': on, 'asset': asset}).catchError((_) => null);
   static Future<void> setMemories(bool on) => _ch.invokeMethod('setMemories', {'on': on});
   static Future<String?> pendingAction() => _ch.invokeMethod<String>('pendingAction');
 

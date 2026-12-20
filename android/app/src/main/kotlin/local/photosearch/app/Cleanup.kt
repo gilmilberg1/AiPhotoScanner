@@ -199,7 +199,7 @@ object Cleanup {
      * Leaves out screenshots, WhatsApp pictures, dark or blurry photos and,
      * once the cleanup has run, documents, greetings and the like.
      */
-    fun onThisDay(ctx: Context, now: Long = System.currentTimeMillis(), limit: Int = 60): List<Long> {
+    fun onThisDay(ctx: Context, now: Long = System.currentTimeMillis(), limit: Int = 60, window: Int = 0): List<Long> {
         val lib = Library.all(ctx)
         val cal = Calendar.getInstance().apply { timeInMillis = now }
         val month = cal.get(Calendar.MONTH)
@@ -214,8 +214,11 @@ object Cleanup {
         val out = ArrayList<Library.Item>()
         for (it in lib) {
             c.timeInMillis = it.date
-            if (c.get(Calendar.MONTH) != month || c.get(Calendar.DAY_OF_MONTH) != day) continue
-            if (c.get(Calendar.YEAR) >= year) continue
+            val y = c.get(Calendar.YEAR)
+            if (y >= year) continue
+            if (window <= 0) {
+                if (c.get(Calendar.MONTH) != month || c.get(Calendar.DAY_OF_MONTH) != day) continue
+            } else if (!nearDay(it.date, y, month, day, window)) continue
             if (Library.isScreenshot(it) || Library.isWhatsApp(it)) continue
             val f = facts.get(it.id)
             if (f != null && f.hasStats && !f.bright.isNaN()) {
@@ -234,6 +237,13 @@ object Cleanup {
         out.sortWith(compareByDescending<Library.Item> { c.timeInMillis = it.date; c.get(Calendar.YEAR) }
             .thenBy { it.date })
         return out.take(limit).map { it.id }
+    }
+
+    /** True when [date] is within [window] days of [month]/[day] in year [y]. */
+    fun nearDay(date: Long, y: Int, month: Int, day: Int, window: Int): Boolean {
+        val t = Calendar.getInstance()
+        t.clear(); t.set(y, month, day, 12, 0)
+        return Math.abs(date - t.timeInMillis) <= (window * 24L + 12) * 3600_000L
     }
 
     const val LOGIT_SCALE = 100f

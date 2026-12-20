@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'format.dart';
 import 'model.dart';
+import 'peek.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 import 'viewer.dart';
@@ -25,7 +26,7 @@ void openPhotos(BuildContext context, List<int> ids, int index) {
 
 int gridColumns(BuildContext context) {
   final width = MediaQuery.sizeOf(context).width;
-  return model.columns ?? (width / 120).floor().clamp(3, 8);
+  return model.columns ?? (width / 120).floor().clamp(3, 6);
 }
 
 enum GridHeadings { none, days, months }
@@ -105,8 +106,12 @@ class PhotoTile extends StatelessWidget {
       onLongPress: !selectable
           ? null
           : () {
-              HapticFeedback.mediumImpact();
-              m.selecting ? m.toggle(id) : m.startSelecting(id);
+              if (m.selecting) {
+                HapticFeedback.mediumImpact();
+                m.toggle(id);
+              } else {
+                showPeek(context, ids, index);
+              }
             },
       child: ColoredBox(
         color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : Colors.transparent,
@@ -148,8 +153,15 @@ class PhotoTile extends StatelessWidget {
 
 /// Pinch on a grid: two fingers apart for bigger photos, together for smaller.
 class PinchColumns extends StatefulWidget {
-  const PinchColumns({super.key, required this.child});
+  const PinchColumns({super.key, required this.child, this.onZoomOut, this.onZoomIn, this.columns = true});
   final Widget child;
+
+  /// Pinching together past the smallest photos (e.g. to months), and apart
+  /// past the biggest. Return true when it was handled.
+  final bool Function()? onZoomOut, onZoomIn;
+
+  /// Whether pinching changes the number of columns at all.
+  final bool columns;
 
   @override
   State<PinchColumns> createState() => _PinchColumnsState();
@@ -178,12 +190,20 @@ class _PinchColumnsState extends State<PinchColumns> {
         if (_pointers.length != 2 || start == null || start < 1) return;
         final ratio = _spread() / start;
         final cols = gridColumns(context);
-        if (ratio > 1.3 && cols > 2) {
-          model.setColumns(cols - 1);
+        if (ratio > 1.3) {
+          if (widget.columns && cols > 2) {
+            model.setColumns(cols - 1);
+          } else if (widget.onZoomIn?.call() != true) {
+            return;
+          }
           _start = _spread();
           HapticFeedback.selectionClick();
-        } else if (ratio < 0.77 && cols < 8) {
-          model.setColumns(cols + 1);
+        } else if (ratio < 0.77) {
+          if (widget.columns && cols < 6) {
+            model.setColumns(cols + 1);
+          } else if (widget.onZoomOut?.call() != true) {
+            return;
+          }
           _start = _spread();
           HapticFeedback.selectionClick();
         }

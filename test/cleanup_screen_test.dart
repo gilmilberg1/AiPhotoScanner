@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
 import 'package:photosearch/src/model.dart';
+import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/thumbs.dart';
 
 void main() {
@@ -35,7 +36,12 @@ void main() {
         case 'access':
           return 'full';
         case 'photos':
-          return Int64List.fromList([1, 2, 3, 4, 5]);
+          final now = DateTime.now();
+          final ago = DateTime(now.year - 1, now.month, now.day, 12).millisecondsSinceEpoch;
+          return {
+            'ids': Int64List.fromList([1, 2, 3, 4, 5]),
+            'dates': Int64List.fromList([now.millisecondsSinceEpoch, now.millisecondsSinceEpoch, 0, ago, ago]),
+          };
         case 'scanState':
           return {'running': false, 'total': 5, 'done': 5, 'indexed': 5, 'location': true};
         case 'memories':
@@ -107,7 +113,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('ביום הזה'), findsOneWidget);
+    expect(find.text('לפני שנה'), findsOneWidget);
 
     await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {
@@ -200,11 +206,11 @@ void main() {
     expect(find.widgetWithText(ActionChip, 'ים בקיץ שעבר'), findsNothing); // hidden while showing results
 
     // Viewer: a swipe down closes it.
-    await tester.tap(find.byType(PhotoThumb).last);
+    await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoThumb)).last);
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    expect(find.text('1 מתוך 1'), findsOneWidget);
+    expect(find.textContaining('1 מתוך 1'), findsOneWidget);
     await tester.dragFrom(const Offset(210, 400), const Offset(0, 260));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    expect(find.text('1 מתוך 1'), findsNothing);
+    expect(find.textContaining('1 מתוך 1'), findsNothing);
   });
 }

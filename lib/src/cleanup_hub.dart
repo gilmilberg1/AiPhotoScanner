@@ -7,6 +7,7 @@ import 'cleanup.dart';
 import 'cleanup_logic.dart';
 import 'format.dart';
 import 'model.dart';
+import 'quick_clean.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 
@@ -122,6 +123,7 @@ class CleanupHub extends StatelessWidget {
               ),
             ),
           ),
+          const SliverToBoxAdapter(child: QuickCleanCard()),
           SliverList.separated(
             itemCount: rows.length,
             separatorBuilder: (_, _) => const SizedBox(height: Gap.s),
