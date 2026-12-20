@@ -82,6 +82,46 @@ class BlobShape {
   Path path(Size s) => blobPath(s, seed: seed, wobble: wobble, squircle: squircle);
 }
 
+/// Separate outlines in the coordinate system of each reference card.
+/// The same path clips the content and paints the rim and halo.
+class FeatureShape extends BlobShape {
+  const FeatureShape.identify() : _storage = false;
+  const FeatureShape.storage() : _storage = true;
+  final bool _storage;
+
+  @override
+  Path path(Size s) {
+    final outline = _storage
+        ? (Path()
+            ..moveTo(0, 103)
+            ..cubicTo(0, 43, 46, 0, 111, 0)
+            ..cubicTo(164, 0, 189, 22, 248, 22)
+            ..cubicTo(285, 22, 310, 12, 340, 12)
+            ..cubicTo(399, 12, 432, 49, 432, 103)
+            ..cubicTo(432, 157, 393, 192, 338, 192)
+            ..cubicTo(307, 192, 284, 183, 240, 183)
+            ..cubicTo(190, 183, 153, 204, 108, 204)
+            ..cubicTo(45, 204, 0, 164, 0, 103))
+        : (Path()
+            ..moveTo(0, 81)
+            ..cubicTo(0, 29, 37, 0, 99, 0)
+            ..cubicTo(156, 0, 192, 17, 257, 17)
+            ..cubicTo(292, 17, 325, 10, 357, 10)
+            ..cubicTo(406, 10, 432, 37, 432, 77)
+            ..cubicTo(432, 119, 403, 144, 357, 144)
+            ..cubicTo(324, 144, 306, 139, 267, 139)
+            ..cubicTo(214, 139, 168, 160, 96, 160)
+            ..cubicTo(34, 160, 0, 129, 0, 81));
+    outline.close();
+    return outline.transform(
+      (Matrix4.identity()
+            ..setEntry(0, 0, s.width / 432)
+            ..setEntry(1, 1, s.height / (_storage ? 204 : 160)))
+          .storage,
+    );
+  }
+}
+
 /// A pinched glass capsule. Both sides keep their curvature on wide cards.
 class GlassCapsule extends BlobShape {
   const GlassCapsule({this.mirror = false, this.waist = .11});
@@ -179,6 +219,38 @@ class _GlassRim extends CustomPainter {
     final r = Offset.zero & size;
     canvas.save();
     canvas.clipPath(path);
+    if (shape is FeatureShape) {
+      // Reflect a broad light on the left shoulder, with a second much
+      // narrower reflection along the concave lower edge.
+      final edge = Paint()..style = PaintingStyle.stroke;
+      canvas.drawPath(
+        path,
+        edge
+          ..strokeWidth = size.height * .16
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0x88F2EEFF), Color(0x15B4A7EE), Color(0x42A69DE5), Color(0x0DDACBFF)],
+            stops: [0, .25, .62, 1],
+          ).createShader(r)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+      );
+      canvas.drawPath(
+        path,
+        edge
+          ..strokeWidth = 3
+          ..shader = LinearGradient(
+            colors: [
+              Colors.white.withValues(alpha: strength),
+              Aurora.lilac.withValues(alpha: strength * .48),
+              Aurora.lilac.withValues(alpha: strength * .26),
+            ],
+          ).createShader(r)
+          ..maskFilter = null,
+      );
+      canvas.restore();
+      return;
+    }
     // A milky frosted band just inside the edge, like thick glass.
     canvas.drawPath(
       path,
@@ -542,8 +614,8 @@ class LinksPainter extends CustomPainter {
 /// A short glowing curve from one point across to another, between two
 /// stacked shapes. [from] and [to] are fractions of the width from the start.
 class LinkGap extends StatelessWidget {
-  const LinkGap({super.key, required this.from, required this.to, this.height = 26});
-  final double from, to, height;
+  const LinkGap({super.key, required this.from, required this.to, this.height = 26, this.inset = 6});
+  final double from, to, height, inset;
 
   @override
   Widget build(BuildContext context) {
@@ -554,7 +626,7 @@ class LinkGap extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, c) {
           double x(double f) => rtl ? c.maxWidth * (1 - f) : c.maxWidth * f;
-          return CustomPaint(painter: LinksPainter([(Offset(x(from), -6), Offset(x(to), height + 6))]));
+          return CustomPaint(painter: LinksPainter([(Offset(x(from), -inset), Offset(x(to), height + 6))]));
         },
       ),
     );

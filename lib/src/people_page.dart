@@ -166,10 +166,10 @@ class _WhoCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
       child: SizedBox(
-        height: 116,
+        height: 117,
         child: Glass(
-          shape: const GlassCapsule(),
-          glow: 0.15,
+          shape: const FeatureShape.identify(),
+          glow: 0.10,
           rim: .55,
           onTap: () => onOpen(groups.first),
           padding: const EdgeInsets.symmetric(horizontal: 19),
@@ -280,7 +280,7 @@ class _BubbleCloud extends StatelessWidget {
         final height = [for (var i = 0; i < n; i++) bounds(i).bottom].reduce(math.max) + 16;
         Offset at(int i) => bounds(i).center;
         final links = <(Offset, Offset)>[
-          if (linkFromTop) (Offset(88 * k, -4), at(0)),
+          if (linkFromTop) (Offset(88 * k, 0), at(0)),
           for (var i = 1; i < n; i++) (at(i - 1), at(i)),
           for (var i = 0; i + 3 < n; i += 6) ...[
             (at(i), at(i + 2)),
@@ -307,6 +307,20 @@ class _BubbleCloud extends StatelessWidget {
   }
 }
 
+// The featured person has a high, right-of-centre crown and a low
+// left shoulder. Keep it independent of the Photos memory silhouette.
+const _personShape = SvgPebble([
+  .56, 0, //
+  .74, 0, .85, .11, .93, .30,
+  .975, .40, 1, .46, 1, .555,
+  1, .74, .855, .885, .665, .955,
+  .59, .982, .505, 1, .425, 1,
+  .235, 1, .114, .86, .048, .676,
+  .014, .58, 0, .528, 0, .46,
+  0, .284, .105, .153, .263, .093,
+  .372, .052, .46, 0, .56, 0,
+]);
+
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.person, required this.seed, required this.glow, required this.onOpen});
   final PersonInfo person;
@@ -319,7 +333,11 @@ class _Bubble extends StatelessWidget {
     builder: (context, c) {
       final d = c.maxWidth;
       return PebbleGlass(
-        pebble: seed.isEven ? Pebble.tracedHero : Pebble.tracedSecondary,
+        pebble: seed == 0
+            ? _personShape
+            : seed.isEven
+            ? Pebble.tracedHero
+            : Pebble.tracedSecondary,
         clear: seed != 0,
         glow: glow,
         onTap: () => onOpen(person),

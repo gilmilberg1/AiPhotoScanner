@@ -78,9 +78,9 @@ class CleanupHub extends StatelessWidget {
               child: SizedBox(
                 height: 150,
                 child: Glass(
-                  shape: const GlassCapsule(),
-                  glow: 0.34,
-                  rim: .8,
+                  shape: const FeatureShape.storage(),
+                  glow: 0.25,
+                  rim: .7,
                   padding: const EdgeInsetsDirectional.fromSTEB(26, 10, 18, 10),
                   child: Row(
                     children: [
@@ -132,7 +132,7 @@ class CleanupHub extends StatelessWidget {
               ),
             ),
           ),
-          SliverToBoxAdapter(child: LinkGap(from: 0.55, to: centerOf(0), height: 36)),
+          SliverToBoxAdapter(child: LinkGap(from: 0.55, to: centerOf(0), height: 36, inset: 10)),
           SliverList.builder(
             itemCount: rows.length,
             itemBuilder: (context, i) {
