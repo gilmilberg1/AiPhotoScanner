@@ -117,4 +117,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(Family.decode(raw).ties, isEmpty);
   });
+
+  test('reads a tree saved by 1.6.34 and keeps it', () {
+    // Exactly what 1.6.34 wrote: no "declined" list yet.
+    const saved = '{"me":"p1","ties":[["p2","p1","parent"],["p1","p3","partner"],["p4","p1","sibling"]]}';
+    final f = Family.decode(saved);
+    expect(f.me, 'p1');
+    expect(f.ties.length, 3);
+    expect(f.relation('p1', 'p2'), Kin.child);
+    expect(f.relation('p3', 'p1'), Kin.partner);
+    expect(f.declined, isEmpty);
+    final again = Family.decode(f.encode());
+    expect(again.me, 'p1');
+    expect(again.ties, f.ties);
+  });
 }
