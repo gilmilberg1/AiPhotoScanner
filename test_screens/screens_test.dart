@@ -24,9 +24,6 @@ Future<void> loadFonts() async {
     heebo.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Heebo-$w.ttf').readAsBytesSync())));
   }
   await heebo.load();
-  final hand = FontLoader('Hand')
-    ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlaypenSansHebrew-Medium.ttf').readAsBytesSync())));
-  await hand.load();
   final flutterRoot = File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
   final icons = FontLoader('MaterialIcons')
     ..addFont(
@@ -289,7 +286,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.byTooltip('סיום'));
   await settle(4);
   // A memory card plays as a story.
-  await tester.tap(find.text('לפני שנה'));
+  await tester.tap(find.textContaining('לפני שנה'));
   await settle(6);
   await shot('03-story');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
@@ -297,9 +294,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   // Years and months.
   await tester.tap(find.text('שנים'));
   await shot('04-years');
-  await tester.tap(find.text('חודשים'));
+  await tester.tap(find.text('החודש'));
   await shot('05-months');
-  await tester.tap(find.text('הכל'));
+  await tester.tap(find.text('היום'));
   await settle(4);
 
   await tester.tap(find.text('ניקוי'));

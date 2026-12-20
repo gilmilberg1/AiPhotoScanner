@@ -136,7 +136,7 @@ class _QuickCleanCardState extends State<QuickCleanCard> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: SizedBox(
-        height: 176,
+        height: 156,
         child: Glass(
           shape: const BlobShape(seed: 5, wobble: 0.05, squircle: 2.9),
           glow: 0.34,

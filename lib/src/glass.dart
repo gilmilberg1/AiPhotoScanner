@@ -21,13 +21,15 @@ class Aurora {
   static const muted = Color(0xFFA7A1BD);
   static const sheet = Color(0xFF15121F);
 
-  /// The hand-written style used for day names.
+  /// The soft style used for day names.
   static const hand = TextStyle(
-    fontFamily: 'Hand',
+    fontFamily: 'Heebo',
+    fontWeight: FontWeight.w400,
     color: lilac,
-    fontSize: 24,
+    fontSize: 22,
     height: 1.2,
-    shadows: [Shadow(color: Color(0x998E6BFF), blurRadius: 14)],
+    letterSpacing: 0.3,
+    shadows: [Shadow(color: Color(0xAA8E6BFF), blurRadius: 14)],
   );
 }
 
@@ -363,11 +365,11 @@ class ScreenTitle extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(22, top + 14, 8, 6),
+      padding: EdgeInsetsDirectional.fromSTEB(22, top + 10, 8, 4),
       child: CustomPaint(
         painter: _Swoosh(rtl),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: const BoxConstraints(minHeight: 54),
           child: Row(
             children: [
               Expanded(
@@ -379,7 +381,7 @@ class ScreenTitle extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         fontFamily: 'Heebo',
-                        fontSize: 34,
+                        fontSize: 28,
                         height: 1.15,
                         fontWeight: FontWeight.w800,
                         color: Aurora.text,
@@ -415,13 +417,13 @@ class GlassSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(22, 22, 12, 8),
+    padding: const EdgeInsetsDirectional.fromSTEB(22, 16, 12, 4),
     child: Row(
       children: [
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(fontFamily: 'Heebo', fontSize: 19, fontWeight: FontWeight.w800, color: Aurora.text),
+            style: const TextStyle(fontFamily: 'Heebo', fontSize: 17, fontWeight: FontWeight.w800, color: Aurora.text),
           ),
         ),
         if (action != null)
@@ -494,7 +496,8 @@ class LinkGap extends StatelessWidget {
   }
 }
 
-/// A hand-written day name with a glowing line running off it.
+/// A day name in soft italic, a glowing line coming in from the side and
+/// curling down along the day's photos.
 class DayHeading extends StatelessWidget {
   const DayHeading(this.text, {super.key});
   final String text;
@@ -503,22 +506,51 @@ class DayHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 22, 12, 10),
-      child: Row(
-        children: [
-          Transform(
-            transform: Matrix4.skewX(rtl ? 0.12 : -0.12),
-            alignment: Alignment.center,
-            child: Text(text, style: Aurora.hand),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SizedBox(height: 30, child: CustomPaint(painter: _Trail(rtl))),
-          ),
-        ],
+      padding: const EdgeInsetsDirectional.fromSTEB(0, 18, 24, 8),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            SizedBox(width: 30, height: 40, child: CustomPaint(painter: _Curl(rtl))),
+            const SizedBox(width: 4),
+            Transform(
+              transform: Matrix4.skewX(rtl ? 0.2 : -0.2),
+              alignment: Alignment.center,
+              child: Text(text, style: Aurora.hand),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: CustomPaint(painter: _Trail(rtl))),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _Curl extends CustomPainter {
+  _Curl(this.rtl);
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    double x(double f) => rtl ? w * (1 - f) : w * f;
+    // From the name, out to the side, and down into the line along the day.
+    final p = Path()
+      ..moveTo(x(1), h * 0.45)
+      ..cubicTo(x(0.4), h * 0.45, x(0.25), h * 0.6, x(0.27), h * 1.3);
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..color = Aurora.lilac.withValues(alpha: 0.6),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Curl old) => old.rtl != rtl;
 }
 
 class _Trail extends CustomPainter {
@@ -530,8 +562,8 @@ class _Trail extends CustomPainter {
     final w = size.width, h = size.height;
     double x(double f) => rtl ? w * (1 - f) : w * f;
     final p = Path()
-      ..moveTo(x(0), h * 0.55)
-      ..cubicTo(x(0.35), h * 0.45, x(0.7), h * 0.6, x(1), h * 0.95);
+      ..moveTo(x(0), h * 0.5)
+      ..cubicTo(x(0.4), h * 0.52, x(0.7), h * 0.38, x(1), h * 0.3);
     final r = Offset.zero & size;
     canvas.drawPath(
       p,
@@ -542,7 +574,7 @@ class _Trail extends CustomPainter {
         ..shader = LinearGradient(
           begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
           end: rtl ? Alignment.centerLeft : Alignment.centerRight,
-          colors: [Aurora.lilac.withValues(alpha: 0.75), Aurora.lilac.withValues(alpha: 0)],
+          colors: [Aurora.lilac.withValues(alpha: 0.7), Aurora.lilac.withValues(alpha: 0)],
         ).createShader(r),
     );
   }

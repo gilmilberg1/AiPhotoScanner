@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import 'about.dart';
+import 'collage.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
@@ -52,27 +53,16 @@ class _PhotosTabState extends State<PhotosTab> {
     final Widget appBar = m.selecting && m.mode == Mode.gallery
         ? SelectionBar(ids: ids)
         : SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ScreenTitle(
-                  'תמונות',
-                  actions: [
-                    if (ids.isNotEmpty && level == 2)
-                      IconButton(
-                        tooltip: 'בחירה',
-                        icon: const Icon(Icons.check_circle_outline_rounded),
-                        onPressed: () => m.startSelecting(),
-                      ),
-                    const _Menu(),
-                  ],
-                ),
-                if (zoomable)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 2, 22, Gap.s),
-                    child: LevelSwitch(level: level, onChanged: (l) => _setLevel(l)),
-                  ),
-              ],
+            child: _Header(
+              level: level,
+              zoomable: zoomable,
+              onLevel: (l) => _setLevel(l),
+              onNow: () {
+                _setLevel(2);
+                if (_scroll.hasClients) {
+                  _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
+                }
+              },
             ),
           );
     final bottomSpace = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
@@ -113,7 +103,10 @@ class _PhotosTabState extends State<PhotosTab> {
                   hasScrollBody: false,
                   child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
                 ),
-              ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days, mosaic: true),
+              if (gridColumns(context) <= 4)
+                ...dayCollage(context, ids, m.galleryDates)
+              else
+                ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),
               bottomSpace,
             ],
           ],
@@ -191,12 +184,14 @@ class _Menu extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = model;
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert_rounded),
+      icon: const Icon(Icons.more_vert_rounded, color: Aurora.muted, size: 22),
       tooltip: 'עוד',
       onSelected: (v) {
         switch (v) {
           case 'scan':
             m.rescan();
+          case 'select':
+            m.startSelecting();
           case 'memories':
             m.setMemoriesReminder(!m.memoriesReminder);
           case 'learning':
@@ -206,6 +201,10 @@ class _Menu extends StatelessWidget {
         }
       },
       itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: 'select',
+          child: ListTile(leading: Icon(Icons.check_circle_outline_rounded), title: Text('בחירת תמונות')),
+        ),
         const PopupMenuItem(
           value: 'scan',
           child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
@@ -317,3 +316,201 @@ class ScanBanner extends StatelessWidget {
 
 /// Opens the search tab from anywhere with [text].
 void searchFromAnywhere(BuildContext context, String text) => AppShellState.of(context)?.searchFor(text);
+
+/// The top of the photos tab: the title, and the line of time from the
+/// design (now, today, this month, years) that switches the view.
+class _Header extends StatelessWidget {
+  const _Header({required this.level, required this.zoomable, required this.onLevel, required this.onNow});
+  final int level;
+  final bool zoomable;
+  final ValueChanged<int> onLevel;
+  final VoidCallback onNow;
+
+  // Where the dots sit, as fractions of the width from the left, and their height.
+  static const _dots = [(0.1, 44.0), (0.3, 60.0), (0.48, 55.0), (0.66, 40.0)];
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final active = switch (level) {
+      0 => 3,
+      1 => 2,
+      _ => 1,
+    };
+    return SizedBox(
+      height: top + 102,
+      child: Padding(
+        padding: EdgeInsets.only(top: top + 6),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            Widget label(int i, String text, {bool above = false}) {
+              final (fx, y) = _dots[i];
+              final on = i == active;
+              return Positioned(
+                left: fx * w - 34,
+                width: 68,
+                top: above ? y - 34 : y + 9,
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'Heebo',
+                    fontSize: 13,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                    color: on ? Colors.white : Aurora.muted,
+                  ),
+                ),
+              );
+            }
+
+            Widget tap(int i, VoidCallback f) {
+              final (fx, y) = _dots[i];
+              return Positioned(
+                left: fx * w - 34,
+                top: y - 30,
+                width: 68,
+                height: 62,
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: f),
+              );
+            }
+
+            return Directionality(
+              textDirection: TextDirection.ltr,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
+                  ),
+                  const Positioned(
+                    right: 22,
+                    top: 8,
+                    child: Text(
+                      'תמונות',
+                      style: TextStyle(
+                        fontFamily: 'Heebo',
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: Aurora.text,
+                        shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 16)],
+                      ),
+                    ),
+                  ),
+                  if (zoomable) ...[
+                    label(0, 'עכשיו', above: true),
+                    label(1, 'היום'),
+                    label(2, 'החודש'),
+                    label(3, 'שנים'),
+                    tap(0, onNow),
+                    tap(1, () => onLevel(2)),
+                    tap(2, () => onLevel(1)),
+                    tap(3, () => onLevel(0)),
+                  ],
+                  const Positioned(right: 4, top: 46, child: _Menu()),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeLine extends CustomPainter {
+  _TimeLine({required this.active});
+  final int active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final pts = [for (final (fx, y) in _Header._dots) Offset(fx * w, y), Offset(w * 0.97, 16)];
+    // A smooth line through the dots, on to the title.
+    final p = Path()..moveTo(pts[0].dx, pts[0].dy);
+    for (var i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[i == 0 ? 0 : i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+      final c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
+      p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+    }
+    final r = Offset.zero & size;
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..color = Aurora.violet.withValues(alpha: 0.4)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..shader = LinearGradient(
+          colors: [
+            Aurora.muted.withValues(alpha: 0.6),
+            Aurora.lilac.withValues(alpha: 0.9),
+            Colors.white.withValues(alpha: 0.95),
+            Aurora.lilac.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.35, 0.7, 1],
+        ).createShader(r),
+    );
+    // The curved arrow from "now" down to "today".
+    final now = pts[0], today = pts[1];
+    final arrow = Path()
+      ..moveTo(now.dx - 4, now.dy + 8)
+      ..quadraticBezierTo(now.dx - 2, today.dy + 18, today.dx - 30, today.dy + 18);
+    final thin = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..color = Aurora.lilac.withValues(alpha: 0.75);
+    canvas.drawPath(arrow, thin);
+    final tip = Offset(today.dx - 30, today.dy + 18);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx - 5, tip.dy - 4)
+        ..lineTo(tip.dx, tip.dy)
+        ..lineTo(tip.dx - 5, tip.dy + 4),
+      thin,
+    );
+    // Small arrows between the labels: today, this month, years.
+    for (var i = 1; i < 3; i++) {
+      final a = pts[i], b = pts[i + 1];
+      final m = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2 + 20);
+      canvas.drawPath(
+        Path()
+          ..moveTo(m.dx - 4, m.dy)
+          ..lineTo(m.dx + 4, m.dy)
+          ..moveTo(m.dx + 1, m.dy - 3)
+          ..lineTo(m.dx + 4, m.dy)
+          ..lineTo(m.dx + 1, m.dy + 3),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..color = Aurora.muted,
+      );
+    }
+    for (var i = 0; i < 4; i++) {
+      final c = pts[i];
+      if (i == active) {
+        canvas.drawCircle(
+          c,
+          11,
+          Paint()
+            ..color = Aurora.violet.withValues(alpha: 0.5)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+        canvas.drawCircle(c, 7, Paint()..color = Aurora.lilac);
+        canvas.drawCircle(c, 3.2, Paint()..color = Colors.white);
+      } else {
+        canvas.drawCircle(c, 4.2, Paint()..color = i == 0 ? Aurora.muted : Aurora.lilac.withValues(alpha: 0.85));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TimeLine old) => old.active != active;
+}

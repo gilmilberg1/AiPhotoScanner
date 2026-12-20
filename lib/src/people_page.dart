@@ -118,16 +118,16 @@ class _PeoplePageState extends State<PeoplePage> {
                                 GestureDetector(
                                   onTap: () => _open(g),
                                   child: SizedBox(
-                                    width: 72,
+                                    width: 60,
                                     child: Column(
                                       children: [
                                         SizedBox.square(
-                                          dimension: 68,
+                                          dimension: 56,
                                           child: Glass(
                                             shape: BlobShape.round(i + 40),
                                             glow: 0.25,
                                             fade: false,
-                                            image: FaceAvatar(g.cover, size: 68),
+                                            image: FaceAvatar(g.cover, size: 56),
                                           ),
                                         ),
                                         const SizedBox(height: 4),
@@ -182,7 +182,7 @@ class _WhoCard extends StatelessWidget {
                       'מי זה?',
                       style: TextStyle(
                         fontFamily: 'Heebo',
-                        fontSize: 23,
+                        fontSize: 20,
                         fontWeight: FontWeight.w800,
                         color: Aurora.text,
                       ),
@@ -197,13 +197,13 @@ class _WhoCard extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                width: 62.0 + 40 * (shown.length - 1),
-                height: 70,
+                width: 50.0 + 32 * (shown.length - 1),
+                height: 58,
                 child: Stack(
                   children: [
                     for (var k = shown.length - 1; k >= 0; k--)
                       PositionedDirectional(
-                        start: 40.0 * k,
+                        start: 32.0 * k,
                         top: 4,
                         child: GestureDetector(
                           onTap: () => onOpen(shown[k]),
@@ -213,7 +213,7 @@ class _WhoCard extends StatelessWidget {
                               border: Border.all(color: Aurora.lilac.withValues(alpha: 0.8), width: 1.5),
                               boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.4), blurRadius: 10)],
                             ),
-                            child: FaceAvatar(shown[k].cover, size: 60),
+                            child: FaceAvatar(shown[k].cover, size: 48),
                           ),
                         ),
                       ),
@@ -322,10 +322,10 @@ class _Bubble extends StatelessWidget {
                   person.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: onPhoto((d * 0.12).clamp(15, 25).toDouble()),
+                  style: onPhoto((d * 0.12).clamp(12, 19).toDouble()),
                 ),
                 const SizedBox(height: 4),
-                CountPill('${count(person.count)} תמונות', size: d > 150 ? 12.5 : 11),
+                CountPill('${count(person.count)} תמונות', size: d > 120 ? 11 : 9.5),
               ],
             ),
           ),

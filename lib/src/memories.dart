@@ -74,8 +74,7 @@ class MemoriesStrip extends StatelessWidget {
       items.add(
         _Memory(
           cover: ids[ids.length ~/ 2],
-          title: yearsAgo(y),
-          line: '${count(ids.length)} תמונות',
+          title: '${yearsAgo(y)} · ${count(ids.length)} תמונות',
           onTap: () => openStory(
             context,
             spread(ids, 30),
@@ -86,35 +85,55 @@ class MemoriesStrip extends StatelessWidget {
       );
     }
     if (items.isEmpty) return const SizedBox.shrink();
+    // Big and small blobs in turn, touching and a little overlapping, as in the design.
+    const big = 162.0, small = 136.0, overlap = 18.0;
+    final sizes = [for (var i = 0; i < items.length; i++) i.isEven ? big : small];
+    final starts = <double>[];
+    var x = 18.0;
+    for (final sz in sizes) {
+      starts.add(x);
+      x += sz - overlap;
+    }
+    final width = x + overlap + 18;
+    final order = [
+      for (var i = 0; i < items.length; i++)
+        if (i.isOdd) i,
+      for (var i = 0; i < items.length; i++)
+        if (i.isEven) i,
+    ];
     return SizedBox(
-      height: 212,
-      child: ListView.builder(
+      height: 194,
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: items.length,
-        itemBuilder: (_, i) {
-          final big = i.isEven;
-          final size = big ? 186.0 : 150.0;
-          return Padding(
-            padding: EdgeInsets.only(top: big ? 4 : 36, bottom: big ? 12 : 16),
-            child: SizedBox(
-              width: size + (i == items.length - 1 ? 0 : 2),
-              child: _MemoryBlob(item: items[i], seed: i * 3 + 1, big: big),
-            ),
-          );
-        },
+        child: SizedBox(
+          width: width,
+          height: 194,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final i in order)
+                PositionedDirectional(
+                  start: starts[i],
+                  top: i.isEven ? 10 : 46,
+                  width: sizes[i],
+                  height: sizes[i],
+                  child: _MemoryBlob(item: items[i], seed: i * 3 + 1, big: i.isEven),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _Memory {
-  const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill, this.line});
+  const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill});
   final int cover;
   final Offset? focus;
   final String title;
-  final String? pill, line;
+  final String? pill;
   final VoidCallback onTap;
 }
 
@@ -134,7 +153,7 @@ class _MemoryBlob extends StatelessWidget {
     child: Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 22),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -142,10 +161,9 @@ class _MemoryBlob extends StatelessWidget {
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: onPhoto(big ? 21 : 14, weight: big ? FontWeight.w800 : FontWeight.w700),
+              style: onPhoto(big ? 18 : 11, weight: big ? FontWeight.w800 : FontWeight.w600),
             ),
-            if (item.pill != null) ...[const SizedBox(height: 6), CountPill(item.pill!, size: 12)],
-            if (item.line != null) Text(item.line!, style: onPhoto(12.5, weight: FontWeight.w500)),
+            if (item.pill != null) ...[const SizedBox(height: 4), CountPill(item.pill!, size: 10.5)],
           ],
         ),
       ),

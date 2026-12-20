@@ -177,7 +177,7 @@ class SearchTabState extends State<SearchTab> {
   Widget _box(AppModel m) {
     final showing = m.mode != Mode.gallery;
     return SizedBox(
-      height: 58,
+      height: 52,
       child: Glass(
         shape: const BlobShape.capsule(2),
         glow: 0.3,
@@ -266,13 +266,13 @@ class SearchTabState extends State<SearchTab> {
       out.add(const SliverToBoxAdapter(child: GlassSection('אלבומים אוטומטיים')));
       out.add(
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 14,
-              childAspectRatio: 1.3,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 16,
+              childAspectRatio: 1.45,
             ),
             delegate: SliverChildListDelegate(cats),
           ),
@@ -694,7 +694,7 @@ class _Category extends StatelessWidget {
       child: Align(
         alignment: AlignmentDirectional.bottomStart,
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(22, 0, 12, 18),
+          padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 10, 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -702,16 +702,16 @@ class _Category extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, color: Colors.white, size: 18, shadows: const [Shadow(blurRadius: 8)]),
+                  Icon(icon, color: Colors.white, size: 15, shadows: const [Shadow(blurRadius: 8)]),
                   const SizedBox(width: 6),
                   Flexible(
-                    child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: onPhoto(14.5)),
+                    child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: onPhoto(13)),
                   ),
                 ],
               ),
               Text(
                 '${count(ids.length)} ${ids.length == 1 ? 'תמונה' : 'תמונות'}',
-                style: onPhoto(12.5, weight: FontWeight.w500),
+                style: onPhoto(11, weight: FontWeight.w500),
               ),
             ],
           ),
@@ -727,27 +727,27 @@ class _PeopleChain extends StatelessWidget {
   final List<PersonInfo> people;
   final ValueChanged<PersonInfo> onTap;
 
-  static const _size = 78.0, _step = 96.0, _pad = 22.0;
+  static const _size = 62.0, _step = 80.0, _pad = 24.0;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final n = people.length;
     final width = _pad * 2 + (n - 1) * _step + _size;
-    double y(int i) => i.isEven ? 6 : 34;
+    double y(int i) => i.isEven ? 4 : 26;
     Offset center(int i) {
       final x = _pad + i * _step + _size / 2;
       return Offset(rtl ? width - x : x, y(i) + _size / 2);
     }
 
     return SizedBox(
-      height: 150,
+      height: 116,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         child: SizedBox(
           width: width,
-          height: 150,
+          height: 116,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -779,7 +779,7 @@ class _PeopleChain extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'Heebo',
-                            fontSize: 14,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: people[i].named ? Aurora.text : Aurora.lilac,
                           ),
@@ -803,7 +803,7 @@ class _SearchHeader extends SliverPersistentHeaderDelegate {
   final bool withTitle;
   final Widget box;
 
-  static const _box = 58.0 + 22, _title = 78.0;
+  static const _box = 52.0 + 18, _title = 64.0;
 
   @override
   double get minExtent => top + _box;
@@ -837,7 +837,7 @@ class _SearchHeader extends SliverPersistentHeaderDelegate {
               right: 0,
               child: Opacity(opacity: 1 - fold, child: const ScreenTitle('חיפוש')),
             ),
-          Positioned(left: 18, right: 18, bottom: 14, child: box),
+          Positioned(left: 24, right: 24, bottom: 10, child: box),
         ],
       ),
     );

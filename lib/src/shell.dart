@@ -141,15 +141,15 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   }
 }
 
-/// The bottom bar: a curved strip of glass, the open place raised as a
-/// glowing blob with its name under it. From the left: photos, search,
-/// people, cleanup, as in the design.
+/// The bottom bar: a solid curved panel of dark glass. The open place is a
+/// small glowing bubble raised a little above it, with its name under it.
+/// From the right: photos, search, people, cleanup.
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.index, required this.onTap});
   final int index;
   final ValueChanged<int> onTap;
 
-  static const height = 92.0;
+  static const height = 80.0;
 
   @override
   Widget build(BuildContext context) {
@@ -164,25 +164,28 @@ class GlassNavBar extends StatelessWidget {
       height: height + bottom,
       child: Stack(
         children: [
-          Positioned.fill(
-            top: 24,
-            child: const RepaintBoundary(child: CustomPaint(painter: _BarPainter())),
+          const Positioned.fill(
+            top: 14,
+            child: RepaintBoundary(child: CustomPaint(painter: _BarPainter())),
           ),
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  Expanded(
-                    child: _NavItem(
-                      seed: i,
-                      active: i == index,
-                      icon: items[i].$1,
-                      label: items[i].$2,
-                      onTap: () => onTap(i),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 26),
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Row(
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: _NavItem(
+                        seed: i,
+                        active: i == index,
+                        icon: items[i].$1,
+                        label: items[i].$2,
+                        onTap: () => onTap(i),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -198,8 +201,8 @@ class _BarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     final top = Path()
-      ..moveTo(0, 22)
-      ..quadraticBezierTo(w / 2, -16, w, 22);
+      ..moveTo(0, 20)
+      ..quadraticBezierTo(w / 2, -8, w, 20);
     final body = Path.from(top)
       ..lineTo(w, h)
       ..lineTo(0, h)
@@ -208,40 +211,39 @@ class _BarPainter extends CustomPainter {
     canvas.drawPath(
       body,
       Paint()
-        ..color = Aurora.violet.withValues(alpha: 0.22)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
+        ..color = Aurora.violet.withValues(alpha: 0.18)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 14),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xF2100D18));
+    canvas.drawPath(body, Paint()..color = const Color(0xFF14111E));
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x1FCDBDFF), Color(0x05CDBDFF)],
+          colors: [Color(0x26CDBDFF), Color(0x08CDBDFF)],
         ).createShader(r),
     );
-    final rim = LinearGradient(
-      colors: [
-        Aurora.lilac.withValues(alpha: 0.05),
-        Aurora.lilac.withValues(alpha: 0.9),
-        Aurora.lilac.withValues(alpha: 0.05),
-      ],
-    ).createShader(r);
     canvas.drawPath(
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..color = Aurora.violet.withValues(alpha: 0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..strokeWidth = 4
+        ..color = Aurora.violet.withValues(alpha: 0.45)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
     canvas.drawPath(
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = rim,
+        ..strokeWidth = 1.3
+        ..shader = LinearGradient(
+          colors: [
+            Aurora.lilac.withValues(alpha: 0.15),
+            Aurora.lilac.withValues(alpha: 0.85),
+            Aurora.lilac.withValues(alpha: 0.15),
+          ],
+        ).createShader(r),
     );
   }
 
@@ -263,6 +265,8 @@ class _NavItem extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  static const _blob = 46.0;
+
   @override
   Widget build(BuildContext context) {
     return Semantics(
@@ -274,10 +278,9 @@ class _NavItem extends StatelessWidget {
         onTap: onTap,
         child: TweenAnimationBuilder<double>(
           tween: Tween(end: active ? 1 : 0),
-          duration: const Duration(milliseconds: 360),
-          curve: Curves.easeOutBack,
-          builder: (context, v, _) {
-            final a = v.clamp(0.0, 1.0);
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          builder: (context, a, _) {
             final c = Color.lerp(Aurora.muted, Colors.white, a)!;
             return SizedBox(
               height: GlassNavBar.height,
@@ -285,26 +288,23 @@ class _NavItem extends StatelessWidget {
                 alignment: Alignment.topCenter,
                 clipBehavior: Clip.none,
                 children: [
-                  if (v > 0.02)
+                  if (a > 0.02)
                     Positioned(
-                      top: 2 + (1 - v) * 24,
+                      top: 4 + (1 - a) * 14,
                       child: Opacity(
                         opacity: a,
-                        child: Transform.scale(
-                          scale: 0.6 + 0.4 * v,
-                          child: SizedBox.square(
-                            dimension: 60,
-                            child: Glass(
-                              shape: BlobShape.round(seed + 3),
-                              glow: 0.7,
-                              tint: Aurora.lilac,
-                              child: const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    center: Alignment(-0.3, -0.4),
-                                    radius: 0.9,
-                                    colors: [Color(0xCCB9A2FF), Color(0x998E6BFF), Color(0x665B3FD6)],
-                                  ),
+                        child: SizedBox.square(
+                          dimension: _blob,
+                          child: Glass(
+                            shape: BlobShape.round(seed + 3),
+                            glow: 0.55,
+                            tint: Aurora.lilac,
+                            child: const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: Alignment(-0.3, -0.4),
+                                  radius: 0.95,
+                                  colors: [Color(0xCCB9A2FF), Color(0x998E6BFF), Color(0x665B3FD6)],
                                 ),
                               ),
                             ),
@@ -312,14 +312,14 @@ class _NavItem extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Positioned(top: 40 - 21 * a, child: icon(c, 26 + 4 * a)),
+                  Positioned(top: 4 + _blob / 2 - 12 + (1 - a) * 12, child: icon(c, 24)),
                   Positioned(
-                    top: 66,
+                    top: 56,
                     child: Text(
                       label,
                       style: TextStyle(
                         fontFamily: 'Heebo',
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: a > 0.5 ? FontWeight.w800 : FontWeight.w500,
                         color: c,
                       ),

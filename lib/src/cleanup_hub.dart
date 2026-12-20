@@ -77,7 +77,7 @@ class CleanupHub extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
               child: SizedBox(
-                height: 170,
+                height: 146,
                 child: Glass(
                   shape: const BlobShape(seed: 3, wobble: 0.05, squircle: 2.9),
                   glow: 0.42,
@@ -98,7 +98,7 @@ class CleanupHub extends StatelessWidget {
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   fontFamily: 'Heebo',
-                                  fontSize: 44,
+                                  fontSize: 36,
                                   height: 1.1,
                                   fontWeight: FontWeight.w800,
                                   color: Aurora.text,
@@ -146,7 +146,7 @@ class CleanupHub extends StatelessWidget {
                     child: Align(
                       alignment: i.isEven ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                       child: FractionallySizedBox(
-                        widthFactor: 0.8,
+                        widthFactor: 0.76,
                         child: _Row(
                           seed: i,
                           icon: icon,
@@ -195,7 +195,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = ids.take(3).toList();
     return SizedBox(
-      height: 78,
+      height: 64,
       child: Glass(
         shape: BlobShape.capsule(seed * 4 + 7),
         glow: 0.26,
@@ -214,7 +214,7 @@ class _Row extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: 'Heebo',
-                      fontSize: 17,
+                      fontSize: 15,
                       fontWeight: FontWeight.w800,
                       color: Aurora.text,
                     ),
@@ -230,19 +230,19 @@ class _Row extends StatelessWidget {
             ),
             if (shown.isNotEmpty)
               SizedBox(
-                width: 46.0 + 12 * (shown.length - 1),
-                height: 50,
+                width: 38.0 + 10 * (shown.length - 1),
+                height: 42,
                 child: Stack(
                   children: [
                     for (var k = shown.length - 1; k >= 0; k--)
                       PositionedDirectional(
-                        start: 12.0 * k,
+                        start: 10.0 * k,
                         top: k * 2.0,
                         child: Transform.rotate(
                           angle: (k - 1) * 0.12,
                           child: Container(
-                            width: 44,
-                            height: 44,
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(9),
                               border: Border.all(color: const Color(0xCCFFFFFF), width: 1.5),
@@ -281,7 +281,7 @@ class _Gauge extends StatelessWidget {
       duration: const Duration(milliseconds: 1100),
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => SizedBox.square(
-        dimension: 120,
+        dimension: 102,
         child: Glass(
           shape: const BlobShape.round(9),
           glow: 0.2,
@@ -295,7 +295,7 @@ class _Gauge extends StatelessWidget {
                     '${(v * 100).round()}%',
                     style: const TextStyle(
                       fontFamily: 'Heebo',
-                      fontSize: 26,
+                      fontSize: 21,
                       height: 1.1,
                       fontWeight: FontWeight.w800,
                       color: Aurora.text,
@@ -322,7 +322,7 @@ class _Ring extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final r = size.width / 2 - 16;
+    final r = size.width / 2 - 14;
     final rect = Rect.fromCircle(center: c, radius: r);
     canvas.drawCircle(
       c,

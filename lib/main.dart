@@ -20,7 +20,6 @@ Stream<LicenseEntry> _licenses() async* {
     'ONNX Runtime': 'assets/licenses/onnxruntime-LICENSE',
     'InsightFace MobileFaceNet (face model) and ML Kit Face Detection': 'assets/licenses/InsightFace-NOTICE',
     'Heebo font': 'assets/licenses/Heebo-OFL.txt',
-    'Playpen Sans Hebrew font': 'assets/licenses/PlaypenSans-OFL.txt',
   };
   for (final e in files.entries) {
     try {

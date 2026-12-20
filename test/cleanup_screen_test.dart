@@ -113,7 +113,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('לפני שנה'), findsOneWidget);
+    expect(find.textContaining('לפני שנה'), findsOneWidget);
 
     await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {

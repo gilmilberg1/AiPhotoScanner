@@ -374,11 +374,21 @@ class DragSelect {
 }
 
 class PhotoTile extends StatelessWidget {
-  const PhotoTile({super.key, required this.ids, required this.index, this.selectable = true, this.radius = 0});
+  const PhotoTile({
+    super.key,
+    required this.ids,
+    required this.index,
+    this.selectable = true,
+    this.radius = 0,
+    this.sharp = false,
+  });
   final List<int> ids;
   final int index;
   final bool selectable;
   final double radius;
+
+  /// A larger picture, for big tiles.
+  final bool sharp;
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +401,7 @@ class PhotoTile extends StatelessWidget {
     final face = GridScope.of(context)?.faceOf?.call(id);
     final Widget picture = face != null
         ? _FaceTile(face: face)
-        : (at != null ? VideoFrameThumb(id: id, ms: at) : PhotoThumb(id));
+        : (at != null ? VideoFrameThumb(id: id, ms: at) : (sharp ? BigPhoto(id, max: 512) : PhotoThumb(id)));
     return MetaData(
       metaData: _TileRef(ids, index),
       behavior: HitTestBehavior.translucent,
