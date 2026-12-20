@@ -232,9 +232,9 @@ class _Menu extends StatelessWidget {
               'תמונות',
               style: TextStyle(
                 fontFamily: 'Heebo',
-                fontSize: 25,
+                fontSize: 26,
                 height: 1.15,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: Colors.white,
                 shadows: [Shadow(color: Color(0xB69F8CD4), blurRadius: 20)],
               ),
@@ -472,7 +472,7 @@ class _Header extends StatelessWidget {
                   Positioned.fill(
                     child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
-                  Positioned(right: 22, top: 8, width: w * .25, child: const _Menu()),
+                  Positioned(right: w * .045, top: 8, width: w * .25, child: const _Menu()),
                   if (zoomable) ...[
                     label(0, 'עכשיו', onNow),
                     label(1, 'היום', () => onLevel(2)),

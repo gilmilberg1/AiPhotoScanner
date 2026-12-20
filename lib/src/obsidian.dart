@@ -255,8 +255,8 @@ class _PebbleRim extends CustomPainter {
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 18
-        ..color = rim.withValues(alpha: clear ? 0.28 : 0.38)
+        ..strokeWidth = 21
+        ..color = rim.withValues(alpha: clear ? 0.31 : 0.46)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     // A faint play of colour along the edge.
@@ -292,7 +292,7 @@ class _PebbleRim extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.center,
           end: Alignment.bottomCenter,
-          colors: [rim.withValues(alpha: 0), rim.withValues(alpha: .44)],
+          colors: [rim.withValues(alpha: 0), rim.withValues(alpha: .61)],
         ).createShader(r)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
     );
@@ -568,22 +568,24 @@ class _LineIconPainter extends CustomPainter {
           canvas.drawLine(c + d * 7.2, c + d * 9.6, p);
         }
       case LineIcon.search:
-        canvas.drawCircle(const Offset(10.5, 10.5), 6.2, p);
+        canvas.drawCircle(const Offset(10.5, 10.5), 7.0, p);
         canvas.drawLine(const Offset(15.2, 15.2), const Offset(20, 20), p);
       case LineIcon.people:
         canvas.drawCircle(const Offset(9, 8.2), 3.4, p);
         canvas.drawPath(
           Path()
-            ..moveTo(3, 19.5)
+            ..moveTo(2, 19.5)
             ..cubicTo(3, 15.2, 5.8, 13.4, 9, 13.4)
-            ..cubicTo(12.2, 13.4, 15, 15.2, 15, 19.5),
+            ..cubicTo(12.2, 13.4, 15, 15.2, 15, 19.5)
+            ..close(),
           p,
         );
-        canvas.drawCircle(const Offset(16.3, 9.2), 2.8, p);
+        canvas.drawCircle(const Offset(17.8, 8.2), 3.1, p);
         canvas.drawPath(
           Path()
             ..moveTo(17.2, 14)
-            ..cubicTo(19.6, 14.3, 21.2, 16, 21.2, 18.8),
+            ..cubicTo(20, 14, 22, 16, 22, 19.5)
+            ..lineTo(17.2, 19.5),
           p,
         );
       case LineIcon.clean:

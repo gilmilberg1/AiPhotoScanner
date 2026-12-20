@@ -30,8 +30,8 @@ class _Template {
 // corner, then a big one with three around it and captions beside them.
 const _three = _Template(150.8, [
   _Spot(23.7, 2.8, 207.9, 139.5, 0),
-  _Spot(217.3, 22.6, 92.8, 66.3, 0.079),
-  _Spot(196.8, 96.3, 82.3, 57.2, -0.082),
+  _Spot(213.5, 20.8, 99.8, 69.2, 0.079),
+  _Spot(193.0, 97.5, 83.8, 57.2, -0.082),
 ]);
 const _four = _Template(182, [
   _Spot(23.7, 2, 150, 100.5, 0),

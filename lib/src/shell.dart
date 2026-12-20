@@ -317,7 +317,7 @@ class _BarPainter extends CustomPainter {
       c,
       _r + 4,
       Paint()
-        ..color = Obsidian.glow.withValues(alpha: 0.42)
+        ..color = Obsidian.glow.withValues(alpha: 0.55)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
     );
     canvas.save();
@@ -347,7 +347,7 @@ class _BarPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.15)
+        ..color = Colors.white.withValues(alpha: 0.22)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.restore();
@@ -428,7 +428,7 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Color.lerp(Obsidian.muted, Colors.white, near)!;
     final t = Curves.easeOut.transform(near);
-    final size = 23 - t;
+    final size = 25 - 2 * t;
     // Keep labels on the arc while the selected icon rises into the orb.
     final iconMid = arc + 29 + (23 - 29) * t;
     final nameMid = arc + 50 + 3 * t;
