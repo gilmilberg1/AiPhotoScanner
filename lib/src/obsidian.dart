@@ -7,6 +7,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'baked.dart';
+
 import 'pebble_shapes.dart';
 
 class Obsidian {
@@ -196,7 +198,8 @@ class PebbleGlass extends StatelessWidget {
         child: InkWell(onTap: onTap, splashColor: const Color(0x22C5B4E3), child: inside),
       );
     }
-    return CustomPaint(
+    return BakedPaint(
+      margin: 48,
       painter: _PebbleBack(pebble, glow, halo, clear),
       foregroundPainter: _PebbleRim(pebble, clear),
       child: ClipPath(clipper: _PebbleClip(pebble), child: inside),
@@ -421,7 +424,8 @@ class FlowDayHeading extends StatelessWidget {
     final tp = TextPainter(text: span, textDirection: TextDirection.rtl)..layout();
     return SizedBox(
       height: height,
-      child: CustomPaint(
+      child: BakedPaint(
+        margin: 24,
         painter: _HeadingFlow(nameWidth: tp.width, first: first, fromMemories: fromMemories),
         child: Stack(
           clipBehavior: Clip.none,

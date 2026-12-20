@@ -903,14 +903,17 @@ class _SearchHeader extends SliverPersistentHeaderDelegate {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Keys keep the search box (and its keyboard) alive when the title
+          // goes away as typing starts.
           if (withTitle)
             Positioned(
+              key: const ValueKey('title'),
               top: -shrinkOffset.clamp(0.0, _title),
               left: 0,
               right: 0,
               child: Opacity(opacity: 1 - fold, child: const ScreenTitle('חיפוש')),
             ),
-          Positioned(left: 24, right: 24, bottom: 10, child: box),
+          Positioned(key: const ValueKey('box'), left: 24, right: 24, bottom: 10, child: box),
         ],
       ),
     );

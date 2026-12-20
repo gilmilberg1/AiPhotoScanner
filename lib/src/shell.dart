@@ -2,9 +2,11 @@
 // cleanup), like the photo apps people already know.
 
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+
+import 'baked.dart';
+
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
@@ -189,18 +191,10 @@ class GlassNavBar extends StatelessWidget {
             return Stack(
               clipBehavior: Clip.none,
               children: [
-                // Real frosted glass: what scrolls under the bar is blurred.
+                // The bar's glass is painted, not a live blur of what scrolls
+                // under it, which a simple phone would redo on every frame.
                 Positioned.fill(
-                  child: ClipPath(
-                    clipper: _BarClip(sx),
-                    child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: RepaintBoundary(child: CustomPaint(painter: _BarPainter(sx))),
+                  child: RepaintBoundary(child: BakedPaint(margin: 40, painter: _BarPainter(sx))),
                 ),
                 for (var i = 0; i < items.length; i++)
                   Positioned(
@@ -223,27 +217,6 @@ class GlassNavBar extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BarClip extends CustomClipper<Path> {
-  const _BarClip(this.sx);
-  final double sx;
-
-  @override
-  Path getClip(Size size) {
-    final w = size.width;
-    final p = Path()..moveTo(0, _BarPainter.rimY(0, w, sx));
-    for (var x = 4.0; x <= w; x += 4) {
-      p.lineTo(x, _BarPainter.rimY(x, w, sx));
-    }
-    return p
-      ..lineTo(w, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-  }
-
-  @override
-  bool shouldReclip(_BarClip old) => old.sx != sx;
 }
 
 /// The bar: dark frosted glass from edge to edge, its top a smooth arc
@@ -291,7 +264,7 @@ class _BarPainter extends CustomPainter {
         ..color = Obsidian.glow.withValues(alpha: 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xB90F0E16));
+    canvas.drawPath(body, Paint()..color = const Color(0xF20F0E16));
     canvas.drawPath(
       body,
       Paint()

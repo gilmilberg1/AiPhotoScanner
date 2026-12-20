@@ -190,6 +190,15 @@ void main() {
     }
     await tester.tap(find.text('חיפוש'));
     await tester.pump(const Duration(milliseconds: 100));
+    // Typing the first letter keeps the field and the keyboard open (1.5.31 lost them).
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'מ');
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
     await tester.enterText(find.byType(TextField), 'ים בקיץ שעבר');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     for (var i = 0; i < 5; i++) {

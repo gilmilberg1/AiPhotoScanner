@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'baked.dart';
+
 import 'about.dart';
 import 'collage.dart';
 import 'format.dart';
@@ -470,7 +472,7 @@ class _Header extends StatelessWidget {
                 children: [
                   const Positioned(right: -80, top: -90, width: 300, height: 220, child: Ambience(radius: 0.5)),
                   Positioned.fill(
-                    child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
+                    child: BakedPaint(margin: 24, painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
                   Positioned(right: w * .045, top: 8, width: w * .25, child: const _Menu()),
                   if (zoomable) ...[

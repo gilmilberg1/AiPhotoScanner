@@ -9,6 +9,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'baked.dart';
+
 import 'native.dart';
 import 'thumbs.dart';
 
@@ -363,7 +365,8 @@ class Glass extends StatelessWidget {
       );
     }
     return RepaintBoundary(
-      child: CustomPaint(
+      child: BakedPaint(
+        margin: 56,
         painter: _GlassBack(shape, glow, tint),
         foregroundPainter: _GlassRim(shape, rim),
         child: ClipPath(clipper: _BlobClipper(shape), child: inside),

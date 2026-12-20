@@ -6,6 +6,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'baked.dart';
+
 import 'format.dart';
 import 'grid.dart';
 import 'model.dart';
@@ -153,7 +155,8 @@ class _Block extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
+    return BakedPaint(
+      margin: 12,
       painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
       child: LayoutBuilder(
         builder: (context, box) {
