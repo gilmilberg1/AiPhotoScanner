@@ -148,7 +148,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
 /// The bottom bar: a solid arched panel of dark glass with a glowing rim.
 /// One round bubble marks the open place; its top is the rim itself, which
 /// rises around it, and it slides along the arch from place to place.
-/// From the right: photos, search, people, cleanup.
+/// From the left: photos, search, people, cleanup.
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.index, required this.onTap});
   final int index;
@@ -183,8 +183,8 @@ class GlassNavBar extends StatelessWidget {
             final w = box.maxWidth;
             final k = w / 360;
             final slot = _slot * k;
-            // From the right, as Hebrew reads: tab centres measured from the design.
-            double xOf(double i) => w - (_first + _slot * i) * k;
+            // Physical positions in the reference, independent of RTL text direction.
+            double xOf(double i) => (_first + _slot * i) * k;
             final sx = xOf(at);
             return Stack(
               clipBehavior: Clip.none,
@@ -256,12 +256,12 @@ class _BarPainter extends CustomPainter {
   /// Where the orb is, across.
   final double sx;
 
-  static const _r = 22.0, _bump = 6.0;
+  static const _r = 22.0, _bump = 2.0;
 
   /// The height of the arc at [x] (without the orb), measured from the design.
   static double archY(double x, double w) {
     final t = (x / w) * 2 - 1;
-    return 1 + 23.7 * t * t;
+    return 1 + 30 * t * t;
   }
 
   static double bubbleCenterY(double x, double w) => archY(x, w) + 21;
@@ -291,14 +291,14 @@ class _BarPainter extends CustomPainter {
         ..color = Obsidian.glow.withValues(alpha: 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xC715131C));
+    canvas.drawPath(body, Paint()..color = const Color(0xDC111117));
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x26C5B4E3), Color(0x00C5B4E3)],
+          colors: [Color(0x0EC5B4E3), Color(0x00C5B4E3)],
           stops: [0, 0.6],
         ).createShader(r),
     );
@@ -330,7 +330,7 @@ class _BarPainter extends CustomPainter {
         ..shader = const RadialGradient(
           center: Alignment(-0.3, -0.45),
           radius: 1.05,
-          colors: [Color(0xD9E2D7F4), Color(0xB3A790D8), Color(0x996C57A6)],
+          colors: [Color(0xCCB599E0), Color(0xB37C62AA), Color(0x995A428A)],
           stops: [0, 0.55, 1],
         ).createShader(box),
     );
@@ -347,7 +347,7 @@ class _BarPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.32)
+        ..color = Colors.white.withValues(alpha: 0.15)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.restore();
@@ -361,7 +361,7 @@ class _BarPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.95),
+            Colors.white.withValues(alpha: 0.63),
             Obsidian.lavender.withValues(alpha: 0.55),
             Obsidian.lavender.withValues(alpha: 0.08),
           ],
@@ -374,11 +374,11 @@ class _BarPainter extends CustomPainter {
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
+        ..strokeWidth = 5
         ..shader = LinearGradient(
           colors: [
             Obsidian.glow.withValues(alpha: 0),
-            Obsidian.glow.withValues(alpha: 0.5),
+            Obsidian.glow.withValues(alpha: 0.78),
             Obsidian.glow.withValues(alpha: 0),
           ],
         ).createShader(r)
@@ -388,7 +388,7 @@ class _BarPainter extends CustomPainter {
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
+        ..strokeWidth = 1.55
         ..shader = LinearGradient(
           colors: [
             Obsidian.lavender.withValues(alpha: 0.05),
@@ -406,16 +406,6 @@ class _BarPainter extends CustomPainter {
         ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)])
             .createShader(Rect.fromCircle(center: c, radius: _r * 1.6)),
     );
-    // The small glowing dot under the open tab's name.
-    final dot = Offset(sx, archY(sx, w) + 66.5);
-    canvas.drawCircle(
-      dot,
-      4,
-      Paint()
-        ..color = Obsidian.glow.withValues(alpha: 0.7)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
-    );
-    canvas.drawCircle(dot, 1.5, Paint()..color = Obsidian.text);
   }
 
   @override
@@ -438,11 +428,10 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Color.lerp(Obsidian.muted, Colors.white, near)!;
     final t = Curves.easeOut.transform(near);
-    final size = 26 - 2 * t;
-    // Measured from the design: icons 30.7 under the arc (21 in the orb),
-    // names 51.6 under it (54.4 for the open tab).
-    final iconMid = arc + 30.7 + (21 - 30.7) * t;
-    final nameMid = arc + 51.6 + 2.8 * t;
+    final size = 23 - t;
+    // Keep labels on the arc while the selected icon rises into the orb.
+    final iconMid = arc + 29 + (23 - 29) * t;
+    final nameMid = arc + 50 + 3 * t;
     return Semantics(
       button: true,
       selected: near > 0.5,
@@ -461,7 +450,7 @@ class _NavItem extends StatelessWidget {
                 label,
                 style: TextStyle(
                   fontFamily: 'Heebo',
-                  fontSize: 13,
+                  fontSize: 11,
                   height: 1.35,
                   fontWeight: near > 0.5 ? FontWeight.w700 : FontWeight.w400,
                   color: Color.lerp(Obsidian.muted, Obsidian.text, near),

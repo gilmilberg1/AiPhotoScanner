@@ -187,7 +187,7 @@ class _Menu extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = model;
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert_rounded, color: Obsidian.muted, size: 20),
+      padding: EdgeInsets.zero,
       tooltip: 'עוד',
       onSelected: (v) {
         switch (v) {
@@ -223,6 +223,25 @@ class _Menu extends StatelessWidget {
           child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),
         ),
       ],
+      child: const SizedBox(
+        height: 48,
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              'תמונות',
+              style: TextStyle(
+                fontFamily: 'Heebo',
+                fontSize: 25,
+                height: 1.15,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                shadows: [Shadow(color: Color(0xB69F8CD4), blurRadius: 20)],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -398,34 +417,49 @@ class _Header extends StatelessWidget {
           builder: (context, box) {
             final w = box.maxWidth;
             final nodes = _nodes(w);
-            Widget label(int i, String text, {bool above = false}) {
+            Widget label(int i, String text, VoidCallback onTap) {
               final c = nodes[i];
               final on = i == active;
+              final left = i == 0 ? 0.0 : (nodes[i - 1].dx + c.dx) / 2;
+              final right = i == 3 ? c.dx + 25 : (c.dx + nodes[i + 1].dx) / 2;
               return Positioned(
-                left: c.dx - 34,
-                width: 68,
-                top: above ? c.dy - 23 : c.dy + 8.5,
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Heebo',
-                    fontSize: 12.5,
-                    fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                    color: on ? Obsidian.text : Obsidian.muted,
+                left: left,
+                width: right - left,
+                top: 16,
+                bottom: 0,
+                child: Semantics(
+                  button: true,
+                  selected: on,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          left: c.dx - left - 20,
+                          width: 40,
+                          top: c.dy - 16 + (i == 0 ? -23 : 7),
+                          child: Transform.rotate(
+                            angle: const [0.0, 0.12, -0.1, -0.32][i],
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                text,
+                                style: TextStyle(
+                                  fontFamily: 'Heebo',
+                                  fontSize: 10.5,
+                                  fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+                                  color: on ? Obsidian.text : Obsidian.muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              );
-            }
-
-            Widget tap(int i, VoidCallback f) {
-              final c = nodes[i];
-              return Positioned(
-                left: c.dx - 30,
-                top: c.dy - 28,
-                width: 60,
-                height: 58,
-                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: f),
               );
             }
 
@@ -438,33 +472,13 @@ class _Header extends StatelessWidget {
                   Positioned.fill(
                     child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
-                  const Positioned(
-                    right: 21.7,
-                    top: 17,
-                    child: Text(
-                      'תמונות',
-                      style: TextStyle(
-                        fontFamily: 'Heebo',
-                        fontSize: 26,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                        color: Obsidian.text,
-                        letterSpacing: 0.2,
-                        shadows: [Shadow(color: Color(0x66A890D8), blurRadius: 18)],
-                      ),
-                    ),
-                  ),
+                  Positioned(right: 22, top: 8, width: w * .25, child: const _Menu()),
                   if (zoomable) ...[
-                    label(0, 'עכשיו', above: true),
-                    label(1, 'היום'),
-                    label(2, 'החודש'),
-                    label(3, 'שנים'),
-                    tap(0, onNow),
-                    tap(1, () => onLevel(2)),
-                    tap(2, () => onLevel(1)),
-                    tap(3, () => onLevel(0)),
+                    label(0, 'עכשיו', onNow),
+                    label(1, 'היום', () => onLevel(2)),
+                    label(2, 'החודש', () => onLevel(1)),
+                    label(3, 'שנים', () => onLevel(0)),
                   ],
-                  const Positioned(right: 2, top: 40, child: Opacity(opacity: 0.35, child: _Menu())),
                 ],
               ),
             );
@@ -502,41 +516,49 @@ class _TimeLine extends CustomPainter {
         ).createShader(r)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
-    // The ribbon itself: 3px, smooth, brightest at the title.
+    // Feather the ribbon into the light behind the title.
     canvas.drawPath(
       p,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+        ..strokeWidth = 2.1
         ..strokeCap = StrokeCap.round
         ..shader = LinearGradient(
           colors: [
             Obsidian.lavender.withValues(alpha: 0.12),
             Obsidian.lavender.withValues(alpha: 0.55),
             Obsidian.lavender.withValues(alpha: 0.95),
-            const Color(0xFFF4F1EC),
+            const Color(0x00F4F1EC),
           ],
           stops: const [0, 0.35, 0.72, 1],
         ).createShader(r),
     );
     // Where the ribbon meets the title, the light opens up, soft and wide.
-    final end = Offset(w * 0.69, 31);
-    final flare = Rect.fromCenter(center: end.translate(-10, 2), width: w * 0.34, height: 26);
     canvas.save();
-    canvas.translate(end.dx, end.dy);
-    canvas.rotate(-0.15);
-    canvas.translate(-end.dx, -end.dy);
+    canvas.translate(w * .71, 31);
+    canvas.rotate(-.1);
+    canvas.scale(w / 110, 1);
+    final flare = Rect.fromCircle(center: Offset.zero, radius: 24);
     canvas.drawOval(
       flare,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [Obsidian.lavender.withValues(alpha: 0.4), Obsidian.glow.withValues(alpha: 0)],
-        ).createShader(flare),
+      Paint()..shader = const RadialGradient(colors: [Color(0x66B5A1F5), Color(0x00A890D8)]).createShader(flare),
     );
     canvas.restore();
+    for (final dy in [-12.0, 10.0]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(w * .45, 49)
+          ..cubicTo(w * .55, 44, w * .61, 31 + dy, w * .72, 31 + dy),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2
+          ..shader = const LinearGradient(colors: [Color(0x00E4DFFF), Color(0x32E4DFFF), Color(0x00E4DFFF)])
+              .createShader(Rect.fromLTRB(w * .45, 0, w * .72, 60)),
+      );
+    }
     // A small curved arrow from "now", down and round to "today".
     final now = nodes[0], today = nodes[1];
-    final tip = Offset(today.dx - 22, today.dy + 16);
+    final tip = Offset(today.dx - 16, today.dy + 12);
     final arrow = Path()
       ..moveTo(now.dx - 2, now.dy + 7)
       ..cubicTo(now.dx - 6, now.dy + 18, now.dx + 4, tip.dy + 1, tip.dx, tip.dy);
@@ -584,10 +606,10 @@ class _TimeLine extends CustomPainter {
             ..color = Obsidian.glow.withValues(alpha: 0.5)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
         );
-        canvas.drawCircle(c, 6, Paint()..color = Obsidian.lavender);
+        canvas.drawCircle(c, 4, Paint()..color = Obsidian.lavender);
         canvas.drawCircle(c, 2.5, Paint()..color = Obsidian.text);
       } else {
-        canvas.drawCircle(c, 3.6, Paint()..color = i == 0 ? Obsidian.muted : Obsidian.lavender.withValues(alpha: 0.85));
+        canvas.drawCircle(c, 2.9, Paint()..color = i == 0 ? Obsidian.muted : Obsidian.lavender.withValues(alpha: 0.85));
       }
     }
   }

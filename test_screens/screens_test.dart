@@ -78,6 +78,11 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   final now = DateTime.now();
   // 1-12 in the last weeks, then a year, two and three years back.
   int dateOf(int i) {
+    // Keep the reference collage at three photos then four, even near midnight.
+    if (mockup && i <= 7) {
+      final day = now.subtract(Duration(days: i <= 3 ? 0 : 3));
+      return DateTime(day.year, day.month, day.day, 20 - i, 12).millisecondsSinceEpoch;
+    }
     if (i <= 12) return now.subtract(Duration(days: (i ~/ 4) * 3, hours: i)).millisecondsSinceEpoch;
     final back = i <= 18 ? 1 : (i <= 24 ? 2 : 3);
     final spreadDays = i <= 18 ? (i - 13) ~/ 2 : (i <= 24 ? (i - 19) * 20 : (i - 25) ~/ 3);
@@ -282,6 +287,20 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
+  if (mockup) {
+    final bar = find.byType(GlassNavBar);
+    final centers = [
+      for (final tab in ['תמונות', 'חיפוש', 'אנשים', 'ניקוי'])
+        tester.getCenter(find.descendant(of: bar, matching: find.text(tab))).dx,
+    ];
+    expect(centers, orderedEquals(centers.toList()..sort()));
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.padding = const FakeViewPadding(top: 56, bottom: 48);
+    await shot('01-photos-720x1600');
+    tester.view.physicalSize = const Size(720, 1632);
+    tester.view.padding = const FakeViewPadding(top: 80);
+    await settle(2);
+  }
   // Long press and drag: selection.
   final g = await tester.startGesture(tester.getCenter(find.byType(PhotoTile).at(0)));
   await tester.pump(const Duration(milliseconds: 600));

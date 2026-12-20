@@ -139,7 +139,7 @@ class _MemoryBlob extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PebbleGlass(
     pebble: pebble,
-    glow: big ? 0.42 : 0.12,
+    glow: big ? 0.32 : 0.25,
     halo: big ? 14 : 10,
     clear: !big,
     onTap: item.onTap,
@@ -147,7 +147,7 @@ class _MemoryBlob extends StatelessWidget {
     child: Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 27 : 23),
+        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 30 : 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -157,8 +157,8 @@ class _MemoryBlob extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'Heebo',
-                fontSize: big ? 22 : 9.5,
-                fontWeight: big ? FontWeight.w800 : FontWeight.w500,
+                fontSize: big ? 21 : 9,
+                fontWeight: big ? FontWeight.w700 : FontWeight.w400,
                 color: Obsidian.text,
                 height: 1.15,
                 shadows: const [Shadow(color: Color(0xCC07070A), blurRadius: 12)],
@@ -167,7 +167,7 @@ class _MemoryBlob extends StatelessWidget {
             if (item.pill != null) ...[
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: const Color(0xD9E4DAF3),
                   borderRadius: BorderRadius.circular(20),
@@ -177,7 +177,7 @@ class _MemoryBlob extends StatelessWidget {
                   item.pill!,
                   style: const TextStyle(
                     fontFamily: 'Heebo',
-                    fontSize: 9,
+                    fontSize: 8.5,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF231A33),
                   ),

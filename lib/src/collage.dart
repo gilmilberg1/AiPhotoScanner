@@ -30,8 +30,8 @@ class _Template {
 // corner, then a big one with three around it and captions beside them.
 const _three = _Template(150.8, [
   _Spot(23.7, 2.8, 207.9, 139.5, 0),
-  _Spot(217.3, 22.6, 92.8, 66.3, 0.055),
-  _Spot(196.8, 96.3, 82.3, 57.2, -0.035),
+  _Spot(217.3, 22.6, 92.8, 66.3, 0.079),
+  _Spot(196.8, 96.3, 82.3, 57.2, -0.082),
 ]);
 const _four = _Template(182, [
   _Spot(23.7, 2, 150, 100.5, 0),
@@ -149,7 +149,7 @@ class _Block extends StatelessWidget {
   final bool last, fadeIn, afterHook;
   final int seed;
 
-  static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 11, color: Obsidian.muted, height: 1.35);
+  static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
   @override
   Widget build(BuildContext context) {
@@ -177,7 +177,7 @@ class _Block extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(9),
                       boxShadow: const [
-                        BoxShadow(color: Color(0xCC000000), blurRadius: 16, offset: Offset(0, 7)),
+                        BoxShadow(color: Color(0x64000000), blurRadius: 10, offset: Offset(0, 3)),
                         BoxShadow(color: Color(0x1AA890D8), blurRadius: 14),
                       ],
                     ),

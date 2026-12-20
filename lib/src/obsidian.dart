@@ -214,8 +214,8 @@ class _PebbleBack extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (glow <= 0) return;
     final path = pebble.path(size);
-    // A soft halo around the glass: lavender, or for clear glass a faint white.
-    final c = clear ? const Color(0xFFF4F1EC) : Obsidian.glow;
+    // A soft halo around the glass: lavender, or for clear glass a warm reflection.
+    final c = clear ? const Color(0xFFFFCE9F) : Obsidian.glow;
     canvas.drawPath(
       path,
       Paint()
@@ -255,9 +255,9 @@ class _PebbleRim extends CustomPainter {
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 26
-        ..color = rim.withValues(alpha: clear ? 0.2 : 0.24)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+        ..strokeWidth = 18
+        ..color = rim.withValues(alpha: clear ? 0.28 : 0.38)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     // A faint play of colour along the edge.
     canvas.drawPath(
@@ -283,13 +283,25 @@ class _PebbleRim extends CustomPainter {
         ).createShader(r)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8),
     );
-    // The crisp inner rim: 1.5px.
+    // The lower lip catches reflected light from the image.
+    canvas.drawPath(
+      path.shift(Offset(0, -size.height * .035)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..shader = LinearGradient(
+          begin: Alignment.center,
+          end: Alignment.bottomCenter,
+          colors: [rim.withValues(alpha: 0), rim.withValues(alpha: .44)],
+        ).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
+    );
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
-        ..color = rim.withValues(alpha: clear ? 0.6 : 0.62),
+        ..color = rim.withValues(alpha: clear ? 0.35 : 0.48),
     );
     canvas.restore();
   }
@@ -328,7 +340,7 @@ void paintFlow(
       ..shader = LinearGradient(
         begin: begin,
         end: end,
-        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.35)],
+        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.16)],
         stops: stops,
       ).createShader(area)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
@@ -366,10 +378,10 @@ class FlowDayHeading extends StatelessWidget {
     fontFamilyFallback: ['Heebo'],
     fontSize: 20,
     fontWeight: FontWeight.w400,
-    color: Obsidian.lavender,
+    color: Color(0xFFC6BEE4),
     height: 1.0,
     letterSpacing: 0.4,
-    shadows: [Shadow(color: Color(0x88A890D8), blurRadius: 10)],
+    shadows: [Shadow(color: Color(0x33A890D8), blurRadius: 10)],
   );
 
   /// The hand font draws its numbers like Hebrew letters (17 reads as דו),
@@ -399,7 +411,7 @@ class FlowDayHeading extends StatelessWidget {
               right: nameRight,
               top: nameMid - tp.height / 2 - 1,
               child: Transform(
-                transform: Matrix4.skewX(-0.06),
+                transform: Matrix4.skewX(-0.14),
                 alignment: Alignment.center,
                 child: Text.rich(span, textDirection: TextDirection.rtl),
               ),
@@ -433,7 +445,7 @@ class _HeadingFlow extends CustomPainter {
     final k = w / 360;
     final y = FlowDayHeading.nameMid;
     final right = w - FlowDayHeading.nameRight + 9;
-    final left = w - FlowDayHeading.nameRight - nameWidth - 12;
+    final left = w - FlowDayHeading.nameRight - nameWidth - 8;
     final xr = w - Obsidian.river;
     final area = Rect.fromLTRB(0, -20, w, h + 20);
     if (first) {
@@ -448,7 +460,8 @@ class _HeadingFlow extends CustomPainter {
             Offset(math.max(230.2 * k, left - 40), 31.3),
             Offset(left, y - 0.7),
           ]),
-          area,
+          Rect.fromLTRB(0, -4, w, y),
+          fadeStart: true,
         );
       }
       // From the other side of the name, a hook out and down the right side.
@@ -456,7 +469,7 @@ class _HeadingFlow extends CustomPainter {
         canvas,
         Path()
           ..moveTo(right, y + 2.5)
-          ..cubicTo(right + (xr - right) * 0.75, y + 2.5, xr, y + 9, xr, h + RiverSide.hookDepth),
+          ..cubicTo(right + (xr - right) * 0.65, y + 6, xr, y + 18, xr, h + RiverSide.hookDepth),
         area,
       );
       return;
@@ -467,15 +480,15 @@ class _HeadingFlow extends CustomPainter {
     final tail = through([
       for (final (dx, dy) in const [
         (0.0, 3.5),
-        (-31.0, -3.5),
-        (-63.0, -16.0),
-        (-94.0, -22.4),
-        (-115.0, -19.6),
-        (-136.0, -10.5),
+        (-31.0, -2.5),
+        (-63.0, -12.0),
+        (-94.0, -16.0),
+        (-115.0, -12.5),
+        (-136.0, 1.5),
       ])
         Offset(left + dx * k, y + dy),
     ]);
-    paintFlow(canvas, tail, area, fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
+    paintFlow(canvas, tail, tail.getBounds(), fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
   }
 
   @override
@@ -491,7 +504,7 @@ class RiverSide extends CustomPainter {
   final int seed;
 
   /// How far the first day's hook reaches down into its first group.
-  static const hookDepth = 10.5;
+  static const hookDepth = 22.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -500,7 +513,8 @@ class RiverSide extends CustomPainter {
     final y0 = afterHook ? hookDepth : 0.0;
     final p = Path()
       ..moveTo(xr, y0)
-      ..cubicTo(xr, y0 + (h - y0) * 0.35, xr - 7 * s, h * 0.7, xr - 4, h);
+      ..cubicTo(xr, y0 + 24, xr - 14 * s, h * .49, xr - 12 * s, h * .64)
+      ..cubicTo(xr - 10 * s, h * .79, xr - 4, h * .9, xr - 4, h);
     paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
   }
 
@@ -538,7 +552,7 @@ class _LineIconPainter extends CustomPainter {
     canvas.scale(k);
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 / k
+      ..strokeWidth = 1.2 / k
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color;
@@ -547,7 +561,7 @@ class _LineIconPainter extends CustomPainter {
         // A sun: a circle and eight short rays set between the upright and
         // the level, so they never line up into a cross.
         const c = Offset(12, 12);
-        canvas.drawCircle(c, 4.2, p);
+        canvas.drawCircle(c, 4.8, Paint()..color = color);
         for (var i = 0; i < 8; i++) {
           final a = math.pi / 8 + i * math.pi / 4;
           final d = Offset(math.cos(a), math.sin(a));
