@@ -545,6 +545,17 @@ class SearchTabState extends State<SearchTab> {
           ),
         ),
     ];
+    if (m.mode == Mode.search && m.searchWords.isNotEmpty && !m.selecting && ids.length > 3) {
+      out.add(
+        const SliverToBoxAdapter(
+          child: HintCard(
+            id: 'not_this_many',
+            icon: Icons.thumb_down_alt_outlined,
+            text: 'תמונות שלא שייכות? לחיצה ארוכה וגרירה בוחרת כמה יחד, ואז "לא זה" מסמן את כולן.',
+          ),
+        ),
+      );
+    }
     if (m.message != null) {
       out.add(
         SliverToBoxAdapter(

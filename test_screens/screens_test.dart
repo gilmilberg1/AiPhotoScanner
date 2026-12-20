@@ -343,7 +343,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(4));
   await settle(3);
   await shot('16a-select-search');
-  await tester.tap(find.byTooltip('לא זה'));
+  await tester.tap(find.text('לא זה').first);
   await settle(6);
   await shot('16-correct');
   Navigator.of(tester.element(find.byType(TextField).last)).pop();

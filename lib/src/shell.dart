@@ -356,18 +356,28 @@ class SelectionBar extends StatelessWidget {
         side: BorderSide(color: Color(0x40CDBDFF)),
       ),
       leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
-      title: Text(n == 0 ? 'בחר תמונות' : 'נבחרו ${count(n)}'),
+      titleSpacing: 0,
+      title: Text(n == 0 ? 'בחר' : 'נבחרו ${count(n)}', style: const TextStyle(fontSize: 18)),
       actions: [
         if (action != null)
-          IconButton(
-            tooltip: action.label,
-            icon: Icon(action.icon),
-            onPressed: n == 0
-                ? null
-                : () async {
-                    final picked = m.selected.toList();
-                    if (await action.run(context, picked)) m.endSelecting();
-                  },
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 2),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: Aurora.lilac,
+                backgroundColor: const Color(0x22CDBDFF),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              icon: Icon(action.icon, size: 18),
+              label: Text(action.label),
+              onPressed: n == 0
+                  ? null
+                  : () async {
+                      final picked = m.selected.toList();
+                      if (await action.run(context, picked)) m.endSelecting();
+                    },
+            ),
           ),
         IconButton(
           tooltip: 'שתף',

@@ -11,9 +11,11 @@
 // downloaded. Otherwise the translator's text is used and the glossary words
 // it recognised are added as a second prompt.
 
+import 'hebrew_dictionary.dart';
+
 /// Result of looking up a Hebrew query in the glossary.
 class GlossaryMatch {
-  const GlossaryMatch(this.english, this.complete);
+  const GlossaryMatch(this.english, this.complete, [this.parts = const []]);
 
   /// English phrase built from the words found, in query order. Empty when
   /// nothing was found.
@@ -21,6 +23,10 @@ class GlossaryMatch {
 
   /// True when every meaningful word of the query was found.
   final bool complete;
+
+  /// Each meaningful word or phrase in order: its Hebrew, and its English
+  /// when the dictionary knows it.
+  final List<(String, String?)> parts;
 }
 
 final _hebrewChars = RegExp(r'[\u0590-\u05ff\ufb1d-\ufb4f]');
@@ -311,38 +317,125 @@ const _words = <String, String>{
 /// Prefix letters that Hebrew attaches to words (and, the, in, to, from...).
 const _prefixes = ['ו', 'ה', 'ב', 'ל', 'מ', 'ש', 'כ'];
 
+String? _known(String w) => _words[w] ?? dictionaryWords[w];
+
+/// The singular forms a plural or feminine form may come from.
+Iterable<String> _stems(String w) sync* {
+  if (w.length > 4 && (w.endsWith('ים') || w.endsWith('ות'))) {
+    final base = w.substring(0, w.length - 2);
+    yield base;
+    yield '$baseה';
+    if (w.endsWith('ות')) yield '$baseת';
+  }
+  if (w.length > 3 && (w.endsWith('ה') || w.endsWith('ת'))) yield w.substring(0, w.length - 1);
+}
+
 String? _lookupWord(String word) {
-  final direct = _words[word];
+  final direct = _known(word);
   if (direct != null) return direct;
   // Strip up to two attached prefixes, e.g. "והפרלינים", "בקופסה".
+  final tries = [word];
   var w = word;
   for (var i = 0; i < 2 && w.length > 2; i++) {
     if (!_prefixes.contains(w[0])) break;
     w = w.substring(1);
-    final hit = _words[w];
+    final hit = _known(w);
     if (hit != null) return hit;
+    tries.add(w);
+  }
+  // Then plural and feminine forms of a known word.
+  for (final t in tries) {
+    for (final stem in _stems(t)) {
+      final hit = _known(stem);
+      if (hit != null) return hit;
+    }
   }
   return null;
 }
 
 String? _lookupPhrase(List<String> words) {
+  String? known(String p) => _phrases[p] ?? dictionaryPhrases[p];
   final phrase = words.join(' ');
-  final direct = _phrases[phrase];
+  final direct = known(phrase);
   if (direct != null) return direct;
   final first = words.first;
   if (first.length > 2 && _prefixes.contains(first[0])) {
-    return _phrases[[first.substring(1), ...words.skip(1)].join(' ')];
+    final hit = known([first.substring(1), ...words.skip(1)].join(' '));
+    if (hit != null) return hit;
+    if (first.length > 3 && _prefixes.contains(first[1])) {
+      return known([first.substring(2), ...words.skip(1)].join(' '));
+    }
   }
   return null;
 }
 
+const _living = {
+  'baby',
+  'baby girl',
+  'babies',
+  'child',
+  'children',
+  'boy',
+  'girl',
+  'man',
+  'woman',
+  'person',
+  'dog',
+  'cat',
+  'puppy',
+  'kitten',
+  'grandfather',
+  'grandmother',
+  'mother',
+  'father',
+  'toddler',
+  'son',
+  'daughter',
+  'little boy',
+  'little girl',
+};
+
+const _positions = {
+  'on',
+  'next to',
+  'inside',
+  'above',
+  'under',
+  'beside',
+  'in front of',
+  'below',
+  'behind',
+  'between',
+  'around',
+};
+
+const _colours = {
+  'white',
+  'black',
+  'red',
+  'pink',
+  'blue',
+  'green',
+  'yellow',
+  'purple',
+  'orange',
+  'brown',
+  'grey',
+  'gold',
+  'golden',
+  'silver',
+  'dark',
+  'big',
+  'small',
+};
+
+bool _describes(String english) => _colours.contains(english) || dictionaryAdjectives.contains(english);
+
 /// Looks the query up in the glossary.
 GlossaryMatch glossary(String query) {
-  final words = _plain(query)
-      .split(RegExp(r'[\s,.;:!?()\-–/]+'))
-      .where((w) => w.isNotEmpty)
-      .toList();
+  final words = _plain(query).split(RegExp(r'[\s,.;:!?()\-–/]+')).where((w) => w.isNotEmpty).toList();
   final out = <String>[];
+  final parts = <(String, String?)>[];
   var missing = false;
   var meaningful = 0;
   var i = 0;
@@ -350,7 +443,7 @@ GlossaryMatch glossary(String query) {
     // Longest phrase first (three words, then two).
     String? hit;
     var used = 1;
-    for (final n in [3, 2]) {
+    for (final n in [4, 3, 2]) {
       if (i + n <= words.length) {
         hit = _lookupPhrase(words.sublist(i, i + n));
         if (hit != null) {
@@ -369,34 +462,33 @@ GlossaryMatch glossary(String query) {
       hit = word;
     }
     hit ??= _lookupWord(word);
+    // "ישן" is "old" for things and "sleeping" for people and animals.
+    if (hit == 'old' && out.isNotEmpty && _living.contains(out.last) && (word == 'ישן' || word == 'ישנה')) {
+      hit = 'sleeping';
+    }
     meaningful++;
+    parts.add((words.sublist(i, i + used).join(' '), hit));
     if (hit == null) {
       missing = true;
     } else if (out.isEmpty || out.last != hit) {
-      out.add(hit);
+      // Hebrew puts the describing word after the thing ("כלב שחור"),
+      // English before it ("black dog").
+      if (out.isNotEmpty && _describes(hit) && !_describes(out.last) && !_positions.contains(out.last)) {
+        out.insert(out.length - 1, hit);
+      } else {
+        out.add(hit);
+      }
     }
     i += used;
   }
   // Drop a position word left dangling at either end.
-  const positions = {
-    'on',
-    'next to',
-    'inside',
-    'above',
-    'under',
-    'beside',
-    'in front of',
-  };
-  while (out.isNotEmpty && positions.contains(out.first)) {
+  while (out.isNotEmpty && _positions.contains(out.first)) {
     out.removeAt(0);
   }
-  while (out.isNotEmpty && positions.contains(out.last)) {
+  while (out.isNotEmpty && _positions.contains(out.last)) {
     out.removeLast();
   }
-  return GlossaryMatch(
-    out.join(' '),
-    !missing && meaningful > 0 && out.isNotEmpty,
-  );
+  return GlossaryMatch(out.join(' '), !missing && meaningful > 0 && out.isNotEmpty, parts);
 }
 
 /// The CLIP prompts for an English description. CLIP was trained on photo
