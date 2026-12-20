@@ -2,11 +2,88 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/src/family.dart';
+import 'package:photosearch/src/nasi.dart';
 import 'package:photosearch/src/family_map.dart';
 import 'package:photosearch/src/family_view.dart';
 import 'package:photosearch/src/people.dart';
 
 void main() {
+  testWidgets('designation survives remount, follows zoom, links new people and leaves family intact', (tester) async {
+    const channel = MethodChannel('photosearch');
+    final raw = const Family(me: 'p1').encode();
+    final prefs = {Family.key: raw};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
+      if (c.method == 'getPref') return prefs[c.arguments['key']];
+      if (c.method == 'setPref') prefs[c.arguments['key']] = c.arguments['value'];
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    String? opened;
+    Future<void> show(int n) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FamilyView(
+              people: [
+                for (int i = 1; i <= n; i++)
+                  PersonInfo(id: 'p$i', name: 'Name$i', count: 1, cover: FaceRef(i, []), photos: [i]),
+              ],
+              open: (a) => opened = a.id,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> finish() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await show(2);
+    await tester.longPress(find.text('Name2'));
+    await finish();
+    await tester.tap(find.text('הגדרה כנשיא הדור'));
+    await finish();
+    expect(prefs[nasiKey], 'p2');
+    await tester.pumpWidget(const SizedBox());
+    await show(2);
+    expect(find.text('נשיא הדור'), findsOneWidget);
+    await tester.tap(find.text('נשיא הדור'));
+    expect(opened, 'p2');
+    await show(3);
+    NasiLight rays() =>
+        tester.widget<CustomPaint>(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is NasiLight)).painter
+            as NasiLight;
+    expect(rays().map.points.keys, unorderedEquals(['p1', 'p3']));
+    final portrait = find.byKey(const ValueKey('nasi-wave'));
+    final start = tester.getCenter(portrait);
+    await tester.tap(portrait);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(rays().wave.value, greaterThan(0));
+    await tester.tap(find.text('Name3'));
+    await finish();
+    expect(rays().focus, 'p3');
+    final before = rays().endpoint('p3');
+    rays().camera.value = Matrix4.identity()
+      ..translateByDouble(3, 4, 0, 1)
+      ..scaleByDouble(1.2, 1.2, 1, 1);
+    await tester.pump();
+    expect(rays().endpoint('p3').dx, closeTo(before.dx * 1.2 + 3, .001));
+    expect(tester.getCenter(portrait), start);
+    await tester.longPress(portrait);
+    await finish();
+    await tester.tap(find.text('הסרת הסימון ״נשיא הדור״'));
+    await finish();
+    expect(prefs[Family.key], raw);
+    expect(prefs[nasiKey], '');
+    expect(find.text('Name2'), findsOneWidget);
+  });
   test('explicit facts, optional parentage and stable refusals', () {
     final f = Family.decode('{"me":"me","ties":[]}')
         .edit('me', 'bro', Kin.sibling)
