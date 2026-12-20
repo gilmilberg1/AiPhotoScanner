@@ -53,6 +53,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   static const _swipe = 50.0, _flick = 450.0;
 
   final _fingers = <int>{};
+
+  /// Screens made so far. A screen is first made when it comes into view, so
+  /// opening the app loads the photos screen alone; once made it is kept.
+  final _seen = <int>{0};
   bool _dragging = false;
   double _dragFrom = 0;
 
@@ -148,7 +152,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   /// Opens the search tab and searches for [text].
   void searchFor(String text) {
     go(1);
-    _search.currentState?.searchFor(text);
+    final s = _search.currentState;
+    if (s != null) {
+      s.searchFor(text);
+      return;
+    }
+    // The search screen is made in the next frame.
+    setState(() => _seen.add(1));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _search.currentState?.searchFor(text));
   }
 
   /// The four screens side by side. Each is drawn on its own layer, so a
@@ -174,22 +185,28 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
               builder: (context, _) {
                 final at = _pos.value;
                 final dir = _dir(context);
+                for (var i = 0; i < pages.length; i++) {
+                  if ((at - i).abs() < 1) _seen.add(i);
+                }
                 return Stack(
                   children: [
                     for (var i = 0; i < pages.length; i++)
-                      Positioned.fill(
-                        child: Visibility(
-                          visible: (at - i).abs() < 1,
-                          maintainState: true,
-                          child: Transform.translate(
-                            offset: Offset(dir * (i - at) * w, 0),
-                            child: HeroMode(
-                              enabled: i == tab,
-                              child: RepaintBoundary(child: pages[i]),
+                      if (!_seen.contains(i))
+                        const SizedBox.shrink()
+                      else
+                        Positioned.fill(
+                          child: Visibility(
+                            visible: (at - i).abs() < 1,
+                            maintainState: true,
+                            child: Transform.translate(
+                              offset: Offset(dir * (i - at) * w, 0),
+                              child: HeroMode(
+                                enabled: i == tab,
+                                child: RepaintBoundary(child: pages[i]),
+                              ),
                             ),
                           ),
                         ),
-                      ),
                   ],
                 );
               },

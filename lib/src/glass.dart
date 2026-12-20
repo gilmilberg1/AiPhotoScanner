@@ -861,6 +861,11 @@ class _BigPhotoState extends State<BigPhoto> {
   static final _cache = LinkedHashMap<int, Uint8List>();
   static final _loading = <int, Future<Uint8List?>>{};
   Uint8List? _bytes;
+  ThumbRequest? _req;
+
+  /// Up to 640 px the phone's stored 512 px thumbnail is sharp enough, and it
+  /// comes in a few milliseconds; only bigger asks decode the original.
+  bool get _small => widget.max <= 640;
 
   @override
   void initState() {
@@ -872,13 +877,29 @@ class _BigPhotoState extends State<BigPhoto> {
   void didUpdateWidget(BigPhoto old) {
     super.didUpdateWidget(old);
     if (old.id != widget.id) {
+      _req?.cancelled = true;
       _bytes = null;
       _load();
     }
   }
 
+  @override
+  void dispose() {
+    _req?.cancelled = true;
+    super.dispose();
+  }
+
   void _load() {
     final id = widget.id;
+    if (_small) {
+      _bytes = ThumbCache.large.peek(id);
+      if (_bytes != null) return;
+      final req = _req = ThumbCache.large.request(id);
+      req.completer.future.then((b) {
+        if (mounted && widget.id == id && b != null) setState(() => _bytes = b);
+      });
+      return;
+    }
     _bytes = _cache[id];
     if (_bytes != null) return;
     final f = _loading[id] ??= Native.image(id, widget.max).catchError((_) => null).then((b) {

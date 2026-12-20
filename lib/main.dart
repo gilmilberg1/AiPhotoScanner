@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'src/native.dart';
 import 'src/shell.dart';
 import 'src/model.dart';
 import 'src/ui.dart';
@@ -50,6 +51,18 @@ class PhotoSearchApp extends StatelessWidget {
         darkTheme: appTheme(Brightness.dark),
         themeMode: ThemeMode.dark,
         home: const AppShell(),
+        // Every touch and scroll, on any screen, lets background work wait.
+        builder: (context, child) => Listener(
+          onPointerDown: (_) => Native.touched(),
+          onPointerMove: (_) => Native.touched(),
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (_) {
+              Native.touched();
+              return false;
+            },
+            child: child!,
+          ),
+        ),
       ),
     );
   }

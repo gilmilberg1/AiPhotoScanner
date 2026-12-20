@@ -138,6 +138,9 @@ object Scanner {
             if (running) return
             running = true; stop = false; error = null
         }
+        // Scanning gives way to the screen: lower priority (the model's own
+        // threads, made from this one, inherit it) and a pause while touching.
+        Priority.background()
         val idx = index(ctx)
         try { checkModel(ctx) } catch (_: Exception) {}
         val facts = meta(ctx)
@@ -173,8 +176,10 @@ object Scanner {
             // One thread reads and prepares the next photos while this one runs the model.
             val queue = ArrayBlockingQueue<Item>(3)
             val reader = Thread {
+                Priority.background()
                 for (e in todo) {
                     if (stop) break
+                    Priority.yieldToUser { stop }
                     val vec = needsVector(e)
                     val old = facts.get(e.id)?.takeIf { it.stamp == e.stamp }
                     val wantStats = old?.hasStats != true
@@ -205,6 +210,7 @@ object Scanner {
             var encoded = 0
             var taken = 0
             while (taken < todo.size && !stop) {
+                Priority.yieldToUser { stop }
                 val item = queue.poll(500, TimeUnit.MILLISECONDS) ?: if (reader.isAlive) continue else break
                 taken++
                 val e = item.entry
@@ -286,6 +292,7 @@ object Scanner {
             val times = Videos.frameTimes(v.duration)
             for (k in times.indices) {
                 if (stop) break
+                Priority.yieldToUser { stop }
                 val bmp = try { Videos.frame(ctx, v.id, times[k], 384) } catch (_: Throwable) { null } ?: continue
                 try {
                     buf.rewind()
@@ -316,6 +323,7 @@ object Scanner {
         stop = false
         for (e in todo) {
             if (stop) break
+            Priority.yieldToUser { stop }
             store.put(e.id, e.stamp, Faces.find(ctx, e.id))
             facesDone++
             if (facesDone % 20 == 0) store.flush()

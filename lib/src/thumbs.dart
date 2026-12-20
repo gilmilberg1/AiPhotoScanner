@@ -9,12 +9,18 @@ import 'native.dart';
 /// Grid pictures, cached in memory. Requests are served newest first and at
 /// most a few at a time, so fast scrolling loads what is on screen now.
 class ThumbCache {
-  ThumbCache._();
-  static final instance = ThumbCache._();
+  ThumbCache._(this.size, this._capacity, this._parallel);
 
-  static const size = 256;
-  static const _capacity = 700;
-  static const _parallel = 6;
+  /// Grid squares: the phone's own stored thumbnails, 256 px.
+  static final instance = ThumbCache._(256, 700, 6);
+
+  /// Big tiles and bubbles: the phone's stored 512 px thumbnails, which load
+  /// in a few milliseconds, never a decode of the original photo.
+  static final large = ThumbCache._(512, 150, 3);
+
+  final int size;
+  final int _capacity;
+  final int _parallel;
 
   // ignore: prefer_collection_literals
   final _cache = LinkedHashMap<int, Uint8List>();
@@ -46,19 +52,21 @@ class ThumbCache {
       if (r.cancelled) continue;
       _running++;
       final f = _inFlight[r.id] ??= Native.thumb(r.id, size).catchError((_) => null);
-      f.then((bytes) {
-        _inFlight.remove(r.id);
-        if (bytes != null) {
-          _cache[r.id] = bytes;
-          while (_cache.length > _capacity) {
-            _cache.remove(_cache.keys.first);
-          }
-        }
-        if (!r.completer.isCompleted) r.completer.complete(bytes);
-      }).whenComplete(() {
-        _running--;
-        _pump();
-      });
+      f
+          .then((bytes) {
+            _inFlight.remove(r.id);
+            if (bytes != null) {
+              _cache[r.id] = bytes;
+              while (_cache.length > _capacity) {
+                _cache.remove(_cache.keys.first);
+              }
+            }
+            if (!r.completer.isCompleted) r.completer.complete(bytes);
+          })
+          .whenComplete(() {
+            _running--;
+            _pump();
+          });
     }
   }
 }

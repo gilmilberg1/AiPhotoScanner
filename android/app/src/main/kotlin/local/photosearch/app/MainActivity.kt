@@ -25,6 +25,10 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val io = Executors.newFixedThreadPool(4)
+    /** Thumbnails only, so they never wait behind slower work. */
+    private val thumbPool = Priority.pool(4, "thumbs", android.os.Process.THREAD_PRIORITY_DISPLAY)
+    /** Full pictures for the full-screen view and stories. */
+    private val imagePool = Priority.pool(2, "images", android.os.Process.THREAD_PRIORITY_DEFAULT)
     private val searchPool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
@@ -172,8 +176,9 @@ class MainActivity : FlutterActivity() {
                     mapOf("ids" to LongArray(l.size) { l[it].id }, "dates" to LongArray(l.size) { l[it].date })
                 }
             }
-            "thumb" -> bg(result) { Photos.thumb(ctx, id(call), call.argument<Int>("size") ?: 256) }
-            "image" -> bg(result) { Photos.image(ctx, id(call), call.argument<Int>("max") ?: 2048) }
+            "thumb" -> bg(result, thumbPool) { Photos.thumb(ctx, id(call), call.argument<Int>("size") ?: 256) }
+            "image" -> bg(result, imagePool) { Photos.image(ctx, id(call), call.argument<Int>("max") ?: 2048) }
+            "touched" -> { Priority.touched(); result.success(null) }
             "info" -> bg(result) { Photos.info(ctx, id(call)) }
             "scanState" -> bg(result) { Scanner.state(ctx) }
             "startScan" -> {

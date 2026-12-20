@@ -120,8 +120,11 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     const MethodChannel('photosearch/scan'),
     (call) async => null,
   );
+  final asked = <String, int>{};
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('photosearch'), (call) async {
     final a = call.arguments is Map ? call.arguments as Map : const {};
+    final what = call.method == 'thumb' || call.method == 'image' ? '${call.method}:${a['size'] ?? a['max']}' : call.method;
+    asked[what] = (asked[what] ?? 0) + 1;
     switch (call.method) {
       case 'access':
         return 'full';
@@ -319,6 +322,12 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
+  if (Platform.environment['COUNT_CALLS'] == '1') {
+    // What the first photos screen asks the phone for.
+    // ignore: avoid_print
+    print('CALLS ${asked.entries.where((e) => e.key.startsWith('thumb') || e.key.startsWith('image') || e.key == 'faceCrop' || e.key == 'videoFrame').map((e) => '${e.key}=${e.value}').join(' ')}');
+    return;
+  }
   if (Platform.environment['TAB_FRAMES'] == '1') {
     // Frames of the move from photos to search, every 60 ms.
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));

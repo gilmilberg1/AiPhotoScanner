@@ -155,8 +155,9 @@ object Cleanup {
      * 5,000 photos on a modest phone.
      */
     fun pairs(vecs: FloatArray, n: Int, dim: Int, min: Float, limit: Int = 300_000): IntArray {
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
-        val pool = Executors.newFixedThreadPool(threads)
+        // At most three cores, at background priority, so the screen stays smooth.
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 3)
+        val pool = Priority.pool(threads, "cleanup", android.os.Process.THREAD_PRIORITY_BACKGROUND)
         try {
             val jobs = ArrayList<Future<IntArray>>()
             for (t in 0 until threads) {

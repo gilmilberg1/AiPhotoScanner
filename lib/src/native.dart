@@ -117,6 +117,17 @@ class Native {
   static Future<Uint8List?> image(int id, int max) => _ch.invokeMethod<Uint8List>('image', {'id': id, 'max': max});
   static Future<Map> info(int id) async => await _ch.invokeMethod<Map>('info', {'id': id}) ?? const {};
 
+  static int _lastTouch = 0;
+
+  /// Tells the phone the person is touching or scrolling, so background work
+  /// (the scan, the cleanup check) waits a moment. At most every 300 ms.
+  static void touched() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastTouch < 300) return;
+    _lastTouch = now;
+    _ch.invokeMethod('touched').catchError((_) => null);
+  }
+
   static Future<void> startScan() => _ch.invokeMethod('startScan');
   static Future<void> stopScan() => _ch.invokeMethod('stopScan');
   static Future<ScanState> scanState() async => ScanState.from(await _ch.invokeMethod<Map>('scanState') ?? const {});
