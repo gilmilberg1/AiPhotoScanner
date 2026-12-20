@@ -194,7 +194,7 @@ class GlassNavBar extends StatelessWidget {
                   child: ClipPath(
                     clipper: _BarClip(sx),
                     child: BackdropFilter(
-                      filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -291,7 +291,7 @@ class _BarPainter extends CustomPainter {
         ..color = Obsidian.glow.withValues(alpha: 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xDC111117));
+    canvas.drawPath(body, Paint()..color = const Color(0xB90F0E16));
     canvas.drawPath(
       body,
       Paint()
@@ -303,13 +303,15 @@ class _BarPainter extends CustomPainter {
         ).createShader(r),
     );
     // A soft light in the middle of the arc.
-    final mid = Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w) + 2), width: w * 0.8, height: 40);
+    canvas.save();
+    canvas.translate(w / 2, archY(w / 2, w) + 1);
+    canvas.scale(w / 58, 1);
+    final mid = Rect.fromCircle(center: Offset.zero, radius: 14);
     canvas.drawOval(
       mid,
-      Paint()
-        ..shader = RadialGradient(colors: [Obsidian.glow.withValues(alpha: 0.2), Obsidian.glow.withValues(alpha: 0)])
-            .createShader(mid),
+      Paint()..shader = const RadialGradient(colors: [Color(0x48CCB9FF), Color(0x00A890D8)]).createShader(mid),
     );
+    canvas.restore();
     // The orb of glass: a soft pebble, turned a little, with light on its top rim.
     final c = Offset(sx, bubbleCenterY(sx, w));
     final orb = Pebble.tracedSecondary.path(const Size(43, 46)).shift(const Offset(-21.5, -23));
@@ -330,7 +332,7 @@ class _BarPainter extends CustomPainter {
         ..shader = const RadialGradient(
           center: Alignment(-0.3, -0.45),
           radius: 1.05,
-          colors: [Color(0xCCB599E0), Color(0xB37C62AA), Color(0x995A428A)],
+          colors: [Color(0xCC9B81C9), Color(0xB366518F), Color(0x995A428A)],
           stops: [0, 0.55, 1],
         ).createShader(box),
     );
@@ -347,7 +349,7 @@ class _BarPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.22)
+        ..color = Colors.white.withValues(alpha: 0.12)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.restore();
@@ -388,11 +390,11 @@ class _BarPainter extends CustomPainter {
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.55
+        ..strokeWidth = 1.8
         ..shader = LinearGradient(
           colors: [
             Obsidian.lavender.withValues(alpha: 0.05),
-            Obsidian.lavender.withValues(alpha: 0.9),
+            Obsidian.lavender.withValues(alpha: 1),
             Obsidian.lavender.withValues(alpha: 0.05),
           ],
         ).createShader(r),
@@ -430,7 +432,7 @@ class _NavItem extends StatelessWidget {
     final t = Curves.easeOut.transform(near);
     final size = 25 - 2 * t;
     // Keep labels on the arc while the selected icon rises into the orb.
-    final iconMid = arc + 29 + (23 - 29) * t;
+    final iconMid = arc + 30 + (23 - 30) * t + 3 * (arc / 12) * (1 - t);
     final nameMid = arc + 50 + 3 * t;
     return Semantics(
       button: true,

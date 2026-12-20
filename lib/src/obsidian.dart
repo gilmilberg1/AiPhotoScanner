@@ -250,58 +250,77 @@ class _PebbleRim extends CustomPainter {
     final rim = clear ? const Color(0xFFFFFFFF) : const Color(0xFFDCCDFF);
     canvas.save();
     canvas.clipPath(path);
-    // The milky band inside the edge, which gives the bubble its depth.
+    // Two opposing reflections follow the actual outline, including its flat sides.
+    // Keep the centre clear and the bevel proportional at different phone widths.
+    final depth = size.shortestSide * .047;
+    final light = clear ? const Color(0xFFFFE6C7) : const Color(0xFFC4B3FF);
+    final stroke = Paint()..style = PaintingStyle.stroke;
     canvas.drawPath(
       path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 21
-        ..color = rim.withValues(alpha: clear ? 0.31 : 0.46)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    // A faint play of colour along the edge.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
+      stroke
+        ..strokeWidth = depth * 2
         ..shader = SweepGradient(
-          colors: const [Color(0x40B4E3FF), Color(0x40E3B4F0), Color(0x40FFE3C5), Color(0x40C5B4E3), Color(0x40B4E3FF)],
+          colors: [
+            light.withValues(alpha: .25),
+            rim.withValues(alpha: .53),
+            light.withValues(alpha: .23),
+            light.withValues(alpha: .62),
+            rim.withValues(alpha: .25),
+            light.withValues(alpha: .25),
+          ],
+          stops: const [0, .19, .36, .51, .76, 1],
         ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, depth * .45),
     );
-    // The highlight arc on the upper left.
+
+    // An inset boundary separates the luminous edge from the photo.
+    canvas.save();
+    canvas.translate(r.center.dx, r.center.dy);
+    canvas.scale(.915);
+    canvas.translate(-r.center.dx, -r.center.dy);
     canvas.drawPath(
-      path.shift(Offset(size.width * 0.025, size.height * 0.025)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
+      path,
+      stroke
+        ..strokeWidth = depth * .48
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
-          end: Alignment(-0.1, -0.1),
-          colors: [Color(0xE6FFFFFF), Color(0x00FFFFFF)],
+          end: Alignment.bottomRight,
+          colors: [Color(0x99FFFFFF), Color(0x33302249), Color(0x00FFFFFF), Color(0xAAEFE5FF)],
+          stops: [0, .24, .59, 1],
         ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6),
     );
-    // The lower lip catches reflected light from the image.
-    canvas.drawPath(
-      path.shift(Offset(0, -size.height * .035)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..shader = LinearGradient(
-          begin: Alignment.center,
-          end: Alignment.bottomCenter,
-          colors: [rim.withValues(alpha: 0), rim.withValues(alpha: .61)],
-        ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8),
-    );
+    canvas.restore();
+
     canvas.drawPath(
       path,
+      stroke
+        ..strokeWidth = 3.2
+        ..shader = SweepGradient(
+          colors: [
+            rim.withValues(alpha: .18),
+            rim.withValues(alpha: .7),
+            rim.withValues(alpha: .22),
+            Colors.white.withValues(alpha: .82),
+            rim.withValues(alpha: .25),
+            rim.withValues(alpha: .18),
+          ],
+          stops: const [0, .24, .49, .68, .84, 1],
+        ).createShader(r)
+        ..maskFilter = null,
+    );
+    // A short window reflection on the upper-left shoulder.
+    canvas.translate(size.width * .205, size.height * .214);
+    canvas.rotate(-.73);
+    canvas.scale(3.1, 1);
+    final glint = Rect.fromCircle(center: Offset.zero, radius: depth * .91);
+    canvas.drawOval(
+      glint,
       Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = rim.withValues(alpha: clear ? 0.35 : 0.48),
+        ..shader = const RadialGradient(
+          colors: [Color(0xCCFFFFFF), Color(0x66FFFFFF), Color(0x00FFFFFF)],
+          stops: [0, .36, 1],
+        ).createShader(glint),
     );
     canvas.restore();
   }

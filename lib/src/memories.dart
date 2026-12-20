@@ -139,8 +139,8 @@ class _MemoryBlob extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PebbleGlass(
     pebble: pebble,
-    glow: big ? 0.32 : 0.25,
-    halo: big ? 14 : 10,
+    glow: big ? 0.41 : 0.28,
+    halo: big ? 18 : 13,
     clear: !big,
     onTap: item.onTap,
     image: BigPhoto(item.cover, focus: item.focus, max: 640),
@@ -158,14 +158,14 @@ class _MemoryBlob extends StatelessWidget {
               style: TextStyle(
                 fontFamily: 'Heebo',
                 fontSize: big ? 21 : 9,
-                fontWeight: big ? FontWeight.w700 : FontWeight.w400,
+                fontWeight: big ? FontWeight.w600 : FontWeight.w400,
                 color: Obsidian.text,
                 height: 1.15,
                 shadows: const [Shadow(color: Color(0xCC07070A), blurRadius: 12)],
               ),
             ),
             if (item.pill != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
@@ -178,7 +178,7 @@ class _MemoryBlob extends StatelessWidget {
                   style: const TextStyle(
                     fontFamily: 'Heebo',
                     fontSize: 8.5,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     color: Color(0xFF231A33),
                   ),
                 ),

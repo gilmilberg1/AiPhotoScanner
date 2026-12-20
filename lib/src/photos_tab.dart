@@ -535,24 +535,25 @@ class _TimeLine extends CustomPainter {
     );
     // Where the ribbon meets the title, the light opens up, soft and wide.
     canvas.save();
-    canvas.translate(w * .71, 31);
+    canvas.translate(w * .78, 31);
     canvas.rotate(-.1);
-    canvas.scale(w / 110, 1);
+    canvas.scale(w / 78, 1);
     final flare = Rect.fromCircle(center: Offset.zero, radius: 24);
     canvas.drawOval(
       flare,
-      Paint()..shader = const RadialGradient(colors: [Color(0x66B5A1F5), Color(0x00A890D8)]).createShader(flare),
+      Paint()..shader = const RadialGradient(colors: [Color(0x55B5A1F5), Color(0x00A890D8)]).createShader(flare),
     );
     canvas.restore();
-    for (final dy in [-12.0, 10.0]) {
+    for (final dy in [-12.0, 9.0]) {
       canvas.drawPath(
         Path()
           ..moveTo(w * .45, 49)
-          ..cubicTo(w * .55, 44, w * .61, 31 + dy, w * .72, 31 + dy),
+          ..cubicTo(w * .56, 46, w * .60, 24 + dy, w * .72, 32 + dy),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
-          ..shader = const LinearGradient(colors: [Color(0x00E4DFFF), Color(0x32E4DFFF), Color(0x00E4DFFF)])
+          ..strokeWidth = 2.4
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4)
+          ..shader = const LinearGradient(colors: [Color(0x00E4DFFF), Color(0x50E4DFFF), Color(0x00E4DFFF)])
               .createShader(Rect.fromLTRB(w * .45, 0, w * .72, 60)),
       );
     }
@@ -607,7 +608,7 @@ class _TimeLine extends CustomPainter {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
         );
         canvas.drawCircle(c, 4, Paint()..color = Obsidian.lavender);
-        canvas.drawCircle(c, 2.5, Paint()..color = Obsidian.text);
+        canvas.drawCircle(c, 1.8, Paint()..color = Obsidian.text);
       } else {
         canvas.drawCircle(c, 2.9, Paint()..color = i == 0 ? Obsidian.muted : Obsidian.lavender.withValues(alpha: 0.85));
       }
