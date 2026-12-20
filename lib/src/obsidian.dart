@@ -22,10 +22,10 @@ class Obsidian {
   static const rim = Color(0x59C5B4E3);
 
   /// The flow line's width.
-  static const line = 1.5;
+  static const line = 1.3;
 
   /// Distance of the flow line from the right edge of the screen.
-  static const river = 18.0;
+  static const river = 16.0;
 }
 
 /// A soft dark backlight in the muted purple of the design, for behind the
@@ -155,6 +155,7 @@ class PebbleGlass extends StatelessWidget {
     this.child,
     this.glow = 0.35,
     this.halo = 14,
+    this.clear = false,
     this.onTap,
   });
   final Pebble pebble;
@@ -162,6 +163,9 @@ class PebbleGlass extends StatelessWidget {
 
   /// The soft purple halo outside: its strength and how far it spreads.
   final double glow, halo;
+
+  /// Clear glass with a white rim, in place of lavender.
+  final bool clear;
   final VoidCallback? onTap;
 
   @override
@@ -193,86 +197,105 @@ class PebbleGlass extends StatelessWidget {
       );
     }
     return CustomPaint(
-      painter: _PebbleBack(pebble, glow, halo),
-      foregroundPainter: _PebbleRim(pebble),
+      painter: _PebbleBack(pebble, glow, halo, clear),
+      foregroundPainter: _PebbleRim(pebble, clear),
       child: ClipPath(clipper: _PebbleClip(pebble), child: inside),
     );
   }
 }
 
 class _PebbleBack extends CustomPainter {
-  _PebbleBack(this.pebble, this.glow, this.halo);
+  _PebbleBack(this.pebble, this.glow, this.halo, this.clear);
   final Pebble pebble;
   final double glow, halo;
+  final bool clear;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (glow <= 0) return;
     final path = pebble.path(size);
-    // A soft halo, rgba(168, 144, 216) spread out around the glass.
+    // A soft halo around the glass: lavender, or for clear glass a faint white.
+    final c = clear ? const Color(0xFFF4F1EC) : Obsidian.glow;
     canvas.drawPath(
       path,
       Paint()
-        ..color = Obsidian.glow.withValues(alpha: glow)
+        ..color = c.withValues(alpha: glow)
         ..maskFilter = MaskFilter.blur(BlurStyle.outer, halo),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = Obsidian.glow.withValues(alpha: glow * 0.6)
-        ..maskFilter = MaskFilter.blur(BlurStyle.outer, halo / 3),
+        ..color = c.withValues(alpha: glow * 0.7)
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, halo / 4),
     );
   }
 
   @override
-  bool shouldRepaint(_PebbleBack old) => old.pebble != pebble || old.glow != glow || old.halo != halo;
+  bool shouldRepaint(_PebbleBack old) =>
+      old.pebble != pebble || old.glow != glow || old.halo != halo || old.clear != clear;
 }
 
+/// The glass itself, over the photo: like a soap bubble, a milky band just
+/// inside the edge, a faint play of colour along it, a bright crisp rim and
+/// a thin highlight arc on the upper left.
 class _PebbleRim extends CustomPainter {
-  _PebbleRim(this.pebble);
+  _PebbleRim(this.pebble, this.clear);
   final Pebble pebble;
+  final bool clear;
 
   @override
   void paint(Canvas canvas, Size size) {
     final path = pebble.path(size);
     final r = Offset.zero & size;
+    final rim = clear ? const Color(0xFFFFFFFF) : const Color(0xFFDCCDFF);
     canvas.save();
     canvas.clipPath(path);
-    // Frosted glass just inside the edge.
+    // The milky band inside the edge, which gives the bubble its depth.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 12
-        ..color = const Color(0xFFDCCDFF).withValues(alpha: 0.16)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..strokeWidth = 26
+        ..color = rim.withValues(alpha: clear ? 0.2 : 0.24)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
     );
-    // Light catching the upper left of the glass.
+    // A faint play of colour along the edge.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
+        ..strokeWidth = 7
+        ..shader = SweepGradient(
+          colors: const [Color(0x40B4E3FF), Color(0x40E3B4F0), Color(0x40FFE3C5), Color(0x40C5B4E3), Color(0x40B4E3FF)],
+        ).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+    );
+    // The highlight arc on the upper left.
+    canvas.drawPath(
+      path.shift(Offset(size.width * 0.025, size.height * 0.025)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
-          end: Alignment(0.3, 0.2),
-          colors: [Color(0x73FFFFFF), Color(0x00FFFFFF)],
+          end: Alignment(-0.1, -0.1),
+          colors: [Color(0xE6FFFFFF), Color(0x00FFFFFF)],
         ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8),
     );
-    // The crisp inner rim: 1.5px of rgba(220, 205, 255, 0.55).
+    // The crisp inner rim: 1.5px.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3
-        ..color = const Color(0x8CDCCDFF),
+        ..color = rim.withValues(alpha: clear ? 0.6 : 0.62),
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_PebbleRim old) => old.pebble != pebble;
+  bool shouldRepaint(_PebbleRim old) => old.pebble != pebble || old.clear != clear;
 }
 
 // ---------------------------------------------------------------- the flow line
@@ -305,7 +328,7 @@ void paintFlow(
       ..shader = LinearGradient(
         begin: begin,
         end: end,
-        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.55)],
+        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.35)],
         stops: stops,
       ).createShader(area)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
@@ -341,17 +364,17 @@ class FlowDayHeading extends StatelessWidget {
   static const style = TextStyle(
     fontFamily: 'Hand',
     fontFamilyFallback: ['Heebo'],
-    fontSize: 25,
+    fontSize: 20,
     fontWeight: FontWeight.w400,
-    color: Obsidian.text,
+    color: Obsidian.lavender,
     height: 1.0,
     letterSpacing: 0.4,
-    shadows: [Shadow(color: Color(0x99A890D8), blurRadius: 14)],
+    shadows: [Shadow(color: Color(0x88A890D8), blurRadius: 10)],
   );
 
   /// The hand font draws its numbers like Hebrew letters (17 reads as דו),
   /// so numbers are set in Heebo.
-  static const _digits = TextStyle(fontFamily: 'Heebo', fontSize: 21, fontWeight: FontWeight.w400, height: 1.0);
+  static const _digits = TextStyle(fontFamily: 'Heebo', fontSize: 17, fontWeight: FontWeight.w400, height: 1.0);
 
   TextSpan _span() => TextSpan(
     style: style,
@@ -431,7 +454,9 @@ class _HeadingFlow extends CustomPainter {
       // From the other side of the name, a hook out and down the right side.
       paintFlow(
         canvas,
-        through([Offset(right, y + 2.8), Offset(right + 5.6, y + 5.2), Offset(xr - 2, y + 12.9), Offset(xr, h)]),
+        Path()
+          ..moveTo(right, y + 2.5)
+          ..cubicTo(right + (xr - right) * 0.75, y + 2.5, xr, y + 9, xr, h + RiverSide.hookDepth),
         area,
       );
       return;
@@ -461,22 +486,27 @@ class _HeadingFlow extends CustomPainter {
 /// The flow line down the right side of a group of photos. Where the line
 /// ended at a day's name above, it comes in softly ([fadeIn]).
 class RiverSide extends CustomPainter {
-  RiverSide({required this.last, this.fadeIn = false, this.seed = 0});
-  final bool last, fadeIn;
+  RiverSide({required this.last, this.fadeIn = false, this.afterHook = false, this.seed = 0});
+  final bool last, fadeIn, afterHook;
   final int seed;
+
+  /// How far the first day's hook reaches down into its first group.
+  static const hookDepth = 10.5;
 
   @override
   void paint(Canvas canvas, Size size) {
     final xr = size.width - Obsidian.river, h = size.height;
     final s = seed.isEven ? 1.0 : -1.0;
+    final y0 = afterHook ? hookDepth : 0.0;
     final p = Path()
-      ..moveTo(xr, 0)
-      ..cubicTo(xr + 3 * s, h * 0.35, xr - 7 * s, h * 0.7, xr - 4, h);
+      ..moveTo(xr, y0)
+      ..cubicTo(xr, y0 + (h - y0) * 0.35, xr - 7 * s, h * 0.7, xr - 4, h);
     paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
   }
 
   @override
-  bool shouldRepaint(RiverSide old) => old.last != last || old.seed != seed || old.fadeIn != fadeIn;
+  bool shouldRepaint(RiverSide old) =>
+      old.last != last || old.seed != seed || old.fadeIn != fadeIn || old.afterHook != afterHook;
 }
 
 // ---------------------------------------------------------------- icons

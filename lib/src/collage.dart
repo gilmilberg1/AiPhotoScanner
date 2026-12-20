@@ -101,6 +101,7 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           names: names,
           last: end == ids.length && g == groups.length - 1,
           fadeIn: from != 0 && g == 0,
+          afterHook: from == 0 && g == 0,
           seed: g,
         ),
       ),
@@ -138,13 +139,14 @@ class _Block extends StatelessWidget {
     required this.names,
     required this.last,
     required this.fadeIn,
+    required this.afterHook,
     required this.seed,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
-  final bool last, fadeIn;
+  final bool last, fadeIn, afterHook;
   final int seed;
 
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 11, color: Obsidian.muted, height: 1.35);
@@ -152,7 +154,7 @@ class _Block extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: RiverSide(last: last, fadeIn: fadeIn, seed: seed),
+      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth;

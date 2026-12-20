@@ -139,8 +139,9 @@ class _MemoryBlob extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PebbleGlass(
     pebble: pebble,
-    glow: big ? 0.35 : 0.28,
+    glow: big ? 0.42 : 0.12,
     halo: big ? 14 : 10,
+    clear: !big,
     onTap: item.onTap,
     image: BigPhoto(item.cover, focus: item.focus, max: 640),
     child: Align(
