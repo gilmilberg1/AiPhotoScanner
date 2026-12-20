@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'cleanup_hub.dart';
 import 'format.dart';
+import 'grid.dart';
 import 'model.dart';
 import 'people_page.dart';
 import 'photos_tab.dart';
@@ -117,12 +118,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
               ],
             ),
             // The keyboard covers the tabs instead of pushing them up.
-            bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-                ? null
-                : AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: m.selecting ? const _SelectionActions() : _nav(),
-                  ),
+            bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _nav(),
           ),
         );
       },
@@ -150,77 +146,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   );
 }
 
-/// Share and delete for the selected photos, where the tabs usually are.
-class _SelectionActions extends StatelessWidget {
-  const _SelectionActions();
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
-
-  Widget _build(BuildContext context) {
-    final m = model;
-    final n = m.selected.length;
-    final cs = Theme.of(context).colorScheme;
-    Widget action(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) => Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                color: onTap == null ? cs.onSurface.withValues(alpha: 0.38) : (danger ? cs.error : cs.onSurface),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: onTap == null ? cs.onSurface.withValues(alpha: 0.38) : (danger ? cs.error : cs.onSurface),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return Material(
-      key: const ValueKey('selection'),
-      color: cs.surfaceContainer,
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            action(
-              Icons.share_outlined,
-              'שתף',
-              n == 0
-                  ? null
-                  : () {
-                      if (n > 100) toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
-                      sharePhotos(context, m.selected.take(100).toList());
-                    },
-            ),
-            action(
-              Icons.delete_outline_rounded,
-              n == 0 ? 'מחק' : 'מחק ${count(n)}',
-              n == 0
-                  ? null
-                  : () async {
-                      final gone = await deletePhotos(context, m.selected.toList());
-                      if (gone.isNotEmpty) m.endSelecting();
-                    },
-              danger: true,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The top bar while choosing photos: how many, select all, done.
+/// The top bar while choosing photos, the same on every screen: how many,
+/// this screen's own action (like "not this"), share, delete and select all.
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.ids});
   final List<int> ids;
@@ -229,20 +156,51 @@ class SelectionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = model;
     final n = m.selected.length;
+    final action = GridScope.of(context)?.action;
+    final cs = Theme.of(context).colorScheme;
     return SliverAppBar(
       pinned: true,
+      backgroundColor: cs.secondaryContainer,
+      foregroundColor: cs.onSecondaryContainer,
       leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
       title: Text(n == 0 ? 'בחר תמונות' : 'נבחרו ${count(n)}'),
       actions: [
-        TextButton(
-          onPressed: () {
-            for (final id in ids.take(200)) {
-              if (!m.selected.contains(id)) m.toggle(id);
-            }
-          },
-          child: const Text('בחר הכל'),
+        if (action != null)
+          IconButton(
+            tooltip: action.label,
+            icon: Icon(action.icon),
+            onPressed: n == 0
+                ? null
+                : () async {
+                    final picked = m.selected.toList();
+                    if (await action.run(context, picked)) m.endSelecting();
+                  },
+          ),
+        IconButton(
+          tooltip: 'שתף',
+          icon: const Icon(Icons.share_outlined),
+          onPressed: n == 0
+              ? null
+              : () {
+                  if (n > 100) toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
+                  sharePhotos(context, m.selected.take(100).toList());
+                },
         ),
-        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'מחק',
+          icon: Icon(Icons.delete_outline_rounded, color: n == 0 ? null : cs.error),
+          onPressed: n == 0
+              ? null
+              : () async {
+                  final gone = await deletePhotos(context, m.selected.toList());
+                  if (gone.isNotEmpty) m.endSelecting();
+                },
+        ),
+        IconButton(
+          tooltip: 'בחר הכל',
+          icon: const Icon(Icons.select_all_rounded),
+          onPressed: () => m.setSelected({...m.selected, ...ids.take(500)}),
+        ),
       ],
     );
   }

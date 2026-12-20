@@ -42,6 +42,8 @@ object People {
     class Group(val id: String, val faces: List<FaceRec>, val sum: FloatArray, val count: Int, val person: Person?)
 
     private var persons = LinkedHashMap<String, Person>()
+    /** Faces the user took out of an unnamed group: they join no unnamed group again. */
+    private val loose = HashSet<String>()
     private var next = 1
     private var loaded = false
     private var changes = 0
@@ -69,6 +71,7 @@ object People {
                     if (version < 2) old[key]?.let { add(it) } else add(key)
                 }
             }
+            o.optJSONArray("loose")?.let { a -> for (j in 0 until a.length()) loose.add(a.getString(j)) }
             val arr = o.optJSONArray("persons") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val p = arr.getJSONObject(i)
@@ -95,6 +98,7 @@ object People {
         val o = JSONObject()
         o.put("v", 2)
         o.put("next", next)
+        o.put("loose", JSONArray(loose.toList()))
         o.put("persons", JSONArray().apply {
             for (p in persons.values) put(JSONObject().apply {
                 put("id", p.id); put("name", p.name); put("checked", p.checked)
@@ -192,7 +196,8 @@ object People {
             groups.add(Group(p.id, l, sn.first, sn.second, p))
         }
         groups.sortByDescending { it.faces.size }
-        val unnamed = FaceMath.cluster(rest.sortedByDescending { it.q }, JOIN, MERGE)
+        val looseFaces = resolve(loose, store).map { it.key }.toHashSet()
+        val unnamed = FaceMath.cluster(rest.filter { it.key !in looseFaces }.sortedByDescending { it.q }, JOIN, MERGE)
             .filter { it.size >= 2 }
             .map { l -> Group("c:" + l.maxByOrNull { it.q }!!.ref, l, FaceMath.sum(l), l.size, null) }
             .sortedByDescending { it.faces.size }
@@ -203,7 +208,15 @@ object People {
         return groups
     }
 
-    private fun coverFace(g: Group): FaceRec = g.faces.filter { it.good }.maxByOrNull { it.q } ?: g.faces.maxByOrNull { it.size }!!
+    /** The face shown for a group: clear, and if possible alone in its photo, so no one else shows in the circle. */
+    private fun coverFace(g: Group): FaceRec {
+        val store = coverStore
+        val good = g.faces.filter { it.good }
+        val alone = if (store == null) emptyList() else good.filter { f -> store.of(f.photo).count { it.size > f.size * 0.35f } == 1 }
+        return alone.maxByOrNull { it.q } ?: good.maxByOrNull { it.q } ?: g.faces.maxByOrNull { it.size }!!
+    }
+
+    @Volatile private var coverStore: FaceStore? = null
 
     private fun cover(g: Group): Map<String, Any> {
         val f = coverFace(g)
@@ -214,6 +227,7 @@ object People {
 
     /** Named people, unnamed groups and "same person?" questions, for the screens. */
     fun summary(ctx: Context): Map<String, Any> {
+        coverStore = Scanner.faces(ctx)
         val groups = group(ctx)
         val named = groups.filter { it.person != null }
         val unnamed = groups.filter { it.person == null }
@@ -288,6 +302,20 @@ object People {
         p.anchors.removeAll { r -> FaceMath.parseRef(r)?.first == photo }
         p.notHim.addAll(refs)
         save(ctx)
+    }
+
+    /** "Not the same person": takes these photos' faces out of an unnamed group for good. */
+    @Synchronized fun notInGroup(ctx: Context, group: String, photos: Collection<Long>) {
+        load(ctx)
+        val g = groupById(ctx, group) ?: return
+        val set = photos.toHashSet()
+        for (f in g.faces) if (f.photo in set) loose.add(f.ref)
+        save(ctx)
+    }
+
+    /** "This is not him" for several photos at once. */
+    @Synchronized fun notHimAll(ctx: Context, person: String, photos: Collection<Long>) {
+        for (p in photos) notHim(ctx, person, p)
     }
 
     @Synchronized fun forget(ctx: Context, person: String) {

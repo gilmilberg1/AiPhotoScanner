@@ -1,25 +1,56 @@
 // The photo grid used everywhere: square photos edge to edge with thin gaps,
-// grouped under day or month headings, with long-press selection.
+// grouped under day or month headings. One language on every grid: tap
+// opens, long press selects, long press and drag selects everything the
+// finger passes over, pinch changes the size.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'format.dart';
 import 'model.dart';
 import 'native.dart';
-import 'peek.dart';
+import 'people.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 import 'viewer.dart';
 
+/// An action that belongs to where the photos are shown, like "not this"
+/// in search results or "not Hillel" on a person's page. It shows in the
+/// selection bar (for the selected photos) and in the full-screen photo (for
+/// that photo).
+class PhotoAction {
+  const PhotoAction(this.icon, this.label, this.run);
+  final IconData icon;
+  final String label;
+
+  /// Returns true when the photos no longer belong where they were shown.
+  final Future<bool> Function(BuildContext context, List<int> ids) run;
+}
+
+/// What the grids below share: their action, and faces to show instead of photos.
+class GridScope extends InheritedWidget {
+  const GridScope({super.key, this.action, this.faceOf, required super.child});
+  final PhotoAction? action;
+  final FaceRef? Function(int id)? faceOf;
+
+  static GridScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GridScope>();
+
+  @override
+  bool updateShouldNotify(GridScope old) => old.action != action || old.faceOf != faceOf;
+}
+
 /// Opens [ids] full screen at [index], fading in over the grid.
-void openPhotos(BuildContext context, List<int> ids, int index) {
+void openPhotos(BuildContext context, List<int> ids, int index, {PhotoAction? action}) {
+  final act = action ?? GridScope.of(context)?.action;
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
       transitionDuration: const Duration(milliseconds: 280),
       reverseTransitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, _, _) => Viewer(ids: ids, index: index),
+      pageBuilder: (_, _, _) => Viewer(ids: ids, index: index, action: act),
       transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
     ),
   );
@@ -90,6 +121,98 @@ class GridHeading extends StatelessWidget {
   }
 }
 
+/// Where a tile is, found by hit testing while dragging a selection.
+class _TileRef {
+  const _TileRef(this.ids, this.index);
+  final List<int> ids;
+  final int index;
+}
+
+/// Long press and drag across tiles to select (or unselect) them all.
+class DragSelect {
+  DragSelect._();
+  static List<int>? _ids;
+  static int _anchor = 0;
+  static bool _adding = true;
+  static Set<int> _base = {};
+  static int _last = -1;
+  static Offset _pos = Offset.zero;
+  static Timer? _scroller;
+  static ScrollPosition? _scroll;
+  static Rect? _viewport;
+
+  static void start(BuildContext context, List<int> ids, int index) {
+    HapticFeedback.mediumImpact();
+    final id = ids[index];
+    final m = model;
+    _ids = ids;
+    _anchor = index;
+    _last = index;
+    _base = Set.of(m.selected);
+    _adding = !m.selected.contains(id);
+    final s = Scrollable.maybeOf(context);
+    _scroll = s?.position;
+    final box = s?.context.findRenderObject() as RenderBox?;
+    _viewport = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    if (!m.selecting) m.startSelecting();
+    _apply(index);
+  }
+
+  static void _apply(int j) {
+    final ids = _ids;
+    if (ids == null) return;
+    final lo = j < _anchor ? j : _anchor, hi = j < _anchor ? _anchor : j;
+    final next = Set.of(_base);
+    for (var k = lo; k <= hi; k++) {
+      _adding ? next.add(ids[k]) : next.remove(ids[k]);
+    }
+    model.setSelected(next);
+  }
+
+  static void update(BuildContext context, Offset global) {
+    _pos = global;
+    _hit(context);
+    // Near the top or bottom edge, the list scrolls by itself.
+    final v = _viewport, sc = _scroll;
+    if (v == null || sc == null) return;
+    final edge = global.dy > v.bottom - 70 ? 1 : (global.dy < v.top + 70 ? -1 : 0);
+    if (edge == 0) {
+      _scroller?.cancel();
+      _scroller = null;
+    } else {
+      _scroller ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+        final target = (sc.pixels + edge * 14).clamp(sc.minScrollExtent, sc.maxScrollExtent);
+        if (target == sc.pixels) return;
+        sc.jumpTo(target);
+        if (context.mounted) _hit(context);
+      });
+    }
+  }
+
+  static void _hit(BuildContext context) {
+    final r = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(r, _pos, View.of(context).viewId);
+    for (final e in r.path) {
+      final t = e.target;
+      if (t is RenderMetaData && t.metaData is _TileRef) {
+        final ref = t.metaData as _TileRef;
+        if (identical(ref.ids, _ids) && ref.index != _last) {
+          _last = ref.index;
+          HapticFeedback.selectionClick();
+          _apply(ref.index);
+        }
+        return;
+      }
+    }
+  }
+
+  static void end() {
+    _scroller?.cancel();
+    _scroller = null;
+    _ids = null;
+  }
+}
+
 class PhotoTile extends StatelessWidget {
   const PhotoTile({super.key, required this.ids, required this.index, this.selectable = true});
   final List<int> ids;
@@ -104,67 +227,84 @@ class PhotoTile extends StatelessWidget {
     final selected = m.selected.contains(id);
     final video = m.isVideo(id);
     final at = m.videoMs[id];
-    return GestureDetector(
-      onTap: () {
-        if (m.selecting && selectable) {
-          m.toggle(id);
-        } else if (video) {
-          HapticFeedback.selectionClick();
-          Native.playVideo(id, at ?? 0);
-        } else {
-          openPhotos(context, ids, index);
-        }
-      },
-      onLongPress: !selectable
-          ? null
-          : () {
-              if (m.selecting) {
-                HapticFeedback.mediumImpact();
-                m.toggle(id);
-              } else {
-                showPeek(context, ids, index);
-              }
-            },
-      child: ColoredBox(
-        color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : Colors.transparent,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimatedPadding(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOut,
-              padding: EdgeInsets.all(selected ? 10 : 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(selected ? 10 : 0),
-                child: Hero(
-                  tag: 'photo-$id',
-                  child: at != null ? VideoFrameThumb(id: id, ms: at) : PhotoThumb(id),
+    final face = GridScope.of(context)?.faceOf?.call(id);
+    final Widget picture = face != null
+        ? _FaceTile(face: face)
+        : (at != null ? VideoFrameThumb(id: id, ms: at) : PhotoThumb(id));
+    return MetaData(
+      metaData: _TileRef(ids, index),
+      behavior: HitTestBehavior.translucent,
+      child: GestureDetector(
+        onTap: () {
+          if (m.selecting && selectable) {
+            HapticFeedback.selectionClick();
+            m.toggle(id);
+          } else if (video) {
+            HapticFeedback.selectionClick();
+            Native.playVideo(id, at ?? 0);
+          } else {
+            openPhotos(context, ids, index);
+          }
+        },
+        onLongPressStart: selectable ? (_) => DragSelect.start(context, ids, index) : null,
+        onLongPressMoveUpdate: selectable ? (d) => DragSelect.update(context, d.globalPosition) : null,
+        onLongPressEnd: selectable ? (_) => DragSelect.end() : null,
+        onLongPressCancel: selectable ? DragSelect.end : null,
+        child: ColoredBox(
+          color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : Colors.transparent,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AnimatedPadding(
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                padding: EdgeInsets.all(selected ? 10 : 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(selected ? 10 : 0),
+                  child: Hero(tag: 'photo-$id', child: picture),
                 ),
               ),
-            ),
-            if (video) VideoBadge(durationMs: m.videoDurations[id] ?? 0, atMs: at),
-            if (m.selecting && selectable)
-              PositionedDirectional(
-                top: 6,
-                start: 6,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 120),
-                  child: selected
-                      ? Icon(Icons.check_circle_rounded, key: const ValueKey(1), color: cs.primary, size: 24)
-                      : const Icon(
-                          Icons.circle_outlined,
-                          key: ValueKey(0),
-                          color: Colors.white,
-                          size: 24,
-                          shadows: [Shadow(blurRadius: 6, color: Colors.black54)],
-                        ),
+              if (video) VideoBadge(durationMs: m.videoDurations[id] ?? 0, atMs: at),
+              if (m.selecting && selectable)
+                PositionedDirectional(
+                  top: 6,
+                  start: 6,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 120),
+                    child: selected
+                        ? Icon(Icons.check_circle_rounded, key: const ValueKey(1), color: cs.primary, size: 24)
+                        : const Icon(
+                            Icons.circle_outlined,
+                            key: ValueKey(0),
+                            color: Colors.white,
+                            size: 24,
+                            shadows: [Shadow(blurRadius: 6, color: Colors.black54)],
+                          ),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// A face close up, filling the tile.
+class _FaceTile extends StatelessWidget {
+  const _FaceTile({required this.face});
+  final FaceRef face;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: FaceCache.instance.get(face),
+    initialData: FaceCache.instance.peek(face),
+    builder: (context, snap) {
+      final b = snap.data;
+      if (b == null) return ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest);
+      return Image.memory(b, fit: BoxFit.cover, gaplessPlayback: true);
+    },
+  );
 }
 
 /// Pinch on a grid: two fingers apart for bigger photos, together for smaller.

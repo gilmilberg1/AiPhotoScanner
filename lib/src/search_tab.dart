@@ -10,6 +10,7 @@ import 'album.dart';
 import 'documents.dart';
 import 'format.dart';
 import 'grid.dart';
+import 'learning.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -103,6 +104,8 @@ class SearchTabState extends State<SearchTab> {
     if (heard.trim().isNotEmpty) searchFor(heard.trim());
   }
 
+  static final _notThis = PhotoAction(Icons.thumb_down_alt_outlined, 'לא זה', askCorrection);
+
   void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
   /// Puts the cursor in the search box (when the tab is opened from the bar).
@@ -119,28 +122,31 @@ class SearchTabState extends State<SearchTab> {
     return Column(
       children: [
         Expanded(
-          child: PinchColumns(
-            child: CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                if (m.selecting && showing)
-                  SelectionBar(ids: m.results)
-                else
-                  SliverAppBar(
-                    floating: true,
-                    snap: true,
-                    automaticallyImplyLeading: false,
-                    leading: showing && !_suggesting
-                        ? IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'חזרה', onPressed: clear)
-                        : null,
-                    toolbarHeight: 64,
-                    title: showing && !_suggesting
-                        ? Text(m.mode == Mode.similar ? 'תמונות דומות' : m.query)
-                        : const TabTitle('חיפוש'),
-                  ),
-                if (_suggesting) ..._suggestions(m) else if (showing) ..._results(m) else ..._explore(m),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
-              ],
+          child: GridScope(
+            action: m.mode == Mode.search && m.searchWords.isNotEmpty ? _notThis : null,
+            child: PinchColumns(
+              child: CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  if (m.selecting && showing)
+                    SelectionBar(ids: m.results)
+                  else
+                    SliverAppBar(
+                      floating: true,
+                      snap: true,
+                      automaticallyImplyLeading: false,
+                      leading: showing && !_suggesting
+                          ? IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'חזרה', onPressed: clear)
+                          : null,
+                      toolbarHeight: 64,
+                      title: showing && !_suggesting
+                          ? Text(m.mode == Mode.similar ? 'תמונות דומות' : m.query)
+                          : const TabTitle('חיפוש'),
+                    ),
+                  if (_suggesting) ..._suggestions(m) else if (showing) ..._results(m) else ..._explore(m),
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                ],
+              ),
             ),
           ),
         ),
@@ -316,7 +322,7 @@ class SearchTabState extends State<SearchTab> {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => p.named ? _push(PersonPage(id: p.id)) : askName(context, p),
+      onTap: () => _push(PersonPage(id: p.id)),
       child: SizedBox(
         width: 76,
         child: Column(

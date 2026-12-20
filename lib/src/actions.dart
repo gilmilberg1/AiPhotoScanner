@@ -166,7 +166,7 @@ Future<void> showPhotoActions(
                   leading: const Icon(Icons.thumb_down_alt_outlined),
                   title: Text('זה לא "${model.searchWords}"'),
                   subtitle: const Text('החיפוש ילמד מזה'),
-                  onTap: () => run(() => askCorrection(context, id)),
+                  onTap: () => run(() => askCorrection(context, [id])),
                 ),
               ListTile(
                 leading: const Icon(Icons.checklist_rounded),

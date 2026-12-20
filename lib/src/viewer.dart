@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'format.dart';
+import 'grid.dart';
 import 'model.dart';
 import 'native.dart';
 import 'photo_info.dart';
@@ -13,9 +14,12 @@ import 'thumbs.dart';
 /// Full-screen photos. Swipe sideways between them, down to close, up for the
 /// details (when, where, who, similar); pinch or double-tap to zoom.
 class Viewer extends StatefulWidget {
-  const Viewer({super.key, required this.ids, required this.index});
+  const Viewer({super.key, required this.ids, required this.index, this.action});
   final List<int> ids;
   final int index;
+
+  /// What belongs to where the photo came from, like "not this" in a search.
+  final PhotoAction? action;
 
   @override
   State<Viewer> createState() => _ViewerState();
@@ -254,6 +258,11 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                                       await model.findSimilar(id);
                                     }),
                                     _action(Icons.more_horiz_rounded, 'עוד', _actions),
+                                    if (widget.action case final a?)
+                                      _action(a.icon, a.label, () async {
+                                        final id = _id;
+                                        if (await a.run(context, [id]) && mounted) _removed(id);
+                                      }),
                                     _action(Icons.delete_outline_rounded, 'מחק', _delete),
                                   ],
                                 ),

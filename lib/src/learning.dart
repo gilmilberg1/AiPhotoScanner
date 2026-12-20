@@ -10,10 +10,11 @@ import 'native.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 
-/// Asks what is in a photo that came up by mistake, and teaches the search.
-Future<void> askCorrection(BuildContext context, int id) async {
+/// Asks what is in photos that came up by mistake, and teaches the search.
+/// Returns true when the correction was saved.
+Future<bool> askCorrection(BuildContext context, List<int> ids) async {
   final words = model.searchWords;
-  if (words.isEmpty) return;
+  if (words.isEmpty || ids.isEmpty) return false;
   List<String> labels = const [];
   try {
     final info = await Native.learning();
@@ -23,23 +24,25 @@ Future<void> askCorrection(BuildContext context, int id) async {
         if (((f as Map)['label'] as String? ?? '').isNotEmpty && seen.add(f['label'] as String)) f['label'] as String,
     ].take(6).toList();
   } catch (_) {}
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   final label = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (sheet) => _CorrectionSheet(id: id, words: words, labels: labels),
+    builder: (sheet) => _CorrectionSheet(ids: ids, words: words, labels: labels),
   );
-  if (label == null || !context.mounted) return;
-  await model.correct(id, label);
+  if (label == null || !context.mounted) return false;
+  await model.correctAll(ids, label);
   if (context.mounted) {
-    toast(context, label.isEmpty ? 'הבנתי. התמונה לא תופיע ב"$words"' : 'הבנתי, זה $label. החיפוש יזכור את זה');
+    final what = ids.length == 1 ? 'התמונה' : '${count(ids.length)} התמונות';
+    toast(context, label.isEmpty ? 'הבנתי. $what לא יופיעו ב"$words"' : 'הבנתי, זה $label. החיפוש יזכור את זה');
   }
+  return true;
 }
 
 class _CorrectionSheet extends StatefulWidget {
-  const _CorrectionSheet({required this.id, required this.words, required this.labels});
-  final int id;
+  const _CorrectionSheet({required this.ids, required this.words, required this.labels});
+  final List<int> ids;
   final String words;
   final List<String> labels;
 
@@ -70,15 +73,23 @@ class _CorrectionSheetState extends State<_CorrectionSheet> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: SizedBox.square(dimension: 64, child: PhotoThumb(widget.id)),
+                child: SizedBox.square(dimension: 64, child: PhotoThumb(widget.ids.first)),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('זה לא "${widget.words}"', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                    Text('מה יש בתמונה?', style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                    Text(
+                      widget.ids.length == 1
+                          ? 'זה לא "${widget.words}"'
+                          : '${count(widget.ids.length)} תמונות הן לא "${widget.words}"',
+                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      widget.ids.length == 1 ? 'מה יש בתמונה?' : 'מה יש בהן?',
+                      style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                    ),
                   ],
                 ),
               ),
@@ -285,7 +296,7 @@ class _LearningPageState extends State<LearningPage> {
               child: EmptyState(
                 icon: Icons.school_outlined,
                 title: 'עוד אין תיקונים',
-                subtitle: 'בתוצאות חיפוש, לחיצה ארוכה על תמונה שלא שייכת ואז "לא זה"',
+                subtitle: 'בתוצאות חיפוש, בוחרים תמונות שלא שייכות ולוחצים "לא זה"',
               ),
             ),
         ],

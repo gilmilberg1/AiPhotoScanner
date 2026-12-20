@@ -228,6 +228,12 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("same") == true); true
             }
             "notHim" -> bg(result, searchPool) { People.notHim(ctx, call.argument<String>("person")!!, id(call)); true }
+            "notInGroup" -> bg(result, searchPool) {
+                People.notInGroup(ctx, call.argument<String>("group")!!, ids(call)); true
+            }
+            "notHimAll" -> bg(result, searchPool) {
+                People.notHimAll(ctx, call.argument<String>("person")!!, ids(call)); true
+            }
             "forgetPerson" -> bg(result, searchPool) { People.forget(ctx, call.argument<String>("person")!!); true }
             "faceCrop" -> bg(result) {
                 val box = when (val b = call.argument<Any>("box")) {

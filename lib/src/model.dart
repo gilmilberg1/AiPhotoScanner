@@ -154,6 +154,25 @@ class AppModel extends ChangeNotifier {
     await loadPeople();
   }
 
+  /// Takes photos out of a person (named) or a group of faces (unnamed).
+  Future<void> notThisPerson(String id, List<int> photos) async {
+    if (photos.isEmpty) return;
+    if (people.people.any((p) => p.id == id)) {
+      await Native.notHimAll(id, photos);
+    } else {
+      await Native.notInGroup(id, photos);
+    }
+    await loadPeople();
+  }
+
+  void setSelected(Set<int> ids) {
+    selected
+      ..clear()
+      ..addAll(ids);
+    selecting = selected.isNotEmpty || selecting;
+    notifyListeners();
+  }
+
   Future<void> forgetPerson(String person) async {
     await Native.forgetPerson(person);
     _analysisStale = true;
@@ -456,7 +475,10 @@ class AppModel extends ChangeNotifier {
 
   /// "Not this": [id] does not belong to this search; it is [label] if given.
   /// Leaves it out at once and searches again with the correction.
-  Future<void> correct(int id, String label) async {
+  Future<void> correct(int id, String label) => correctAll([id], label);
+
+  /// "Not this" for several photos at once.
+  Future<void> correctAll(List<int> ids, String label) async {
     final words = searchWords;
     if (words.isEmpty) return;
     final tok = await _loadTokenizer();
@@ -466,12 +488,14 @@ class AppModel extends ChangeNotifier {
     final qt = await tokensFor(words);
     final clean = label.trim();
     final lt = clean.isEmpty ? <Int32List>[] : await tokensFor(clean);
-    await Native.correct(id, words, qt, clean, lt);
-    final at = results.indexOf(id);
-    if (at >= 0) {
-      results = [...results]..removeAt(at);
-      if (at < scores.length) scores = [...scores]..removeAt(at);
-      if (at < strong) strong--;
+    for (final id in ids) {
+      await Native.correct(id, words, qt, clean, lt);
+      final at = results.indexOf(id);
+      if (at >= 0) {
+        results = [...results]..removeAt(at);
+        if (at < scores.length) scores = [...scores]..removeAt(at);
+        if (at < strong) strong--;
+      }
     }
     notifyListeners();
     await search(query, quiet: true);

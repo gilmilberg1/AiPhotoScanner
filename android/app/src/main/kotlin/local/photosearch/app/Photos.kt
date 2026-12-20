@@ -83,7 +83,7 @@ object Photos {
         val w = bmp.width; val h = bmp.height
         val cx = (box[0] + box[2]) / 2 * w
         val cy = (box[1] + box[3]) / 2 * h
-        val side = (max((box[2] - box[0]) * w, (box[3] - box[1]) * h) * 1.5f).coerceAtMost(min(w, h).toFloat())
+        val side = (max((box[2] - box[0]) * w, (box[3] - box[1]) * h) * 1.3f).coerceAtMost(min(w, h).toFloat())
         val left = (cx - side / 2).coerceIn(0f, w - side)
         val top = (cy - side / 2).coerceIn(0f, h - side)
         val crop = Bitmap.createBitmap(bmp, left.roundToInt(), top.roundToInt(), max(1, side.roundToInt()), max(1, side.roundToInt()))

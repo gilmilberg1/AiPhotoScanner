@@ -235,6 +235,10 @@ class Native {
   static Future<void> answerSame(String group, String person, bool same) =>
       _ch.invokeMethod('answerSame', {'group': group, 'person': person, 'same': same});
   static Future<void> notHim(String person, int photo) => _ch.invokeMethod('notHim', {'person': person, 'id': photo});
+  static Future<void> notInGroup(String group, List<int> ids) =>
+      _ch.invokeMethod('notInGroup', {'group': group, 'ids': Int64List.fromList(ids)});
+  static Future<void> notHimAll(String person, List<int> ids) =>
+      _ch.invokeMethod('notHimAll', {'person': person, 'ids': Int64List.fromList(ids)});
   static Future<void> forgetPerson(String person) => _ch.invokeMethod('forgetPerson', {'person': person});
   static Future<Uint8List?> faceCrop(int photo, List<double> box, int size) =>
       _ch.invokeMethod<Uint8List>('faceCrop', {'id': photo, 'box': Float32List.fromList(box), 'size': size});

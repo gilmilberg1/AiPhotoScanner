@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
+import 'package:photosearch/src/grid.dart';
 import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/thumbs.dart';
 
@@ -210,7 +211,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'lastResult': '',
         };
       case 'personFaces':
-        final ps = a['id'] == 'p1' ? [11, 12, 13, 19] : [14, 15, 16];
+        final ps = a['id'] == 'p1' ? [11, 12, 13, 19] : (a['id'] == 'p2' ? [14, 15, 16] : [17, 18]);
         return [
           for (final p in ps) {...face(p), 'q': 1.0 + p / 100, 'px': 200.0},
         ];
@@ -275,10 +276,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
-  // Long press: the peek.
-  await tester.longPress(find.byType(PhotoThumb).at(1));
-  await shot('02-peek');
-  await tester.tapAt(const Offset(20, 60));
+  // Long press and drag: selection.
+  final g = await tester.startGesture(tester.getCenter(find.byType(PhotoTile).at(0)));
+  await tester.pump(const Duration(milliseconds: 600));
+  await g.moveTo(tester.getCenter(find.byType(PhotoTile).at(2)));
+  await tester.pump();
+  await g.up();
+  await shot('02-select');
+  await tester.tap(find.byTooltip('סיום'));
   await settle(4);
   // A memory card plays as a story.
   await tester.tap(find.text('לפני שנה'));
@@ -315,6 +320,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await shot('10-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
+  await tester.tap(find.text('מי זה?').last);
+  await shot('10b-review');
+  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+  await settle(4);
 
   await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('חיפוש')));
   await shot('11-search');
@@ -326,13 +335,18 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await shot('13-events');
   await tester.tap(find.text('לפי אירוע'));
   await settle(3);
-  await tester.longPress(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoThumb)).at(3));
-  await settle(6);
-  await tester.tap(find.text('לא זה'));
+  await tester.longPress(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(3));
+  await settle(4);
+  await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(4));
+  await settle(3);
+  await shot('16a-select-search');
+  await tester.tap(find.byTooltip('לא זה'));
   await settle(6);
   await shot('16-correct');
   Navigator.of(tester.element(find.byType(TextField).last)).pop();
   await settle(4);
+  await tester.tap(find.byTooltip('סיום'));
+  await settle(3);
   await tester.tap(find.byType(PhotoThumb).at(4));
   await shot('14-viewer');
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
