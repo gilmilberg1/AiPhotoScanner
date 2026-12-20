@@ -38,11 +38,13 @@ class _PhotosTabState extends State<PhotosTab> {
           await m.loadGallery();
           await m.rescan();
         },
-        child: Scrollbar(
+        child: FastScroller(
           controller: _scroll,
-          interactive: true,
-          thickness: 6,
-          radius: const Radius.circular(3),
+          label: (f) {
+            final d = m.galleryDates;
+            if (d.isEmpty) return null;
+            return monthLabel(DateTime.fromMillisecondsSinceEpoch(d[(f * (d.length - 1)).round()]));
+          },
           child: CustomScrollView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
@@ -53,7 +55,8 @@ class _PhotosTabState extends State<PhotosTab> {
                 SliverAppBar(
                   floating: true,
                   snap: true,
-                  title: const Text('תמונות'),
+                  toolbarHeight: 64,
+                  title: const TabTitle('תמונות'),
                   actions: [
                     if (ids.isNotEmpty)
                       IconButton(

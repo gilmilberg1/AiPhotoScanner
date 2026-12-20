@@ -2,6 +2,7 @@
 // cleanup), like the photo apps people already know.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'cleanup_hub.dart';
@@ -19,7 +20,14 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => AppShellState();
 }
 
-class AppShellState extends State<AppShell> with WidgetsBindingObserver {
+class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+  late final Animation<double> _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic);
+  static const _shown = AlwaysStoppedAnimation<double>(1);
   int tab = 0;
   final _search = GlobalKey<SearchTabState>();
 
@@ -41,11 +49,15 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _anim.dispose();
     super.dispose();
   }
 
   void go(int i) {
     if (model.selecting) model.endSelecting();
+    if (i != tab) HapticFeedback.selectionClick();
+    if (i == 1 && tab == 1) _search.currentState?.focus();
+    if (i != tab) _anim.forward(from: 0);
     setState(() => tab = i);
     if (i == 1 || i == 3) model.analyze();
     if (i == 1 || i == 2) model.loadPeople();
@@ -93,13 +105,19 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   const CleanupHub(),
                 ].indexed)
                   // Only the visible tab's photos fly into the full-screen view.
-                  HeroMode(enabled: i == tab, child: w),
+                  HeroMode(
+                    enabled: i == tab,
+                    child: FadeTransition(opacity: i == tab ? _fade : _shown, child: w),
+                  ),
               ],
             ),
-            bottomNavigationBar: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: m.selecting ? const _SelectionActions() : _nav(),
-            ),
+            // The keyboard covers the tabs instead of pushing them up.
+            bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+                ? null
+                : AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: m.selecting ? const _SelectionActions() : _nav(),
+                  ),
           ),
         );
       },

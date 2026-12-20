@@ -37,8 +37,11 @@ List<Widget> photoGrid(
   List<int>? dates,
   GridHeadings headings = GridHeadings.none,
   bool selectable = true,
+  int from = 0,
+  int? to,
 }) {
-  if (ids.isEmpty) return const [];
+  final end0 = to ?? ids.length;
+  if (ids.isEmpty || from >= end0) return const [];
   final columns = gridColumns(context);
   Widget block(int from, int to) => SliverGrid(
     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -52,7 +55,7 @@ List<Widget> photoGrid(
       addAutomaticKeepAlives: false,
     ),
   );
-  if (headings == GridHeadings.none || dates == null || dates.length != ids.length) return [block(0, ids.length)];
+  if (headings == GridHeadings.none || dates == null || dates.length != ids.length) return [block(from, end0)];
   final byMonth = headings == GridHeadings.months || columns >= 6;
   final now = DateTime.now();
   bool same(DateTime a, DateTime b) =>
@@ -194,6 +197,151 @@ class _PinchColumnsState extends State<PinchColumns> {
         _start = null;
       },
       child: widget.child,
+    );
+  }
+}
+
+/// A handle on the edge to fly through thousands of photos, with the month
+/// shown beside it while dragging. Appears while scrolling.
+class FastScroller extends StatefulWidget {
+  const FastScroller({super.key, required this.controller, required this.label, required this.child});
+  final ScrollController controller;
+
+  /// The heading for a place in the list (0 = top, 1 = bottom).
+  final String? Function(double fraction) label;
+  final Widget child;
+
+  @override
+  State<FastScroller> createState() => _FastScrollerState();
+}
+
+class _FastScrollerState extends State<FastScroller> {
+  static const _thumb = 52.0;
+  bool _visible = false;
+  bool _dragging = false;
+  double _fraction = 0;
+  DateTime _lastMove = DateTime(0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_scrolled);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_scrolled);
+    super.dispose();
+  }
+
+  bool get _long {
+    final c = widget.controller;
+    return c.hasClients && c.position.maxScrollExtent > c.position.viewportDimension * 3;
+  }
+
+  void _scrolled() {
+    final c = widget.controller;
+    if (!c.hasClients || !_long) return;
+    final f = (c.offset / c.position.maxScrollExtent).clamp(0.0, 1.0);
+    _lastMove = DateTime.now();
+    setState(() {
+      _fraction = f;
+      _visible = true;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted && !_dragging && DateTime.now().difference(_lastMove).inMilliseconds >= 1300) {
+        setState(() => _visible = false);
+      }
+    });
+  }
+
+  void _drag(double y, double height) {
+    final c = widget.controller;
+    if (!c.hasClients) return;
+    final f = ((y - _thumb / 2) / (height - _thumb)).clamp(0.0, 1.0);
+    c.jumpTo(f * c.position.maxScrollExtent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final h = box.maxHeight;
+        final top = _fraction * (h - _thumb);
+        final label = _dragging ? widget.label(_fraction) : null;
+        return Stack(
+          children: [
+            widget.child,
+            PositionedDirectional(
+              end: 0,
+              top: 0,
+              bottom: 0,
+              width: 44,
+              child: IgnorePointer(
+                ignoring: !_visible,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onVerticalDragStart: (d) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _dragging = true);
+                    _drag(d.localPosition.dy, h);
+                  },
+                  onVerticalDragUpdate: (d) => _drag(d.localPosition.dy, h),
+                  onVerticalDragEnd: (_) {
+                    setState(() => _dragging = false);
+                    _scrolled();
+                  },
+                  child: AnimatedOpacity(
+                    opacity: _visible ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Stack(
+                      children: [
+                        PositionedDirectional(
+                          end: 4,
+                          top: top,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 120),
+                            width: _dragging ? 34 : 28,
+                            height: _thumb,
+                            decoration: BoxDecoration(
+                              color: _dragging ? cs.primary : cs.secondaryContainer,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black26)],
+                            ),
+                            child: Icon(
+                              Icons.unfold_more_rounded,
+                              size: 20,
+                              color: _dragging ? cs.onPrimary : cs.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (label != null)
+              PositionedDirectional(
+                end: 52,
+                top: (top + _thumb / 2 - 22).clamp(0, h - 44),
+                child: Material(
+                  color: cs.primaryContainer,
+                  elevation: 3,
+                  borderRadius: BorderRadius.circular(22),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: cs.onPrimaryContainer),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

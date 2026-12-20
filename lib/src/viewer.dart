@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -196,23 +198,32 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _action(Icons.share_outlined, 'שתף', () => sharePhotos(context, [_id])),
-                              _action(Icons.copy_rounded, 'העתק', () => copyPhoto(context, _id, offerMore: false)),
-                              _action(Icons.auto_awesome_outlined, 'דומות', () async {
-                                final id = _id;
-                                Navigator.pop(context);
-                                await model.findSimilar(id);
-                              }),
-                              _action(Icons.delete_outline_rounded, 'מחק', _delete),
-                            ],
+                          if (count > 1) _Filmstrip(ids: _ids, index: _index, onPick: _jump),
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(32),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                              child: Container(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _action(Icons.share_outlined, 'שתף', () => sharePhotos(context, [_id])),
+                                    _action(Icons.auto_awesome_outlined, 'דומות', () async {
+                                      final id = _id;
+                                      Navigator.pop(context);
+                                      await model.findSimilar(id);
+                                    }),
+                                    _action(Icons.more_horiz_rounded, 'עוד', _actions),
+                                    _action(Icons.delete_outline_rounded, 'מחק', _delete),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                          const Text(
-                            'החלק למטה לסגירה, למעלה לעוד פעולות',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
-                          ),
+                          const SizedBox(height: 6),
                         ],
                       ),
                     ),
@@ -260,11 +271,16 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     ),
   );
 
+  void _jump(int i) {
+    HapticFeedback.selectionClick();
+    _pages.jumpToPage(i);
+  }
+
   Widget _action(IconData icon, String label, VoidCallback onTap) => InkResponse(
     onTap: onTap,
-    radius: 36,
+    radius: 32,
     child: Padding(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -362,6 +378,83 @@ class _FullPhotoState extends State<_FullPhoto> with SingleTickerProviderStateMi
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Small photos under the big one: where you are, and a tap to jump.
+class _Filmstrip extends StatefulWidget {
+  const _Filmstrip({required this.ids, required this.index, required this.onPick});
+  final List<int> ids;
+  final int index;
+  final ValueChanged<int> onPick;
+
+  @override
+  State<_Filmstrip> createState() => _FilmstripState();
+}
+
+class _FilmstripState extends State<_Filmstrip> {
+  static const _w = 40.0, _sel = 56.0, _gap = 3.0;
+  late final ScrollController _scroll = ScrollController(initialScrollOffset: _offset(widget.index));
+
+  double _offset(int i) => i * (_w + _gap);
+
+  @override
+  void didUpdateWidget(_Filmstrip old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index && _scroll.hasClients) {
+      _scroll.animateTo(
+        _offset(widget.index).clamp(0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _sel,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final side = (c.maxWidth - _sel) / 2;
+          return ListView.builder(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: side),
+            itemCount: widget.ids.length,
+            itemExtent: _w + _gap,
+            itemBuilder: (context, i) {
+              final on = i == widget.index;
+              return GestureDetector(
+                onTap: () => widget.onPick(i),
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    width: _w,
+                    height: on ? _sel : _w + 4,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(on ? 8 : 4),
+                      border: on ? Border.all(color: Colors.white, width: 2) : null,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(on ? 6 : 4),
+                      child: Opacity(opacity: on ? 1 : 0.7, child: PhotoThumb(widget.ids[i])),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }

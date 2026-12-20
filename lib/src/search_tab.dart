@@ -67,7 +67,7 @@ class SearchTabState extends State<SearchTab> {
       model.clear();
       return;
     }
-    _debounce = Timer(const Duration(milliseconds: 900), () => model.search(v).then((_) => _toTop()));
+    // While typing the screen shows suggestions; Enter or a suggestion searches.
   }
 
   void searchFor(String q) {
@@ -96,45 +96,97 @@ class SearchTabState extends State<SearchTab> {
 
   void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
+  /// Puts the cursor in the search box (when the tab is opened from the bar).
+  void focus() {
+    if (model.mode == Mode.gallery && _text.text.isEmpty) _focus.requestFocus();
+  }
+
+  bool get _suggesting => _focus.hasFocus && _text.text.trim().isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     final m = model;
     final showing = m.mode != Mode.gallery;
-    return SafeArea(
-      bottom: false,
-      child: PinchColumns(
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            if (m.selecting && showing)
-              SelectionBar(ids: m.results)
-            else
-              SliverPersistentHeader(pinned: true, delegate: _BoxHeader(child: _box(m))),
-            if (showing) ..._results(m) else ..._explore(m),
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
-          ],
+    return Column(
+      children: [
+        Expanded(
+          child: PinchColumns(
+            child: CustomScrollView(
+              controller: _scroll,
+              slivers: [
+                if (m.selecting && showing)
+                  SelectionBar(ids: m.results)
+                else
+                  SliverAppBar(
+                    floating: true,
+                    snap: true,
+                    automaticallyImplyLeading: false,
+                    leading: showing && !_suggesting
+                        ? IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'חזרה', onPressed: clear)
+                        : null,
+                    toolbarHeight: 64,
+                    title: showing && !_suggesting
+                        ? Text(m.mode == Mode.similar ? 'תמונות דומות' : m.query)
+                        : const TabTitle('חיפוש'),
+                  ),
+                if (_suggesting) ..._suggestions(m) else if (showing) ..._results(m) else ..._explore(m),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
+            ),
+          ),
         ),
-      ),
+        if (!m.selecting) _box(m),
+      ],
     );
   }
 
+  // ------------------------------------------------------------ while typing
+
+  List<Widget> _suggestions(AppModel m) {
+    final q = _text.text.trim();
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final people = m.people.people.where((p) => p.name.contains(q) || q.contains(p.name)).take(4).toList();
+    final recent = m.recent.where((r) => r.contains(q) && r != q).take(4).toList();
+    final more = ideas.where((r) => r.contains(q) && r != q && !recent.contains(r)).take(4).toList();
+    Widget row(Widget lead, String text, VoidCallback onTap, {String? sub}) => ListTile(
+      contentPadding: const EdgeInsetsDirectional.only(start: Gap.l, end: Gap.l),
+      leading: SizedBox(width: 40, child: Center(child: lead)),
+      title: Text(text, style: t.bodyLarge),
+      subtitle: sub == null ? null : Text(sub, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+      onTap: onTap,
+    );
+    return [
+      SliverList.list(
+        children: [
+          row(Icon(Icons.search_rounded, color: cs.primary), 'חפש "$q"', () => _submit(q)),
+          for (final p in people)
+            row(FaceAvatar(p.cover, size: 36), p.name, () => searchFor(p.name), sub: '${count(p.count)} תמונות'),
+          for (final r in recent) row(Icon(Icons.history_rounded, color: cs.onSurfaceVariant), r, () => searchFor(r)),
+          for (final r in more)
+            row(Icon(Icons.lightbulb_outline_rounded, color: cs.onSurfaceVariant), r, () => searchFor(r)),
+        ],
+      ),
+    ];
+  }
+
+  /// The search box sits at the bottom, where the thumb is.
   Widget _box(AppModel m) {
     final cs = Theme.of(context).colorScheme;
-    final active = _text.text.isNotEmpty || m.mode != Mode.gallery;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.s),
+      padding: const EdgeInsets.fromLTRB(Gap.m, Gap.xs, Gap.m, Gap.s),
       child: Material(
-        color: cs.surfaceContainerHigh,
+        color: cs.surfaceContainerHighest,
+        elevation: 0,
         borderRadius: BorderRadius.circular(28),
         child: Row(
           children: [
-            if (active)
-              IconButton(icon: const Icon(Icons.arrow_back_rounded), tooltip: 'חזרה', onPressed: clear)
-            else
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: Gap.l, end: Gap.s),
-                child: Icon(Icons.search_rounded, color: cs.onSurfaceVariant),
-              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: Gap.l, end: Gap.s),
+              child: m.searching
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                  : Icon(Icons.search_rounded, color: cs.onSurfaceVariant),
+            ),
             Expanded(
               child: TextField(
                 controller: _text,
@@ -145,17 +197,12 @@ class SearchTabState extends State<SearchTab> {
                 decoration: const InputDecoration(
                   hintText: 'חפש: ים, עוגה, נועה בקיץ…',
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 16),
+                  contentPadding: EdgeInsets.symmetric(vertical: 15),
                 ),
               ),
             ),
-            if (m.searching)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)),
-              )
-            else
-              IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
+            if (_text.text.isNotEmpty) TextButton(onPressed: clear, child: const Text('נקה')),
+            IconButton(icon: const Icon(Icons.mic_none_rounded), tooltip: 'חיפוש קולי', onPressed: _voice),
             const SizedBox(width: Gap.xs),
           ],
         ),
@@ -357,13 +404,20 @@ class SearchTabState extends State<SearchTab> {
       );
       return out;
     }
-    final split = m.strong;
-    if (split > 0 && split < ids.length) {
-      out.addAll(photoGrid(context, ids.sublist(0, split)));
-      out.add(const SliverToBoxAdapter(child: GridHeading('קרובות פחות')));
-      out.addAll(photoGrid(context, ids.sublist(split)));
-    } else {
-      out.addAll(photoGrid(context, ids));
+    // The best matches first, big: one large photo and two beside it.
+    var rest = 0;
+    if (ids.length >= 3 && m.strong >= 3) {
+      out.add(SliverToBoxAdapter(child: _BestMatches(ids: ids)));
+      rest = 3;
+    }
+    final split = m.strong.clamp(rest, ids.length);
+    if (split > rest) {
+      if (rest > 0) out.add(const SliverToBoxAdapter(child: SizedBox(height: 2)));
+      out.addAll(photoGrid(context, ids, from: rest, to: split));
+    }
+    if (split < ids.length) {
+      out.add(SliverToBoxAdapter(child: GridHeading(split == 0 ? 'הכי קרובות' : 'קרובות פחות')));
+      out.addAll(photoGrid(context, ids, from: split));
     }
     return out;
   }
@@ -396,23 +450,6 @@ class SearchTabState extends State<SearchTab> {
       ),
     );
   }
-}
-
-class _BoxHeader extends SliverPersistentHeaderDelegate {
-  _BoxHeader({required this.child});
-  final Widget child;
-
-  @override
-  double get minExtent => 72;
-  @override
-  double get maxExtent => 72;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      ColoredBox(color: Theme.of(context).colorScheme.surface, child: child);
-
-  @override
-  bool shouldRebuild(_BoxHeader old) => true;
 }
 
 class _Category extends StatelessWidget {
@@ -465,6 +502,33 @@ class _Category extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BestMatches extends StatelessWidget {
+  const _BestMatches({required this.ids});
+  final List<int> ids;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final small = (w - 4) / 3;
+    final big = small * 2 + 2;
+    Widget tile(int i, double size) => SizedBox(
+      width: size,
+      height: size,
+      child: PhotoTile(ids: ids, index: i),
+    );
+    return SizedBox(
+      height: big,
+      child: Row(
+        children: [
+          tile(0, big),
+          const SizedBox(width: 2),
+          Column(children: [tile(1, small), const SizedBox(height: 2), tile(2, small)]),
+        ],
       ),
     );
   }

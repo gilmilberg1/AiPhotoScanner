@@ -175,6 +175,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         return {
           'ids': Int64List.fromList([1, 2, 10, 29, 3]),
           'scores': Float32List.fromList([0.31, 0.30, 0.29, 0.28, 0.2]),
+            'strong': 4,
         };
       case 'translate':
         return 'sea';
@@ -230,6 +231,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.text('חיפוש'));
   await shot('09-search');
+  await tester.tap(find.byType(TextField));
+  await tester.enterText(find.byType(TextField), 'נ');
+  await shot('10-suggest');
   await tester.enterText(find.byType(TextField), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await shot('10-results');

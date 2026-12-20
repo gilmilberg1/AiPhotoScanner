@@ -310,3 +310,13 @@ class StatusCard extends StatelessWidget {
     );
   }
 }
+
+/// The big bold title at the top of each tab.
+class TabTitle extends StatelessWidget {
+  const TabTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800));
+}

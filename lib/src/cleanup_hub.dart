@@ -32,12 +32,15 @@ class CleanupHub extends StatelessWidget {
             (Icons.chat_outlined, Colors.green, 'וואטסאפ', [for (final l in s.whatsapp.values) ...l], 3),
           ];
     final total = bytes({for (final r in rows) ...r.$4});
+    final all = a == null ? 0 : bytes(a.ids);
+    final share = all == 0 ? 0.0 : (total / all).clamp(0.0, 1.0);
     void open(int tab) =>
         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CleanupPage(initialTab: tab)));
     return CustomScrollView(
       slivers: [
         SliverAppBar(
-          title: const Text('ניקוי'),
+          toolbarHeight: 64,
+          title: const TabTitle('ניקוי'),
           actions: [
             IconButton(
               tooltip: 'בדוק שוב',
@@ -78,30 +81,41 @@ class CleanupHub extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(Gap.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: cs.onPrimaryContainer)),
-                      const SizedBox(height: 4),
-                      Text(
-                        bytesText(total),
-                        style: t.displaySmall?.copyWith(fontWeight: FontWeight.w700, color: cs.onPrimaryContainer),
-                      ),
-                      const SizedBox(height: Gap.s),
-                      Row(
-                        children: [
-                          Icon(Icons.verified_user_outlined, size: 16, color: cs.onPrimaryContainer),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              m.freedBytes > 0
-                                  ? 'פינית עד היום ${bytesText(m.freedBytes)}. שום דבר לא נמחק בלי אישור שלך.'
-                                  : 'שום דבר לא נמחק בלי שתבחר ותאשר.',
-                              style: t.bodySmall?.copyWith(color: cs.onPrimaryContainer),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: cs.onPrimaryContainer)),
+                            const SizedBox(height: 4),
+                            Text(
+                              bytesText(total),
+                              style: t.displaySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: cs.onPrimaryContainer,
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: Gap.s),
+                            Row(
+                              children: [
+                                Icon(Icons.verified_user_outlined, size: 16, color: cs.onPrimaryContainer),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    m.freedBytes > 0
+                                        ? 'פינית עד היום ${bytesText(m.freedBytes)}'
+                                        : 'שום דבר לא נמחק בלי אישור שלך',
+                                    style: t.bodySmall?.copyWith(color: cs.onPrimaryContainer),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: Gap.m),
+                      _Gauge(share: share),
                     ],
                   ),
                 ),
@@ -206,6 +220,51 @@ class _Row extends StatelessWidget {
               Icon(Icons.chevron_left_rounded, color: cs.onSurfaceVariant),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How much of the gallery the suggestions take, as a ring that fills up.
+class _Gauge extends StatelessWidget {
+  const _Gauge({required this.share});
+  final double share;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: share),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => SizedBox(
+        width: 92,
+        height: 92,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                value: v,
+                strokeWidth: 10,
+                strokeCap: StrokeCap.round,
+                backgroundColor: cs.onPrimaryContainer.withValues(alpha: 0.12),
+                color: cs.primary,
+              ),
+            ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${(v * 100).round()}%',
+                  style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: cs.onPrimaryContainer),
+                ),
+                Text('מהגלריה', style: t.labelSmall?.copyWith(color: cs.onPrimaryContainer)),
+              ],
+            ),
+          ],
         ),
       ),
     );

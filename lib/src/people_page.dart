@@ -38,7 +38,11 @@ class _PeoplePageState extends State<PeoplePage> {
         final t = Theme.of(context).textTheme;
         final cs = Theme.of(context).colorScheme;
         final nothing = p.people.isEmpty && p.groups.isEmpty;
-        final bar = SliverAppBar(title: const Text('אנשים'), automaticallyImplyLeading: !widget.embedded);
+        final bar = SliverAppBar(
+          toolbarHeight: 64,
+          title: widget.embedded ? const TabTitle('אנשים') : const Text('אנשים'),
+          automaticallyImplyLeading: !widget.embedded,
+        );
         return Scaffold(
           body: nothing
               ? CustomScrollView(
