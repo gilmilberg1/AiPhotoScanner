@@ -7,6 +7,7 @@ import 'family.dart';
 import 'family_map.dart';
 import 'glass.dart';
 import 'native.dart';
+import 'nasi.dart';
 import 'obsidian.dart';
 import 'people.dart';
 
@@ -21,7 +22,7 @@ class FamilyView extends StatefulWidget {
 class _FamilyViewState extends State<FamilyView> {
   Family? family;
   bool error = false, saving = false;
-  String? focus;
+  String? focus, nasi;
   @override
   void initState() {
     super.initState();
@@ -30,10 +31,12 @@ class _FamilyViewState extends State<FamilyView> {
 
   Future<void> load() async {
     try {
+      final savedNasi = await Native.getPref(nasiKey);
       final f = Family.decode(await Native.getPref(Family.key));
       if (mounted) {
         setState(() {
           family = f;
+          nasi = savedNasi;
           error = false;
         });
       }
@@ -87,18 +90,49 @@ class _FamilyViewState extends State<FamilyView> {
   Future<void> actions(PersonInfo a) async {
     if (saving) return;
     final self = family!.me == a.id;
+    final assigned = a.id == nasi;
     final choice = await choose<String>(a.name, [
-      option(self ? 'ביטול הסימון ״זה אני״' : 'זה אני', 'self', icon: const Icon(Icons.person_outline)),
-      if (widget.people.length > 1) option('הגדרת קשר משפחתי', 'link', icon: const Icon(Icons.people_outline)),
+      if (!self)
+        option(
+          assigned ? 'הסרת הסימון ״נשיא הדור״' : 'הגדרה כנשיא הדור',
+          'nasi',
+          icon: const Icon(Icons.wb_sunny_outlined, color: Color(0xffffd28b)),
+        ),
+      if (!assigned) option(self ? 'ביטול הסימון ״זה אני״' : 'זה אני', 'self', icon: const Icon(Icons.person_outline)),
+      if (!assigned && widget.people.length > 1)
+        option('הגדרת קשר משפחתי', 'link', icon: const Icon(Icons.people_outline)),
       option('לכל התמונות', 'photos', icon: const Icon(Icons.photo_library_outlined)),
     ]);
     if (!mounted) return;
+    if (choice == 'nasi') {
+      if (!assigned && (family!.neighbors(a.id).isNotEmpty || widget.people.any((p) => p.id == nasi))) {
+        final confirm = await choose<bool>('להציג את ${a.name} כנשיא הדור במקום בועת משפחה? הקשרים הקיימים יישמרו.', [
+          option('אישור', true),
+          option('ביטול', false),
+        ]);
+        if (!mounted || confirm != true) return;
+      }
+      final next = assigned ? '' : a.id;
+      setState(() => saving = true);
+      try {
+        await Native.setPref(nasiKey, next);
+        if (mounted) {
+          nasi = next;
+          select(null);
+        }
+      } catch (_) {
+        if (mounted) message('השמירה נכשלה. נסו שוב');
+      } finally {
+        if (mounted) setState(() => saving = false);
+      }
+      return;
+    }
     if (choice == 'photos') widget.open(a);
     if (choice == 'self') await save(family!.identify(self ? null : a.id));
     if (choice != 'link') return;
     final b = await choose<PersonInfo>('עם מי להגדיר קשר?', [
       for (final p in widget.people)
-        if (p.id != a.id) option(p.name, p, icon: FaceAvatar(p.cover, size: 38)),
+        if (p.id != a.id && p.id != nasi) option(p.name, p, icon: FaceAvatar(p.cover, size: 38)),
     ]);
     if (mounted && b != null) await edit(a, b);
   }
@@ -115,7 +149,12 @@ class _FamilyViewState extends State<FamilyView> {
     try {
       final next = family!.edit(a.id, b.id, pick == 'remove' ? null : Kin.values.byName(pick));
       await save(next);
-      if (mounted && family == next && pick != 'remove') await propose({for (final p in widget.people) p.id: p});
+      if (mounted && family == next && pick != 'remove') {
+        await propose({
+          for (final p in widget.people)
+            if (p.id != nasi) p.id: p,
+        });
+      }
     } on FormatException {
       message('הקשר סותר את סדר הדורות הקיים. בדקו את הקשרים שסימנתם');
     }
@@ -182,6 +221,7 @@ class _FamilyViewState extends State<FamilyView> {
     if (f == null) return const Center(child: CircularProgressIndicator());
     final people = {for (final p in widget.people) p.id: p};
     if (people.isEmpty) return const Center(child: Text('תנו שמות לאנשים כדי להוסיף אותם למשפחה'));
+    final leader = people.remove(nasi);
     final root = people[focus]?.id ?? people[f.me]?.id;
     final pending = f.suggestions().where((pair) => people.containsKey(pair.$1) && people.containsKey(pair.$2)).length;
     return Padding(
@@ -215,6 +255,9 @@ class _FamilyViewState extends State<FamilyView> {
                 icon: const Icon(Icons.help_outline),
                 onPressed: () => choose<void>('מפת המשפחה', const [
                   ListTile(
+                    title: Text('לחיצה ארוכה להגדרה כנשיא הדור. לחצו על הדיוקן להארת הקשרים ועל הכיתוב לפתיחת האלבום.'),
+                  ),
+                  ListTile(
                     title: Text(
                       'לחיצה על אדם מעבירה אליו את מרכז המפה. לחיצה ארוכה מאפשרת לסמן ״זה אני״ או לערוך קשר.',
                     ),
@@ -236,7 +279,8 @@ class _FamilyViewState extends State<FamilyView> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final view = box.biggest;
+                final header = leader == null ? 0.0 : (box.maxHeight * .205).clamp(76.0, 108.0);
+                final view = Size(box.maxWidth, math.max(1, box.maxHeight - header));
                 final map = FamilyMap(f, people.keys.toList(), root, expanded, all, view);
                 final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
                 if (framing != key) {
@@ -255,7 +299,7 @@ class _FamilyViewState extends State<FamilyView> {
                     ..translateByDouble(dx, dy, 0, 1)
                     ..scaleByDouble(scale, scale, 1, 1);
                 }
-                return Directionality(
+                final viewer = Directionality(
                   textDirection: TextDirection.ltr,
                   child: InteractiveViewer(
                     transformationController: camera,
@@ -320,6 +364,17 @@ class _FamilyViewState extends State<FamilyView> {
                       ),
                     ),
                   ),
+                );
+                if (leader == null) return viewer;
+                return NasiScene(
+                  person: leader,
+                  map: map,
+                  camera: camera,
+                  focus: focus,
+                  height: header,
+                  album: () => widget.open(leader),
+                  actions: () => actions(leader),
+                  child: viewer,
                 );
               },
             ),

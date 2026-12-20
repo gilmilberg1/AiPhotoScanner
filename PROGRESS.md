@@ -1,5 +1,17 @@
 # Family handoff • newest first
 
+Nasi 06 • Final render reviewed, 50 tests passed and changed Dart files analyze clean. See PLAN.md for pending device checks. Local branch only.
+
+Nasi 05 • All 50 tests passed. First screenshots showed crossing rays. Adjusted bends and cached path metrics for repeat frames. Next verify final rendering.
+
+Nasi 04 • Added remount, new-person, album, wave, focus, transform and removal checks. Cleared generated Flutter test cache after disk filled. Analyzer clean.
+
+Nasi 03 • Assignment, album, removal and focus wired. Next synthetic render and interaction tests.
+
+Nasi 02 • Fixed portrait and light painter implemented. Next connect actions, map and persistent selection.
+
+Nasi 01 • Read AGENTS.md and inspected 3f3d8dc. Next implement local designation and fixed header.
+
 Tree 07 • 48 Flutter tests passed including synthetic screen test opening AlbumPage with the expected shared ID. Changed Dart files analyze clean. Compared 09-family and 09-family-focus to concept. Android stress checks in PLAN.md pending. Claude handles merge, signing and release.
 
 Tree 06 • First visual comparison showed low legend and offset child group. Aligned children and added partner-heart album integration test.

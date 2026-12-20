@@ -1,4 +1,15 @@
-# Family tree • gpt/family-tree from photosearch-1.1 b41e0ed
+# נשיא הדור • gpt/nasi-hador from photosearch-1.1 @ 3f3d8dc
+1. Long press to assign, change or clear a single local designation. Keep family.v1 unchanged and separate.
+2. Fixed portrait with double gold frame. Portrait sends a wave, title opens album. Draw light paths to visible people behind the map, accounting for zoom and pan. Highlight the focused person.
+3. Exercise persistence, change of focus, new people and existing albums. Capture calm and illuminated screenshots with synthetic data. No signing or merge.
+
+## Verification for Claude
+- Local pref family.nasi.v1 stores one existing PersonInfo ID. A missing ID yields the ordinary tree. Long press a named person in כולם to assign. Long press the fixed portrait to remove. Tapping the caption opens PersonPage.
+- No kinship links are added by the rays. Each visible bubble gets a ray from the fixed portrait. Folded branches receive their rays on expansion. Reduced motion uses static illumination.
+- With MOCKUP_NAMES=1 and SCREEN_IMAGES pointing to synthetic test fixtures run flutter test --concurrency=1 test_screens/screens_test.dart test --update-goldens. Inspect 09-family, 09-nasi-wave and 09-family-focus.
+- Pending device checks on Redmi: restart after assignment, actual gesture feel, battery and animation smoothness on a large tree. No device build here.
+
+## Previous iteration • gpt/family-tree from photosearch-1.1 b41e0ed
 1. Keep family.v1 IDs. Derive safe kinship at read time. Confirm shared parents and children individually, persist refusals.
 2. Compact focus-relative generations, expandable branches, free camera, long-press linking and return to self.
 3. Colored curves. Pink heart at partner midpoint and purple at child fork. Hit-test real paths to open shared photos.

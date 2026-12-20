@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
 import 'package:photosearch/src/family.dart';
+import 'package:photosearch/src/nasi.dart';
 import 'package:photosearch/src/family_map.dart';
 import 'package:photosearch/src/album.dart';
 import 'package:photosearch/src/grid.dart';
@@ -158,6 +159,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         return Int64List.fromList([13, 14, 15, 16, 17, 18, 29, 30]);
       case 'getPref':
         return switch (a['key']) {
+          nasiKey when mockup => 'demo7',
           Family.key when mockup =>
             const Family(me: 'demo1')
                 .edit('demo4', 'demo1', Kin.parent)
@@ -192,7 +194,13 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
               'photos': [14, 15, 16],
             },
             if (mockup)
-              for (final (id, name, n) in [(6, 'שיינא חיה', 192), (1, 'מיטל', 114), (4, 'הרבי', 86), (3, 'יעל', 15)])
+              for (final (id, name, n) in [
+                (6, 'שיינא חיה', 192),
+                (1, 'מיטל', 114),
+                (4, 'אמא', 86),
+                (7, 'דוגמה', 5),
+                (3, 'יעל', 15),
+              ])
                 {
                   'id': 'demo$id',
                   'name': name,
@@ -391,6 +399,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (mockup) {
     await tester.tap(find.text('משפחה'));
     await shot('09-family');
+    await tester.tap(find.byKey(const ValueKey('nasi-wave')));
+    await tester.pump();
+    await shot('09-nasi-wave');
     final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
     final painter = tester.widget<CustomPaint>(graph).painter as FamilyThreads;
     final heart = painter.map.hearts.entries.singleWhere((e) => e.value == rose).key;
