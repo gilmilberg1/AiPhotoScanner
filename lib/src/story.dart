@@ -181,6 +181,8 @@ class _StoryPageState extends State<StoryPage> with SingleTickerProviderStateMix
                   // The photo with a slow zoom, cross-fading to the next.
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 650),
+                    layoutBuilder: (current, previous) =>
+                        Stack(fit: StackFit.expand, children: [...previous, ?current]),
                     child: AnimatedBuilder(
                       key: ValueKey(id),
                       animation: _clock,

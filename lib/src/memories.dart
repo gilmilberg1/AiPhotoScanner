@@ -51,7 +51,7 @@ class MemoriesStrip extends StatelessWidget {
     // People with photos from at least two years.
     final growing = <(PersonInfo, List<int>)>[];
     for (final p in m.people.people) {
-      if (p.photos.length < 6) continue;
+      if (p.photos.length < 4) continue;
       final dated = [
         for (final id in p.photos)
           if (m.dateOf(id) != null) id,

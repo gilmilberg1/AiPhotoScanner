@@ -341,47 +341,50 @@ class _QuickCleanPageState extends State<QuickCleanPage> with TickerProviderStat
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final days = _streak?.current ?? 0;
-    return Scaffold(
-      backgroundColor: const Color(0xFF15122A),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        title: Text(_done ? 'סיימת!' : 'ניקוי מהיר'),
-        actions: [
-          if (days > 0)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: _Badge(icon: Icons.local_fire_department_rounded, color: const Color(0xFFFF9A3D), text: '$days'),
+    return Theme(
+      data: appTheme(Brightness.dark),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF15122A),
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          title: Text(_done ? 'סיימת!' : 'ניקוי מהיר'),
+          actions: [
+            if (days > 0)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _Badge(icon: Icons.local_fire_department_rounded, color: const Color(0xFFFF9A3D), text: '$days'),
+              ),
+            IconButton(
+              tooltip: 'חזרה אחת',
+              onPressed: _history.isEmpty || _deleted != null ? null : _undo,
+              icon: const Icon(Icons.undo_rounded),
             ),
-          IconButton(
-            tooltip: 'חזרה אחת',
-            onPressed: _history.isEmpty || _deleted != null ? null : _undo,
-            icon: const Icon(Icons.undo_rounded),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: _i / _n),
-                duration: const Duration(milliseconds: 300),
-                builder: (_, v, _) => ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: v,
-                    minHeight: 6,
-                    color: const Color(0xFF8C7CFF),
-                    backgroundColor: Colors.white12,
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: _i / _n),
+                  duration: const Duration(milliseconds: 300),
+                  builder: (_, v, _) => ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: v,
+                      minHeight: 6,
+                      color: const Color(0xFF8C7CFF),
+                      backgroundColor: Colors.white12,
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(child: _done ? _end(cs) : _deck()),
-            if (!_done) _buttons(),
-          ],
+              Expanded(child: _done ? _end(cs) : _deck()),
+              if (!_done) _buttons(),
+            ],
+          ),
         ),
       ),
     );

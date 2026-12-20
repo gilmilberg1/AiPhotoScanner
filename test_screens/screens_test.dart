@@ -68,7 +68,20 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     }
   }
   final now = DateTime.now();
-  final dates = [for (var i = 1; i <= n; i++) now.subtract(Duration(days: (i ~/ 4) * 3, hours: i)).millisecondsSinceEpoch];
+  // 1-12 in the last weeks, then a year, two and three years back.
+  int dateOf(int i) {
+    if (i <= 12) return now.subtract(Duration(days: (i ~/ 4) * 3, hours: i)).millisecondsSinceEpoch;
+    final back = i <= 18 ? 1 : (i <= 24 ? 2 : 3);
+    final spreadDays = i <= 18 ? (i - 13) ~/ 2 : (i <= 24 ? (i - 19) * 20 : (i - 25) ~/ 3);
+    return DateTime(
+      now.year - back,
+      now.month,
+      now.day,
+      18 - (i % 6),
+    ).subtract(Duration(days: spreadDays)).millisecondsSinceEpoch;
+  }
+
+  final dates = [for (var i = 1; i <= n; i++) dateOf(i)];
   final ids = [for (var i = 1; i <= n; i++) i];
   String path(int id) => switch (id) {
     >= 20 && <= 22 => 'pictures/screenshots/',
@@ -114,7 +127,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'facesDone': n,
         };
       case 'memories':
-        return Int64List.fromList([5, 1, 3]);
+        return Int64List.fromList([13, 14, 15, 16, 17, 18, 29, 30]);
       case 'getPref':
         return switch (a['key']) {
           'freed' => '${120 << 20}',
@@ -128,9 +141,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
             {
               'id': 'p1',
               'name': 'נועה',
-              'count': 3,
+              'count': 4,
               'cover': face(11),
-              'photos': [11, 12, 13],
+              'photos': [11, 12, 13, 19],
             },
             {
               'id': 'p2',
@@ -146,7 +159,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
               'name': '',
               'count': 3,
               'cover': face(17),
-              'photos': [17, 18, 19],
+              'photos': [17, 18],
             },
           ],
           'questions': [
@@ -171,11 +184,46 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'faces': Int32List.fromList([for (final id in ids) id >= 11 && id <= 19 ? 1 : 0]),
           'people': [for (final id in ids) person(id)],
         };
+      case 'personFaces':
+        final ps = a['id'] == 'p1' ? [11, 12, 13, 19] : [14, 15, 16];
+        return [
+          for (final p in ps) {...face(p), 'q': 1.0 + p / 100, 'px': 200.0},
+        ];
+      case 'photoFaces':
+        return [
+          {
+            'box': [0.27, 0.15, 0.73, 0.75],
+            'id': 'p1',
+            'name': 'נועה',
+            'good': true,
+          },
+          {
+            'box': [0.1, 0.1, 0.3, 0.4],
+            'id': 'p2',
+            'name': 'איתי',
+            'good': true,
+          },
+        ];
+      case 'places':
+        final list = (a['ids'] as List).cast<int>();
+        return Float32List.fromList([
+          for (final id in list) ...(id.isEven ? [32.08, 34.78] : (id % 3 == 0 ? [31.77, 35.21] : [32.79, 34.99])),
+        ]);
+      case 'kinds':
+        final list = (a['ids'] as List).cast<int>();
+        return Int32List.fromList([
+          for (final id in list) (id >= 20 && id <= 22 ? 1 : 0) | (id == 25 || id == 26 || id == 13 ? 2 : 0),
+        ]);
+      case 'similar':
+        return {
+          'ids': Int64List.fromList([2, 4, 6, 7, 8, 9]),
+          'scores': Float32List.fromList([0.9, 0.8, 0.7, 0.6, 0.5, 0.4]),
+        };
       case 'searchText':
         return {
-          'ids': Int64List.fromList([1, 2, 10, 29, 3]),
-          'scores': Float32List.fromList([0.31, 0.30, 0.29, 0.28, 0.2]),
-            'strong': 4,
+          'ids': Int64List.fromList([1, 2, 10, 14, 15, 19, 20, 29, 3, 5]),
+          'scores': Float32List.fromList([0.31, 0.30, 0.29, 0.288, 0.285, 0.282, 0.28, 0.27, 0.2, 0.19]),
+          'strong': 4,
         };
       case 'translate':
         return 'sea';
@@ -200,43 +248,60 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
-  await tester.longPress(find.byType(PhotoThumb).at(2));
-  await tester.tap(find.byType(PhotoThumb).at(3));
-  await shot('02-select');
-  await tester.tap(find.byTooltip('סיום'));
-  await settle(3);
+  // Long press: the peek.
+  await tester.longPress(find.byType(PhotoThumb).at(1));
+  await shot('02-peek');
+  await tester.tapAt(const Offset(20, 60));
+  await settle(4);
+  // A memory card plays as a story.
+  await tester.tap(find.text('לפני שנה'));
+  await settle(6);
+  await shot('03-story');
+  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+  await settle(6);
+  // Years and months.
+  await tester.tap(find.text('שנים'));
+  await shot('04-years');
+  await tester.tap(find.text('חודשים'));
+  await shot('05-months');
+  await tester.tap(find.text('הכל'));
+  await settle(4);
 
   await tester.tap(find.text('ניקוי'));
-  await shot('03-cleanup');
+  await shot('06-cleanup');
   if (short) return;
+  await tester.tap(find.text('התחל'));
+  await settle(6);
+  await tester.drag(find.byType(Stack).last, const Offset(-90, 10));
+  await tester.pump(const Duration(milliseconds: 50));
+  await shot('07-swipe');
+  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+  await settle(4);
   await tester.tap(find.text('כפולות ודומות'));
-  await shot('04-cleanup-dups');
-  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-  await settle(4);
-  await tester.tap(find.text('צילומי מסך').last);
-  await shot('05-cleanup-screens');
-  await tester.tap(find.byTooltip('אחת-אחת').first);
-  await shot('06-cards');
-  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-  await settle(4);
+  await shot('08-cleanup-dups');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
   await tester.tap(find.text('אנשים').last);
-  await shot('07-people');
+  await shot('09-people');
   await tester.tap(find.text('נועה').last);
-  await shot('08-person');
+  await shot('10-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
-  await tester.tap(find.text('חיפוש'));
-  await shot('09-search');
+  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('חיפוש')));
+  await shot('11-search');
   await tester.tap(find.byType(TextField));
-  await tester.enterText(find.byType(TextField), 'נ');
-  await shot('10-suggest');
   await tester.enterText(find.byType(TextField), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
-  await shot('10-results');
-  await tester.tap(find.byType(PhotoThumb).at(1));
-  await shot('11-viewer');
+  await shot('12-results');
+  await tester.tap(find.text('לפי אירוע'));
+  await shot('13-events');
+  await tester.tap(find.text('לפי אירוע'));
+  await settle(3);
+  await tester.tap(find.byType(PhotoThumb).at(4));
+  await shot('14-viewer');
+  await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
+  await settle(8);
+  await shot('15-info');
 }

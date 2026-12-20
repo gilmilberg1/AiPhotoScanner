@@ -114,7 +114,7 @@ List<Widget> yearSlivers(BuildContext context, List<Span> years, ValueChanged<in
                     if (small.isNotEmpty)
                       PositionedDirectional(
                         end: 14,
-                        bottom: 14,
+                        top: 14,
                         child: Row(
                           children: [
                             for (final id in small)

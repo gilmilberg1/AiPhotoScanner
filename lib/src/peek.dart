@@ -96,78 +96,81 @@ class _PeekState extends State<_Peek> {
       w = h * _ratio;
     }
     final parent = widget.parent;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _close,
-      child: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (d != null || _place != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    [if (d != null) '${dayLabel(d)} · ${timeLabel(d)}', ?_place].join(' · '),
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+    return Material(
+      type: MaterialType.transparency,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _close,
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (d != null || _place != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      [if (d != null) '${dayLabel(d)} · ${timeLabel(d)}', ?_place].join(' · '),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15),
+                    ),
+                  ),
+                GestureDetector(
+                  onTap: () => _run(() async => openPhotos(parent, widget.ids, widget.index)),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                    width: w,
+                    height: h,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 30, offset: Offset(0, 12))],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PhotoThumb(_id),
+                          if (_full != null) Image.memory(_full!, fit: BoxFit.cover, gaplessPlayback: true),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              GestureDetector(
-                onTap: () => _run(() async => openPhotos(parent, widget.ids, widget.index)),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOut,
-                  width: w,
-                  height: h,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 30, offset: Offset(0, 12))],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Stack(
-                      fit: StackFit.expand,
+                const SizedBox(height: 14),
+                Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        PhotoThumb(_id),
-                        if (_full != null) Image.memory(_full!, fit: BoxFit.cover, gaplessPlayback: true),
+                        _act(
+                          Icons.open_in_full_rounded,
+                          'פתח',
+                          () => _run(() async => openPhotos(parent, widget.ids, widget.index)),
+                        ),
+                        _act(Icons.share_outlined, 'שתף', () => _run(() => sharePhotos(parent, [_id]))),
+                        _act(Icons.auto_awesome_outlined, 'דומות', () => _run(() => model.findSimilar(_id))),
+                        _act(
+                          Icons.check_circle_outline_rounded,
+                          'בחר',
+                          () => _run(() async => model.startSelecting(_id)),
+                        ),
+                        _act(
+                          Icons.delete_outline_rounded,
+                          'מחק',
+                          () => _run(() async => deletePhotos(parent, [_id])),
+                          danger: true,
+                        ),
                       ],
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              Material(
-                color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(22),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _act(
-                        Icons.open_in_full_rounded,
-                        'פתח',
-                        () => _run(() async => openPhotos(parent, widget.ids, widget.index)),
-                      ),
-                      _act(Icons.share_outlined, 'שתף', () => _run(() => sharePhotos(parent, [_id]))),
-                      _act(Icons.auto_awesome_outlined, 'דומות', () => _run(() => model.findSimilar(_id))),
-                      _act(
-                        Icons.check_circle_outline_rounded,
-                        'בחר',
-                        () => _run(() async => model.startSelecting(_id)),
-                      ),
-                      _act(
-                        Icons.delete_outline_rounded,
-                        'מחק',
-                        () => _run(() async => deletePhotos(parent, [_id])),
-                        danger: true,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
