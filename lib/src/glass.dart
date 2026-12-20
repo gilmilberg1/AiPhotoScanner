@@ -82,6 +82,39 @@ class BlobShape {
   Path path(Size s) => blobPath(s, seed: seed, wobble: wobble, squircle: squircle);
 }
 
+/// A pinched glass capsule. Both sides keep their curvature on wide cards.
+class GlassCapsule extends BlobShape {
+  const GlassCapsule({this.mirror = false, this.waist = .11});
+  final bool mirror;
+  final double waist;
+
+  @override
+  Path path(Size s) {
+    final w = s.width, h = s.height;
+    final d = h * waist;
+    final cap = math.min(w * .32, h * .55);
+    final p = Path()
+      ..moveTo(0, h * .52)
+      ..cubicTo(0, h * .22, cap * .38, 0, cap, 0)
+      ..cubicTo(w * .39, 0, w * .46, d, w * .6, d)
+      ..cubicTo(w * .73, d, w * .75, d * .5, w - cap * .84, d * .5)
+      ..cubicTo(w - cap * .24, d * .5, w, h * .26, w, h * .51)
+      ..cubicTo(w, h * .8, w - cap * .32, h - d * .55, w - cap * .9, h - d * .55)
+      ..cubicTo(w * .74, h - d * .55, w * .68, h - d, w * .57, h - d)
+      ..cubicTo(w * .44, h - d, w * .36, h, cap, h)
+      ..cubicTo(cap * .34, h, 0, h * .84, 0, h * .52)
+      ..close();
+    return mirror
+        ? p.transform(
+            (Matrix4.identity()
+                  ..setEntry(0, 0, -1)
+                  ..setEntry(0, 3, w))
+                .storage,
+          )
+        : p;
+  }
+}
+
 class _BlobClipper extends CustomClipper<Path> {
   const _BlobClipper(this.shape);
   final BlobShape shape;
@@ -90,8 +123,7 @@ class _BlobClipper extends CustomClipper<Path> {
   Path getClip(Size size) => shape.path(size);
 
   @override
-  bool shouldReclip(_BlobClipper old) =>
-      old.shape.seed != shape.seed || old.shape.wobble != shape.wobble || old.shape.squircle != shape.squircle;
+  bool shouldReclip(_BlobClipper old) => old.shape != shape;
 }
 
 class _GlassBack extends CustomPainter {
@@ -118,7 +150,7 @@ class _GlassBack extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x26FFFFFF), Color(0x0DFFFFFF)],
+          colors: [Color(0x15FFFFFF), Color(0x08FFFFFF)],
         ).createShader(r),
     );
     canvas.drawPath(
@@ -127,7 +159,7 @@ class _GlassBack extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-0.55, -0.9),
           radius: 1.3,
-          colors: [(tint ?? Aurora.violet).withValues(alpha: 0.22), (tint ?? Aurora.violet).withValues(alpha: 0)],
+          colors: [(tint ?? Aurora.violet).withValues(alpha: 0.1), (tint ?? Aurora.violet).withValues(alpha: 0)],
         ).createShader(r),
     );
   }
@@ -236,8 +268,8 @@ class Glass extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0x10000000), Color(0xB0120C24)],
-                    stops: [0, 0.45, 1],
+                    colors: [Color(0x00000000), Color(0x15000000), Color(0xD9090712)],
+                    stops: [0, 0.36, 1],
                   ),
                 ),
               ),
@@ -326,67 +358,57 @@ class StatusScrim extends StatelessWidget {
 /// Strands of light that start thin far from the title and open up behind
 /// it, with a soft haze around the title.
 class LightStreak extends CustomPainter {
-  LightStreak({required this.rtl, this.from = 0.04, this.to = 0.9, this.y0 = 0.9, this.y1 = 0.25});
+  LightStreak({required this.rtl, required this.inset});
   final bool rtl;
-  final double from, to, y0, y1;
-
+  final double inset;
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    double x(double f) => rtl ? w * f : w * (1 - f);
-    final end = Offset(x(to), h * y1);
-    // The haze behind the title.
-    canvas.drawOval(
-      Rect.fromCenter(center: end.translate(rtl ? -w * 0.06 : w * 0.06, 0), width: w * 0.5, height: h * 1.1),
-      Paint()
-        ..shader = RadialGradient(colors: [Aurora.violet.withValues(alpha: 0.32), Aurora.violet.withValues(alpha: 0)])
-            .createShader(Rect.fromCenter(center: end, width: w * 0.5, height: h * 1.1)),
-    );
-    final r = Offset.zero & size;
-    // Three strands from one point, spreading apart as they reach the title.
-    for (final (spread, width, alpha) in [(0.0, 2.4, 1.0), (-0.16, 1.4, 0.7), (-0.32, 1.0, 0.45)]) {
-      final p = Path()
-        ..moveTo(x(from), h * y0)
-        ..cubicTo(
-          x(from + (to - from) * 0.35),
-          h * (y0 + 0.12),
-          x(from + (to - from) * 0.6),
-          h * (y1 + 0.1 + spread * 0.4),
-          end.dx,
-          h * (y1 + spread),
-        );
-      final shader = LinearGradient(
-        begin: rtl ? Alignment.centerLeft : Alignment.centerRight,
-        end: rtl ? Alignment.centerRight : Alignment.centerLeft,
-        colors: [
-          Aurora.violet.withValues(alpha: 0),
-          Aurora.lilac.withValues(alpha: 0.7 * alpha),
-          Colors.white.withValues(alpha: 0.95 * alpha),
-          Aurora.lilac.withValues(alpha: 0),
-        ],
-        stops: [from, from + (to - from) * 0.5, to * 0.95, 1],
-      ).createShader(r);
-      canvas.drawPath(
-        p,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width * 3.5
-          ..color = Aurora.violet.withValues(alpha: 0.35 * alpha)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-      );
-      canvas.drawPath(
-        p,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..strokeCap = StrokeCap.round
-          ..shader = shader,
-      );
+    final w = size.width;
+    canvas.save();
+    if (!rtl) {
+      canvas.translate(w, 0);
+      canvas.scale(-1, 1);
     }
+    final area = Rect.fromLTRB(inset, 0, w * .8, 52);
+    for (final offset in [0.0, -10.0, 11.0]) {
+      final main = offset == 0;
+      final p = Path()
+        ..moveTo(inset, 32)
+        ..cubicTo(w * .34, 78, w * .49, 15 + offset, w * .8, 19 + offset);
+      final ink = Paint()
+        ..style = PaintingStyle.stroke
+        ..shader = const LinearGradient(
+          colors: [Color(0x00D7D2FF), Color(0x99C6BBEC), Color(0xFFDED6FF), Color(0x00BDADEB)],
+          stops: [0, .28, .7, 1],
+        ).createShader(area);
+      if (main) {
+        canvas.drawPath(
+          p,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 8
+            ..shader = const LinearGradient(colors: [Color(0x00AE95FF), Color(0x99AE95FF)]).createShader(area)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        );
+      } else {
+        ink
+          ..color = const Color(0x44FFFFFF)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+      }
+      canvas.drawPath(p, ink..strokeWidth = main ? 2.1 : 1.5);
+    }
+    canvas.translate(w * .85, 23);
+    canvas.scale(w / 84, 1);
+    final flare = Rect.fromCircle(center: Offset.zero, radius: 23);
+    canvas.drawOval(
+      flare,
+      Paint()..shader = const RadialGradient(colors: [Color(0x55B3A0FF), Color(0x009582DA)]).createShader(flare),
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(LightStreak old) => old.rtl != rtl;
+  bool shouldRepaint(LightStreak old) => old.rtl != rtl || old.inset != inset;
 }
 
 /// The big title at the top of a screen, with a streak of light behind it,
@@ -402,12 +424,13 @@ class ScreenTitle extends StatelessWidget {
     final top = MediaQuery.paddingOf(context).top;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(22, top + 10, 8, 4),
+      padding: EdgeInsetsDirectional.fromSTEB(22, top + 10, 10, 8),
       child: CustomPaint(
-        painter: LightStreak(rtl: rtl),
+        painter: LightStreak(rtl: rtl, inset: actions.isEmpty ? 12 : 46),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 54),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
@@ -418,20 +441,17 @@ class ScreenTitle extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         fontFamily: 'Heebo',
-                        fontSize: 28,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 26,
+                        height: 1.55,
+                        fontWeight: FontWeight.w700,
                         color: Aurora.text,
                         shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 18)],
                       ),
                     ),
                     if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: Text(
-                          subtitle!,
-                          style: const TextStyle(fontFamily: 'Heebo', fontSize: 14, color: Aurora.muted),
-                        ),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(fontFamily: 'Heebo', fontSize: 12, color: Aurora.muted),
                       ),
                   ],
                 ),
@@ -454,19 +474,23 @@ class GlassSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(22, 16, 12, 4),
+    padding: const EdgeInsetsDirectional.fromSTEB(22, 10, 12, 6),
     child: Row(
       children: [
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(fontFamily: 'Heebo', fontSize: 17, fontWeight: FontWeight.w800, color: Aurora.text),
+            style: const TextStyle(fontFamily: 'Heebo', fontSize: 16, fontWeight: FontWeight.w700, color: Aurora.text),
           ),
         ),
         if (action != null)
           TextButton(
             onPressed: onAction,
-            style: TextButton.styleFrom(foregroundColor: Aurora.lilac),
+            style: TextButton.styleFrom(
+              foregroundColor: Aurora.lilac,
+              visualDensity: VisualDensity.compact,
+              textStyle: const TextStyle(fontFamily: 'Heebo', fontSize: 12),
+            ),
             child: Text(action!),
           ),
       ],
@@ -478,7 +502,8 @@ class GlassSection extends StatelessWidget {
 
 /// Thin glowing curves joining points, drawn behind shapes.
 class LinksPainter extends CustomPainter {
-  LinksPainter(this.links, {this.alpha = 0.5});
+  LinksPainter(this.links, {this.alpha = 0.5, this.arch = false});
+  final bool arch;
   final List<(Offset, Offset)> links;
   final double alpha;
 
@@ -495,7 +520,10 @@ class LinksPainter extends CustomPainter {
       ..color = Aurora.lilac.withValues(alpha: alpha);
     for (final (a, b) in links) {
       final p = Path()..moveTo(a.dx, a.dy);
-      if ((b.dx - a.dx).abs() > (b.dy - a.dy).abs()) {
+      if (arch) {
+        final y = (a.dy + b.dy) / 2 + (a.dy > b.dy ? -44 : 44);
+        p.cubicTo(a.dx, y, b.dx, y, b.dx, b.dy);
+      } else if ((b.dx - a.dx).abs() > (b.dy - a.dy).abs()) {
         final mx = (a.dx + b.dx) / 2;
         p.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
       } else {
@@ -508,7 +536,7 @@ class LinksPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(LinksPainter old) => old.links.length != links.length || old.alpha != alpha;
+  bool shouldRepaint(LinksPainter old) => old.links != links || old.alpha != alpha || old.arch != arch;
 }
 
 /// A short glowing curve from one point across to another, between two

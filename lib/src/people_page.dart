@@ -8,6 +8,7 @@ import 'actions.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'model.dart';
+import 'obsidian.dart';
 import 'people.dart';
 import 'thumbs.dart';
 import 'ui.dart';
@@ -49,7 +50,7 @@ class _PeoplePageState extends State<PeoplePage> {
         final nothing = p.people.isEmpty && p.groups.isEmpty;
         final title = ScreenTitle(
           'אנשים',
-          subtitle: p.people.isEmpty ? null : '${count(p.people.length)} אנשים מזוהים',
+          subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(p.people.length)} אנשים מזוהים',
           actions: [if (!widget.embedded) const BackButton()],
         );
         final bottom = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
@@ -163,61 +164,74 @@ class _WhoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = groups.take(3).toList();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
       child: SizedBox(
-        height: 128,
+        height: 116,
         child: Glass(
-          shape: const BlobShape(seed: 21, wobble: 0.05, squircle: 2.9),
-          glow: 0.36,
+          shape: const GlassCapsule(),
+          glow: 0.15,
+          rim: .55,
           onTap: () => onOpen(groups.first),
-          padding: const EdgeInsetsDirectional.fromSTEB(26, 8, 18, 8),
+          padding: const EdgeInsets.symmetric(horizontal: 19),
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'מי זה?',
-                      style: TextStyle(
-                        fontFamily: 'Heebo',
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Aurora.text,
-                      ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: 56.0 + 42 * (shown.length - 1),
+                    height: 64,
+                    child: Stack(
+                      children: [
+                        for (final i in [0, 2, 1])
+                          if (i < shown.length)
+                            PositionedDirectional(
+                              start: i * 42.0,
+                              top: i == 1 ? 7 : 0,
+                              child: SizedBox.square(
+                                dimension: 56,
+                                child: Glass(
+                                  shape: BlobShape.round(i),
+                                  fade: false,
+                                  glow: .42,
+                                  onTap: () => onOpen(shown[i]),
+                                  image: FaceAvatar(shown[i].cover, size: 56),
+                                ),
+                              ),
+                            ),
+                      ],
                     ),
-                    Text(
-                      groups.length == 1 ? 'אדם אחד מחכה לזיהוי' : '${count(groups.length)} אנשים מחכים לזיהוי',
-                      style: const TextStyle(fontFamily: 'Heebo', fontSize: 13, color: Aurora.muted),
-                    ),
-                    const SizedBox(height: 8),
-                    PillButton(label: 'תן שם', onPressed: () => onOpen(groups.first)),
-                  ],
+                  ),
                 ),
               ),
-              SizedBox(
-                width: 50.0 + 32 * (shown.length - 1),
-                height: 58,
-                child: Stack(
-                  children: [
-                    for (var k = shown.length - 1; k >= 0; k--)
-                      PositionedDirectional(
-                        start: 32.0 * k,
-                        top: 4,
-                        child: GestureDetector(
-                          onTap: () => onOpen(shown[k]),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Aurora.lilac.withValues(alpha: 0.8), width: 1.5),
-                              boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.4), blurRadius: 10)],
-                            ),
-                            child: FaceAvatar(shown[k].cover, size: 48),
-                          ),
-                        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'מי זה?',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Aurora.text),
                       ),
-                  ],
+                      Text(
+                        groups.length == 1 ? 'אדם אחד מחכה לזיהוי' : '${count(groups.length)} אנשים מחכים לזיהוי',
+                        style: const TextStyle(fontSize: 12, color: Aurora.muted),
+                      ),
+                      const SizedBox(height: 7),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Aurora.lilac,
+                          foregroundColor: Aurora.night,
+                          minimumSize: const Size(106, 30),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: () => onOpen(groups.first),
+                        child: const Text('תן שם'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -235,43 +249,44 @@ class _BubbleCloud extends StatelessWidget {
   final ValueChanged<PersonInfo> onOpen;
   final bool linkFromTop;
 
-  static const _gap = 10.0, _pad = 16.0;
+  // Left, top and diameter on a 360 logical pixel canvas.
+  static const slots = [
+    (149, 13, 189),
+    (22, 67, 108),
+    (43, 194, 157),
+    (223, 218, 115),
+    (173, 341, 103),
+    (43, 378, 109),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return LayoutBuilder(
       builder: (context, box) {
-        final w = box.maxWidth;
-        final most = people.map((p) => p.count).fold(1, math.max);
-        final big = math.min(136.0, w * 0.38), small = math.min(86.0, w * 0.24);
-        final r = [for (final p in people) (small + (big - small) * math.sqrt(p.count / most)) / 2];
-        final cx = <double>[], cy = <double>[];
-        for (var i = 0; i < people.length; i++) {
-          final jit = ((i * 37) % 3) * 9.0;
-          final x = i.isEven ? _pad + r[i] + jit : w - _pad - r[i] - jit;
-          var y = r[i] + 14;
-          if (i >= 1) {
-            final dx = (x - cx[i - 1]).abs(), need = r[i] + r[i - 1] + _gap;
-            final dy = math.sqrt(math.max(0, need * need - dx * dx));
-            y = math.max(y, cy[i - 1] + math.max(dy, r[i - 1] * 0.45));
-          }
-          if (i >= 2) {
-            final dx = (x - cx[i - 2]).abs(), need = r[i] + r[i - 2] + _gap;
-            y = math.max(y, cy[i - 2] + math.sqrt(math.max(0, need * need - dx * dx)));
-          }
-          cx.add(x);
-          cy.add(y);
+        final k = box.maxWidth / 360;
+        final n = people.length;
+        int slot(int i) {
+          final local = i % slots.length;
+          // Reserve the two largest bubbles for the most frequent people.
+          if (i - local + 2 < n && (local == 1 || local == 2)) return 3 - local;
+          return local;
         }
-        var height = 0.0;
-        for (var i = 0; i < people.length; i++) {
-          height = math.max(height, cy[i] + r[i] + 16);
+
+        Rect bounds(int i) {
+          final (x, y, d) = slots[slot(i)];
+          return Rect.fromLTWH(x * k, (y + 498 * (i ~/ 6)) * k, d * k, d * k);
         }
-        Offset at(int i) => Offset(rtl ? w - cx[i] : cx[i], cy[i]);
+
+        final height = [for (var i = 0; i < n; i++) bounds(i).bottom].reduce(math.max) + 16;
+        Offset at(int i) => bounds(i).center;
         final links = <(Offset, Offset)>[
-          if (linkFromTop && people.isNotEmpty) (Offset(rtl ? w * 0.68 : w * 0.32, -10), at(0)),
-          for (var i = 1; i < people.length; i++) (at(i - 1), at(i)),
-          for (var i = 3; i < people.length; i += 3) (at(i - 3), at(i)),
+          if (linkFromTop) (Offset(88 * k, -4), at(0)),
+          for (var i = 1; i < n; i++) (at(i - 1), at(i)),
+          for (var i = 0; i + 3 < n; i += 6) ...[
+            (at(i), at(i + 2)),
+            (at(i + 1), at(i + 3)),
+            if (i + 4 < n) (at(i + 1), at(i + 4)),
+          ],
         ];
         return SizedBox(
           height: height,
@@ -280,12 +295,9 @@ class _BubbleCloud extends StatelessWidget {
             children: [
               Positioned.fill(child: CustomPaint(painter: LinksPainter(links, alpha: 0.42))),
               for (var i = 0; i < people.length; i++)
-                PositionedDirectional(
-                  start: cx[i] - r[i],
-                  top: cy[i] - r[i],
-                  width: r[i] * 2,
-                  height: r[i] * 2,
-                  child: _Bubble(person: people[i], seed: i * 7 + 3, glow: i == 0 ? 0.5 : 0.34, onOpen: onOpen),
+                Positioned.fromRect(
+                  rect: bounds(i),
+                  child: _Bubble(person: people[i], seed: slot(i), glow: slot(i) == 0 ? .42 : .22, onOpen: onOpen),
                 ),
             ],
           ),
@@ -306,15 +318,16 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
       final d = c.maxWidth;
-      return Glass(
-        shape: BlobShape(seed: seed, wobble: 0.06, squircle: 2.15),
+      return PebbleGlass(
+        pebble: seed.isEven ? Pebble.tracedHero : Pebble.tracedSecondary,
+        clear: seed != 0,
         glow: glow,
         onTap: () => onOpen(person),
         image: BigPhoto(person.cover.photo, focus: person.cover.focus, max: 560),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 10, d * 0.13),
+            padding: EdgeInsets.fromLTRB(10, 0, 10, d * 0.15),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -322,10 +335,13 @@ class _Bubble extends StatelessWidget {
                   person.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: onPhoto((d * 0.12).clamp(12, 19).toDouble()),
+                  style: onPhoto((d * .125).clamp(12, 19).toDouble(), weight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                CountPill('${count(person.count)} תמונות', size: d > 120 ? 11 : 9.5),
+                if (seed == 0 || seed == 2)
+                  CountPill('${count(person.count)} תמונות', size: 9.5)
+                else
+                  Text('${count(person.count)} תמונות', style: onPhoto(10, weight: FontWeight.w400)),
               ],
             ),
           ),

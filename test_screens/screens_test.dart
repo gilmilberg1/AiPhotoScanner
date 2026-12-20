@@ -137,7 +137,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'access': true,
         };
       case 'faceCrop':
-        return pic('f${a['id']}');
+        return pic('${a['id']}');
       case 'scanState':
         return {
           'running': false,
@@ -153,7 +153,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
       case 'getPref':
         return switch (a['key']) {
           'freed' => '${120 << 20}',
-          'recent' => 'ים\nעוגה\nנועה בים',
+          'recent' => mockup ? 'ים\nעוגה\nנועה בקיץ\nטיול משפחתי' : 'ים\nעוגה\nנועה בים',
           'theme' => brightness == Brightness.light ? 'light' : 'dark',
           _ => null,
         };
@@ -169,13 +169,31 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
             },
             {
               'id': 'p2',
-              'name': 'איתי',
-              'count': 3,
+              'name': mockup ? 'נועם ישי' : 'איתי',
+              'count': mockup ? 243 : 3,
               'cover': face(14),
               'photos': [14, 15, 16],
             },
+            if (mockup)
+              for (final (id, name, n) in [(6, 'שיינא חיה', 192), (1, 'מיטל', 114), (4, 'הרבי', 86), (3, 'יעל', 15)])
+                {
+                  'id': 'demo$id',
+                  'name': name,
+                  'count': n,
+                  'cover': face(id),
+                  'photos': [id],
+                },
           ],
           'groups': [
+            if (mockup)
+              for (final id in [5, 2])
+                {
+                  'id': 'pending$id',
+                  'name': '',
+                  'count': 1,
+                  'cover': face(id),
+                  'photos': [id],
+                },
             {
               'id': 'c:17',
               'name': '',
@@ -327,6 +345,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await settle(4);
 
   await tester.tap(find.text('ניקוי'));
+  expect(find.textContaining('עוד סבב'), findsNothing);
   await shot('06-cleanup');
   if (short) return;
   await tester.tap(find.text('כפולות ודומות'));

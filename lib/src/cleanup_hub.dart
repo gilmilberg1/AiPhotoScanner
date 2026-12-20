@@ -39,7 +39,7 @@ class CleanupHub extends StatelessWidget {
     void open(int tab) =>
         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CleanupPage(initialTab: tab)));
     // The rows zigzag down the screen, joined by glowing lines.
-    double centerOf(int i) => i.isEven ? 0.6 : 0.4;
+    double centerOf(int i) => i.isEven ? 0.62 : 0.38;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -74,13 +74,14 @@ class CleanupHub extends StatelessWidget {
         else ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
               child: SizedBox(
-                height: 146,
+                height: 150,
                 child: Glass(
-                  shape: const BlobShape(seed: 3, wobble: 0.05, squircle: 2.9),
-                  glow: 0.42,
-                  padding: const EdgeInsetsDirectional.fromSTEB(28, 14, 18, 14),
+                  shape: const GlassCapsule(),
+                  glow: 0.34,
+                  rim: .8,
+                  padding: const EdgeInsetsDirectional.fromSTEB(26, 10, 18, 10),
                   child: Row(
                     children: [
                       Expanded(
@@ -113,7 +114,7 @@ class CleanupHub extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     m.freedBytes > 0
-                                        ? 'פינית עד היום ${bytesText(m.freedBytes)}'
+                                        ? 'פינית עד היום \u2066${bytesText(m.freedBytes)}\u2069'
                                         : 'שום דבר לא נמחק בלי אישור שלך',
                                     style: t.bodySmall?.copyWith(color: Aurora.muted),
                                   ),
@@ -131,7 +132,7 @@ class CleanupHub extends StatelessWidget {
               ),
             ),
           ),
-          SliverToBoxAdapter(child: LinkGap(from: 0.5, to: centerOf(0))),
+          SliverToBoxAdapter(child: LinkGap(from: 0.55, to: centerOf(0), height: 36)),
           SliverList.builder(
             itemCount: rows.length,
             itemBuilder: (context, i) {
@@ -139,11 +140,11 @@ class CleanupHub extends StatelessWidget {
               return Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
                     child: Align(
                       alignment: i.isEven ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
                       child: FractionallySizedBox(
-                        widthFactor: 0.76,
+                        widthFactor: const [.69, .72, .66, .65][i],
                         child: _Row(
                           seed: i,
                           icon: icon,
@@ -151,14 +152,14 @@ class CleanupHub extends StatelessWidget {
                           title: title,
                           subtitle: ids.isEmpty
                               ? 'אין מה לנקות'
-                              : '${count(ids.length)} תמונות · ${bytesText(bytes(ids))}',
+                              : '${count(ids.length)} תמונות · \u2066${bytesText(bytes(ids))}\u2069',
                           ids: ids,
                           onTap: () => open(tab),
                         ),
                       ),
                     ),
                   ),
-                  if (i < rows.length - 1) LinkGap(from: centerOf(i), to: centerOf(i + 1), height: 18),
+                  if (i < rows.length - 1) LinkGap(from: centerOf(i), to: centerOf(i + 1), height: 25),
                 ],
               );
             },
@@ -192,14 +193,22 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = ids.take(3).toList();
     return SizedBox(
-      height: 64,
+      height: 72,
       child: Glass(
-        shape: BlobShape.capsule(seed * 4 + 7),
-        glow: 0.26,
+        shape: GlassCapsule(mirror: seed.isOdd, waist: .085),
+        glow: .12,
+        rim: .48,
         onTap: onTap,
-        padding: const EdgeInsetsDirectional.fromSTEB(22, 8, 10, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
+          textDirection: seed.isEven ? TextDirection.rtl : TextDirection.ltr,
           children: [
+            if (shown.isNotEmpty)
+              Icon(
+                seed.isEven ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                color: Aurora.muted,
+                size: 18,
+              ),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -211,8 +220,8 @@ class _Row extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: 'Heebo',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                       color: Aurora.text,
                     ),
                   ),
@@ -220,23 +229,24 @@ class _Row extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: 'Heebo', fontSize: 12.5, color: Aurora.muted),
+                    style: const TextStyle(fontFamily: 'Heebo', fontSize: 10, color: Aurora.muted),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 9),
             if (shown.isNotEmpty)
               SizedBox(
-                width: 38.0 + 10 * (shown.length - 1),
+                width: 37.0 + 7 * (shown.length - 1),
                 height: 42,
                 child: Stack(
                   children: [
                     for (var k = shown.length - 1; k >= 0; k--)
                       PositionedDirectional(
-                        start: 10.0 * k,
+                        start: 7.0 * k,
                         top: k * 2.0,
                         child: Transform.rotate(
-                          angle: (k - 1) * 0.12,
+                          angle: (k - 1) * 0.19,
                           child: Container(
                             width: 36,
                             height: 36,
@@ -257,7 +267,6 @@ class _Row extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Icon(icon, color: Aurora.lilac.withValues(alpha: 0.8), size: 26),
               ),
-            if (shown.isNotEmpty) const Icon(Icons.chevron_left_rounded, color: Aurora.muted),
           ],
         ),
       ),
@@ -278,10 +287,11 @@ class _Gauge extends StatelessWidget {
       duration: const Duration(milliseconds: 1100),
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => SizedBox.square(
-        dimension: 102,
+        dimension: 108,
         child: Glass(
           shape: const BlobShape.round(9),
-          glow: 0.2,
+          glow: 0.16,
+          rim: .36,
           child: CustomPaint(
             painter: _Ring(v),
             child: Center(
@@ -319,7 +329,7 @@ class _Ring extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);
-    final r = size.width / 2 - 14;
+    final r = size.width / 2 - 9;
     final rect = Rect.fromCircle(center: c, radius: r);
     canvas.drawCircle(
       c,
@@ -329,12 +339,31 @@ class _Ring extends CustomPainter {
         ..strokeWidth = 9
         ..color = Aurora.lilac.withValues(alpha: 0.12),
     );
+    for (final phase in [0.0, math.pi * .65]) {
+      final strand = Path();
+      for (var i = 0; i <= 96; i++) {
+        final a = i * math.pi / 48;
+        final point = c + Offset.fromDirection(a, r + 3.5 * math.sin(5 * a + phase));
+        if (i == 0) {
+          strand.moveTo(point.dx, point.dy);
+        } else {
+          strand.lineTo(point.dx, point.dy);
+        }
+      }
+      canvas.drawPath(
+        strand,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.25
+          ..color = const Color(0x55C4AFFB),
+      );
+    }
     if (v <= 0) return;
     final sweep = 2 * math.pi * v;
     final shader = SweepGradient(
       startAngle: 0,
       endAngle: math.max(sweep, 0.01),
-      colors: const [Aurora.violet, Aurora.lilac],
+      colors: const [Aurora.lilac, Color(0xFFEDD7FF), Aurora.violet],
       transform: const GradientRotation(-math.pi / 2),
     ).createShader(rect);
     canvas.drawArc(

@@ -177,10 +177,11 @@ class SearchTabState extends State<SearchTab> {
   Widget _box(AppModel m) {
     final showing = m.mode != Mode.gallery;
     return SizedBox(
-      height: 52,
+      height: 48,
       child: Glass(
-        shape: const BlobShape.capsule(2),
-        glow: 0.3,
+        shape: const GlassCapsule(waist: .055),
+        glow: 0.18,
+        rim: .72,
         child: Row(
           children: [
             if (showing && !_suggesting)
@@ -262,8 +263,16 @@ class SearchTabState extends State<SearchTab> {
       );
     }
     final cats = _categories(m);
-    if (cats.isNotEmpty) {
-      out.add(const SliverToBoxAdapter(child: GlassSection('אלבומים אוטומטיים')));
+    if (cats.isNotEmpty || m.videos.isNotEmpty) {
+      out.add(
+        SliverToBoxAdapter(
+          child: GlassSection(
+            'אלבומים אוטומטיים',
+            action: m.videos.isEmpty ? null : 'סרטונים',
+            onAction: () => _push(AlbumPage(title: 'סרטונים', ids: m.videos)),
+          ),
+        ),
+      );
       out.add(
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(22, 4, 22, 0),
@@ -284,19 +293,17 @@ class SearchTabState extends State<SearchTab> {
       out.add(
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: [
-                for (final r in m.recent.take(8))
-                  GlassChip(label: r, icon: Icons.history_rounded, onTap: () => searchFor(r)),
-              ],
+              children: [for (final r in m.recent.take(8)) GlassChip(label: r, onTap: () => searchFor(r))],
             ),
           ),
         ),
       );
     }
+    if (m.recent.isNotEmpty) out.add(const SliverToBoxAdapter(child: SizedBox(height: 26)));
     out.add(const SliverToBoxAdapter(child: GlassSection('רעיונות לחיפוש')));
     out.add(
       SliverToBoxAdapter(
@@ -322,18 +329,21 @@ class SearchTabState extends State<SearchTab> {
 
     if (s != null) {
       final docs = [for (final l in s.documents.values) ...l];
-      add('מסמכים וקבלות', Icons.receipt_long_rounded, docs, () => _push(const DocumentsPage()));
+
       add(
         'צילומי מסך',
         Icons.screenshot_outlined,
         s.screenshots,
         () => _push(AlbumPage(title: 'צילומי מסך', ids: s.screenshots)),
       );
+      add('מסמכים וקבלות', Icons.receipt_long_rounded, docs, () => _push(const DocumentsPage()));
+    }
+    add('ביום הזה', Icons.history_edu_rounded, m.memories, () => openPhotos(context, m.memories, 0));
+    if (s != null) {
       final wa = [for (final l in s.whatsapp.values) ...l];
       add('וואטסאפ', Icons.chat_outlined, wa, () => _push(AlbumPage(title: 'התקבלו בוואטסאפ', ids: wa)));
     }
-    add('סרטונים', Icons.videocam_outlined, m.videos, () => _push(AlbumPage(title: 'סרטונים', ids: m.videos)));
-    add('ביום הזה', Icons.history_edu_rounded, m.memories, () => openPhotos(context, m.memories, 0));
+
     return out;
   }
 
@@ -687,14 +697,63 @@ class _Category extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Glass(
-      shape: BlobShape(seed: seed * 5 + 2, wobble: 0.075, squircle: 2.5),
+      shape: BlobShape(seed: seed * 5 + 2, wobble: 0.08, squircle: 2.55),
       glow: 0.3,
       onTap: onTap,
-      image: BigPhoto(ids.first, max: 480),
+      image: ids.length < 3 || icon == Icons.history_edu_rounded || icon == Icons.receipt_long_rounded
+          ? BigPhoto(ids.first, max: 480)
+          : LayoutBuilder(
+              builder: (context, box) {
+                final chat = icon == Icons.chat_outlined;
+                final columns = ids.length >= 12
+                    ? 4
+                    : ids.length >= 6
+                    ? 3
+                    : 2;
+                final rows = (ids.length ~/ columns).clamp(1, 3);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!chat) ...[BigPhoto(ids.first, max: 360), const ColoredBox(color: Colors.black38)],
+                    if (chat)
+                      Column(
+                        children: [
+                          for (var row = 0; row < rows; row++)
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  for (var j = 0; j < columns; j++)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(.6),
+                                        child: SizedBox.expand(child: PhotoThumb(ids[row * columns + j])),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      )
+                    else
+                      for (final i in [0, 2, 1])
+                        Positioned(
+                          left: box.maxWidth * (.14 + .2 * i),
+                          top: box.maxHeight * (i == 1 ? .14 : .25),
+                          width: box.maxWidth * .32,
+                          height: box.maxHeight * .84,
+                          child: Transform.rotate(
+                            angle: (i - 1) * .18,
+                            child: ClipRRect(borderRadius: BorderRadius.circular(5), child: PhotoThumb(ids[i])),
+                          ),
+                        ),
+                  ],
+                );
+              },
+            ),
       child: Align(
         alignment: AlignmentDirectional.bottomStart,
         child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(18, 0, 10, 12),
+          padding: const EdgeInsetsDirectional.fromSTEB(21, 0, 8, 17),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -705,13 +764,18 @@ class _Category extends StatelessWidget {
                   Icon(icon, color: Colors.white, size: 15, shadows: const [Shadow(blurRadius: 8)]),
                   const SizedBox(width: 6),
                   Flexible(
-                    child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: onPhoto(13)),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: onPhoto(12.5, weight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
               Text(
                 '${count(ids.length)} ${ids.length == 1 ? 'תמונה' : 'תמונות'}',
-                style: onPhoto(11, weight: FontWeight.w500),
+                style: onPhoto(10.5, weight: FontWeight.w400),
               ),
             ],
           ),
@@ -727,36 +791,44 @@ class _PeopleChain extends StatelessWidget {
   final List<PersonInfo> people;
   final ValueChanged<PersonInfo> onTap;
 
-  static const _size = 62.0, _step = 80.0, _pad = 24.0;
+  static const _size = 68.0, _pad = 23.0;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final n = people.length;
-    final width = _pad * 2 + (n - 1) * _step + _size;
-    double y(int i) => i.isEven ? 4 : 26;
+    final step = ((MediaQuery.sizeOf(context).width - _pad * 2 - _size) / 3).clamp(75.0, 110.0);
+    double start(int i) => _pad + i * step + (i ~/ 4) * 25;
+    final width = start(n - 1) + _size + _pad;
+    double y(int i) => const [22.0, 0.0, 36.0, 9.0][i % 4];
     Offset center(int i) {
-      final x = _pad + i * _step + _size / 2;
+      final x = start(i) + _size / 2;
       return Offset(rtl ? width - x : x, y(i) + _size / 2);
     }
 
     return SizedBox(
-      height: 116,
+      height: 132,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         child: SizedBox(
           width: width,
-          height: 116,
+          height: 132,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
-                child: CustomPaint(painter: LinksPainter([for (var i = 1; i < n; i++) (center(i - 1), center(i))])),
+                child: CustomPaint(
+                  painter: LinksPainter([
+                    for (var i = 2; i < n; i++)
+                      if (i % 4 >= 2) (center(i - 2), center(i)),
+                    if (n == 2) (center(0), center(1)),
+                  ], arch: true),
+                ),
               ),
               for (var i = 0; i < n; i++)
                 PositionedDirectional(
-                  start: _pad + i * _step - 10,
+                  start: start(i) - 10,
                   top: y(i),
                   width: _size + 20,
                   child: GestureDetector(
@@ -767,20 +839,21 @@ class _PeopleChain extends StatelessWidget {
                           dimension: _size,
                           child: Glass(
                             shape: BlobShape.round(i + 11),
-                            glow: 0.32,
+                            glow: .26,
+                            rim: .75,
                             fade: false,
                             image: FaceAvatar(people[i].cover, size: _size),
                           ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 3),
                         Text(
                           people[i].named ? people[i].name : 'מי זה?',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'Heebo',
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
                             color: people[i].named ? Aurora.text : Aurora.lilac,
                           ),
                         ),
@@ -803,7 +876,7 @@ class _SearchHeader extends SliverPersistentHeaderDelegate {
   final bool withTitle;
   final Widget box;
 
-  static const _box = 52.0 + 18, _title = 64.0;
+  static const _box = 48.0 + 14, _title = 74.0;
 
   @override
   double get minExtent => top + _box;
@@ -861,7 +934,7 @@ class GlassChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(22),
       child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             begin: Alignment.topCenter,
@@ -869,8 +942,8 @@ class GlassChip extends StatelessWidget {
             colors: [Color(0x24FFFFFF), Color(0x0AFFFFFF)],
           ),
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x55CDBDFF)),
-          boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.18), blurRadius: 10)],
+          border: Border.all(color: const Color(0x22CDBDFF)),
+          boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.07), blurRadius: 10)],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -878,7 +951,7 @@ class GlassChip extends StatelessWidget {
             if (icon != null) ...[Icon(icon, size: 16, color: Aurora.lilac), const SizedBox(width: 6)],
             Text(
               label,
-              style: const TextStyle(fontFamily: 'Heebo', fontSize: 14.5, color: Aurora.text),
+              style: const TextStyle(fontFamily: 'Heebo', fontSize: 12, color: Aurora.text),
             ),
           ],
         ),
