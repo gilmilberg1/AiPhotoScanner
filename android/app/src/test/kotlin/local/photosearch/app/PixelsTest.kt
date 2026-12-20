@@ -4,6 +4,8 @@ import java.io.File
 import java.nio.FloatBuffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PixelsTest {
@@ -216,5 +218,15 @@ class FaceMathTest {
         assertEquals(2, t.all().size)
         t.retain(setOf(11L))
         assertEquals(null, FaceStore(f).count(10))
+    }
+
+    @Test fun memoriesNearTheSameDay() {
+        val c = java.util.Calendar.getInstance()
+        c.clear(); c.set(2023, 11, 18, 9, 0)
+        assertTrue(Cleanup.nearDay(c.timeInMillis, 2023, 11, 20, 3))
+        assertFalse(Cleanup.nearDay(c.timeInMillis, 2023, 11, 20, 1))
+        c.clear(); c.set(2023, 11, 31, 20, 0)
+        assertFalse(Cleanup.nearDay(c.timeInMillis, 2024, 0, 5, 3))
+        assertTrue(Cleanup.nearDay(c.timeInMillis, 2023, 11, 30, 1))
     }
 }

@@ -15,8 +15,10 @@ import 'native.dart';
 import 'people.dart';
 import 'people_page.dart';
 import 'shell.dart';
+import 'story.dart';
 import 'thumbs.dart';
 import 'ui.dart';
+import 'when_where.dart';
 
 class SearchTab extends StatefulWidget {
   const SearchTab({super.key});
@@ -30,6 +32,13 @@ class SearchTabState extends State<SearchTab> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
   Timer? _debounce;
+
+  // Narrowing the results: chips that are on, and what they need to know.
+  List<int>? _refineFor;
+  final _on = <String>{};
+  bool _events = false;
+  Map<int, int> _kinds = const {};
+  Map<int, String> _placeOf = const {};
 
   static const ideas = ['ים', 'שקיעה', 'עוגת יום הולדת', 'כלב', 'אוכל', 'שלג', 'פרחים', 'טיול בטבע', 'מסיבה', 'אוטו'];
 
@@ -338,13 +347,143 @@ class SearchTabState extends State<SearchTab> {
 
   // ------------------------------------------------------------ results
 
+  /// Loads what the chips need for a new set of results.
+  void _prepareRefine(AppModel m) {
+    if (identical(_refineFor, m.results)) return;
+    _refineFor = m.results;
+    _on.clear();
+    _events = false;
+    _kinds = const {};
+    _placeOf = const {};
+    final ids = m.results.take(400).toList();
+    if (ids.isEmpty) return;
+    final mine = m.results;
+    Native.kinds(ids)
+        .then((k) {
+          if (!mounted || !identical(_refineFor, mine) || k.length != ids.length) return;
+          setState(() => _kinds = {for (var i = 0; i < ids.length; i++) ids[i]: k[i]});
+        })
+        .catchError((_) {});
+    Native.places(ids)
+        .then((p) {
+          if (!mounted || !identical(_refineFor, mine) || p.length != ids.length * 2) return;
+          final out = <int, String>{};
+          for (var i = 0; i < ids.length; i++) {
+            final name = placeName(p[2 * i], p[2 * i + 1]);
+            if (name != null) out[ids[i]] = name;
+          }
+          setState(() => _placeOf = out);
+        })
+        .catchError((_) {});
+  }
+
+  /// The chips that would narrow these results, most useful first.
+  List<(String, String, Widget?)> _refineChips(AppModel m) {
+    final ids = m.results.take(m.strong > 0 ? m.strong : 60).toList();
+    final out = <(String, String, Widget?)>[];
+    if (ids.length < 4) return out;
+    // Years.
+    final years = <int, int>{};
+    for (final id in ids) {
+      final d = m.dateOf(id);
+      if (d != null) years[d.year] = (years[d.year] ?? 0) + 1;
+    }
+    if (years.length > 1) {
+      final top = years.keys.toList()..sort((a, b) => years[b]!.compareTo(years[a]!));
+      for (final y in top.take(3)) {
+        out.add(('y$y', '$y', null));
+      }
+    }
+    // Named people in the results.
+    final shown = ids.toSet();
+    final people = [
+      for (final p in m.people.people)
+        if (p.named) (p, p.photos.where(shown.contains).length),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    for (final (p, n) in people.take(3)) {
+      if (n == 0 || n == ids.length) continue;
+      out.add(('p${p.id}', p.name, FaceAvatar(p.cover, size: 22)));
+    }
+    // Places.
+    final places = <String, int>{};
+    for (final id in ids) {
+      final name = _placeOf[id];
+      if (name != null) places[name] = (places[name] ?? 0) + 1;
+    }
+    if (places.length > 1) {
+      final top = places.keys.toList()..sort((a, b) => places[b]!.compareTo(places[a]!));
+      for (final name in top.take(2)) {
+        out.add(('l$name', name, null));
+      }
+    }
+    if (ids.any((id) => (_kinds[id] ?? 0) & 1 != 0)) out.add(('noShots', 'בלי צילומי מסך', null));
+    if (ids.any((id) => (_kinds[id] ?? 0) & 2 != 0)) out.add(('noWa', 'בלי וואטסאפ', null));
+    return out;
+  }
+
+  /// The results with the chips that are on.
+  List<int> _refined(AppModel m) {
+    if (_on.isEmpty) return m.results;
+    final years = {
+      for (final k in _on)
+        if (k.startsWith('y')) int.parse(k.substring(1)),
+    };
+    final places = {
+      for (final k in _on)
+        if (k.startsWith('l')) k.substring(1),
+    };
+    final people = <int>{};
+    for (final k in _on) {
+      if (k.startsWith('p')) people.addAll(m.people.byId(k.substring(1))?.photos ?? const []);
+    }
+    final hasPeople = _on.any((k) => k.startsWith('p'));
+    return [
+      for (final id in m.results)
+        if ((years.isEmpty || years.contains(m.dateOf(id)?.year)) &&
+            (places.isEmpty || places.contains(_placeOf[id])) &&
+            (!hasPeople || people.contains(id)) &&
+            !(_on.contains('noShots') && (_kinds[id] ?? 0) & 1 != 0) &&
+            !(_on.contains('noWa') && (_kinds[id] ?? 0) & 2 != 0))
+          id,
+    ];
+  }
+
+  /// Photos taken close together (a few hours apart) as one event, the
+  /// events in the order of their best match.
+  List<List<int>> _eventsOf(List<int> ids) {
+    final rank = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+    final dated = ids.where((id) => model.dateOf(id) != null).toList()
+      ..sort((a, b) => model.dateOf(a)!.compareTo(model.dateOf(b)!));
+    final events = <List<int>>[];
+    for (final id in dated) {
+      final d = model.dateOf(id)!;
+      if (events.isNotEmpty && d.difference(model.dateOf(events.last.last)!).inHours < 5) {
+        events.last.add(id);
+      } else {
+        events.add([id]);
+      }
+    }
+    final undated = ids.where((id) => model.dateOf(id) == null).toList();
+    if (undated.isNotEmpty) events.add(undated);
+    int best(List<int> e) => e.map((id) => rank[id]!).reduce((a, b) => a < b ? a : b);
+    events.sort((a, b) => best(a).compareTo(best(b)));
+    for (final e in events) {
+      e.sort((a, b) => rank[a]!.compareTo(rank[b]!));
+    }
+    return events;
+  }
+
   List<Widget> _results(AppModel m) {
     final t = Theme.of(context).textTheme;
-    final ids = m.results;
+    final cs = Theme.of(context).colorScheme;
+    _prepareRefine(m);
+    final strongSet = m.results.take(m.strong).toSet();
+    final ids = _refined(m);
+    final strong = _on.isEmpty ? m.strong : ids.where(strongSet.contains).length;
     final summary = m.mode == Mode.similar
-        ? (m.strong > 0 ? '${count(m.strong)} דומות מאוד' : 'הכי קרובות')
-        : m.strong > 0
-        ? '${count(m.strong)} תמונות מתאימות'
+        ? (strong > 0 ? '${count(strong)} דומות מאוד' : 'הכי קרובות')
+        : strong > 0
+        ? '${count(strong)} תמונות מתאימות'
         : ids.isEmpty
         ? ''
         : 'אין התאמה ברורה. אלה הכי קרובות';
@@ -352,6 +491,7 @@ class SearchTabState extends State<SearchTab> {
       if (m.mode == Mode.search && m.searchedFor.isNotEmpty) _chip(Icons.translate_rounded, m.searchedFor, ltr: true),
       if (m.filterLabel.isNotEmpty) _chip(Icons.event_rounded, m.filterLabel),
     ];
+    final refine = m.mode == Mode.search ? _refineChips(m) : const <(String, String, Widget?)>[];
     final out = <Widget>[
       SliverToBoxAdapter(
         child: Padding(
@@ -372,6 +512,42 @@ class SearchTabState extends State<SearchTab> {
           ),
         ),
       ),
+      if (refine.isNotEmpty || m.results.length >= 6)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(Gap.l, 2, Gap.l, 6),
+              children: [
+                if (m.results.length >= 6)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Gap.s),
+                    child: FilterChip(
+                      avatar: Icon(Icons.event_note_rounded, size: 18, color: _events ? cs.onSecondaryContainer : null),
+                      showCheckmark: false,
+                      label: const Text('לפי אירוע'),
+                      selected: _events,
+                      onSelected: (v) => setState(() => _events = v),
+                    ),
+                  ),
+                for (final (key, label, avatar) in refine)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Gap.s),
+                    child: FilterChip(
+                      avatar: avatar,
+                      label: Text(label),
+                      selected: _on.contains(key),
+                      onSelected: (v) {
+                        setState(() => v ? _on.add(key) : _on.remove(key));
+                        _toTop();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
     ];
     if (m.message != null) {
       out.add(
@@ -397,20 +573,56 @@ class SearchTabState extends State<SearchTab> {
     }
     if (ids.isEmpty && !m.searching) {
       out.add(
-        const SliverFillRemaining(
+        SliverFillRemaining(
           hasScrollBody: false,
-          child: EmptyState(icon: Icons.image_search_rounded, title: 'לא מצאתי תמונות', subtitle: 'נסה מילים אחרות'),
+          child: EmptyState(
+            icon: Icons.image_search_rounded,
+            title: 'לא מצאתי תמונות',
+            subtitle: _on.isEmpty ? 'נסה מילים אחרות' : 'נסה להוריד אחד מהמסננים',
+          ),
         ),
       );
       return out;
     }
+    if (_events) {
+      final shown = strong > 0 ? ids.take(strong).toList() : ids.take(60).toList();
+      for (final e in _eventsOf(shown)) {
+        final d = model.dateOf(e.first);
+        final places = <String, int>{};
+        for (final id in e) {
+          final p = _placeOf[id];
+          if (p != null) places[p] = (places[p] ?? 0) + 1;
+        }
+        final place = places.isEmpty
+            ? null
+            : (places.keys.toList()..sort((a, b) => places[b]!.compareTo(places[a]!))).first;
+        out.add(
+          SliverToBoxAdapter(
+            child: _EventHeader(
+              title: d == null ? 'בלי תאריך' : dayLabel(d),
+              subtitle: [?place, '${count(e.length)} תמונות'].join(' · '),
+              onPlay: e.length >= 3
+                  ? () => openStory(
+                      context,
+                      [...e]..sort((a, b) => (model.dateOf(a) ?? DateTime(0)).compareTo(model.dateOf(b) ?? DateTime(0))),
+                      title: d == null ? m.query : dayLabel(d),
+                      subtitle: place ?? '',
+                    )
+                  : null,
+            ),
+          ),
+        );
+        out.addAll(photoGrid(context, e));
+      }
+      return out;
+    }
     // The best matches first, big: one large photo and two beside it.
     var rest = 0;
-    if (ids.length >= 3 && m.strong >= 3) {
+    if (ids.length >= 3 && strong >= 3) {
       out.add(SliverToBoxAdapter(child: _BestMatches(ids: ids)));
       rest = 3;
     }
-    final split = m.strong.clamp(rest, ids.length);
+    final split = strong.clamp(rest, ids.length);
     if (split > rest) {
       if (rest > 0) out.add(const SliverToBoxAdapter(child: SizedBox(height: 2)));
       out.addAll(photoGrid(context, ids, from: rest, to: split));
@@ -528,6 +740,36 @@ class _BestMatches extends StatelessWidget {
           tile(0, big),
           const SizedBox(width: 2),
           Column(children: [tile(1, small), const SizedBox(height: 2), tile(2, small)]),
+        ],
+      ),
+    );
+  }
+}
+
+class _EventHeader extends StatelessWidget {
+  const _EventHeader({required this.title, required this.subtitle, this.onPlay});
+  final String title, subtitle;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.l, 18, Gap.s, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(subtitle, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          if (onPlay != null)
+            IconButton.filledTonal(tooltip: 'סיפור', onPressed: onPlay, icon: const Icon(Icons.play_arrow_rounded)),
         ],
       ),
     );

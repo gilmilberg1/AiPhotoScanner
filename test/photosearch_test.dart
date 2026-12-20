@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/hebrew.dart';
 import 'package:photosearch/src/search.dart';
+import 'package:photosearch/src/story.dart';
+import 'package:photosearch/src/when_where.dart';
 import 'package:photosearch/src/tokenizer.dart';
 
 void main() {
@@ -134,5 +136,20 @@ void main() {
     }
     expect(find.textContaining('1,200 מתוך 4,305'), findsOneWidget);
     expect(find.byType(GestureDetector), findsWidgets);
+  });
+
+  test('place names from where a photo was taken', () {
+    expect(placeName(32.08, 34.78), 'תל אביב');
+    expect(placeName(31.77, 35.21), 'ירושלים');
+    expect(placeName(30.9, 34.9), 'בארץ');
+    expect(placeName(48.85, 2.35), 'בחו"ל');
+    expect(placeName(double.nan, 34.7), isNull);
+  });
+
+  test('a story picks photos spread over the whole set', () {
+    final ids = List<int>.generate(100, (i) => i);
+    final s = spread(ids, 5);
+    expect(s, [0, 25, 50, 74, 99]);
+    expect(spread([1, 2, 3], 5), [1, 2, 3]);
   });
 }
