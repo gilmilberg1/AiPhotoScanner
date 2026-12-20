@@ -20,7 +20,7 @@ class Obsidian {
   static const rim = Color(0x59C5B4E3);
 
   /// The flow line's width.
-  static const line = 1.25;
+  static const line = 1.5;
 
   /// Distance of the flow line from the right edge of the screen.
   static const river = 20.0;
@@ -53,21 +53,62 @@ class Ambience extends StatelessWidget {
 
 // ---------------------------------------------------------------- pebbles
 
+/// An uneven pebble shape, drawn to fit any box.
+abstract class Pebble {
+  const Pebble();
+  Path path(Size s);
+
+  /// gil's shape for the big memory ("blobHero").
+  static const hero = SvgPebble([
+    0.52, 0.03, //
+    0.78, 0.02, 0.96, 0.18, 0.97, 0.46,
+    0.98, 0.74, 0.82, 0.96, 0.54, 0.97,
+    0.26, 0.98, 0.04, 0.82, 0.03, 0.52,
+    0.02, 0.22, 0.25, 0.04, 0.52, 0.03,
+  ]);
+
+  /// gil's shape for the small memory ("blobSecondary").
+  static const secondary = SvgPebble([
+    0.46, 0.04, //
+    0.74, 0.03, 0.95, 0.24, 0.96, 0.51,
+    0.97, 0.78, 0.76, 0.96, 0.49, 0.97,
+    0.21, 0.98, 0.03, 0.76, 0.04, 0.48,
+    0.05, 0.20, 0.19, 0.05, 0.46, 0.04,
+  ]);
+
+  /// border-radius: 62% 38% 46% 54% / 58% 44% 56% 42%
+  static const a = CssPebble([0.62, 0.38, 0.46, 0.54], [0.58, 0.44, 0.56, 0.42]);
+
+  /// border-radius: 45% 55% 60% 40% / 52% 48% 55% 45%
+  static const b = CssPebble([0.45, 0.55, 0.6, 0.4], [0.52, 0.48, 0.55, 0.45]);
+}
+
+/// A closed path of cubic curves in units of the box (0 to 1), as in an SVG
+/// clipPath with objectBoundingBox units: a start point, then six numbers
+/// for each curve.
+class SvgPebble extends Pebble {
+  const SvgPebble(this.d);
+  final List<double> d;
+
+  @override
+  Path path(Size s) {
+    final w = s.width, h = s.height;
+    final p = Path()..moveTo(d[0] * w, d[1] * h);
+    for (var i = 2; i + 5 < d.length; i += 6) {
+      p.cubicTo(d[i] * w, d[i + 1] * h, d[i + 2] * w, d[i + 3] * h, d[i + 4] * w, d[i + 5] * h);
+    }
+    return p..close();
+  }
+}
+
 /// The radii of an uneven pebble, as CSS writes them: horizontal radii of
 /// the four corners (top left, top right, bottom right, bottom left) as
 /// fractions of the width, then the vertical ones as fractions of the height.
-class Pebble {
-  const Pebble(this.h, this.v);
+class CssPebble extends Pebble {
+  const CssPebble(this.h, this.v);
   final List<double> h, v;
 
-  /// border-radius: 58% 42% 63% 37% / 44% 55% 45% 56%
-  static const a = Pebble([0.55, 0.45, 0.58, 0.42], [0.46, 0.53, 0.48, 0.54]);
-
-  /// The same idea turned the other way, for a neighbour.
-  static const b = Pebble([0.47, 0.53, 0.42, 0.58], [0.52, 0.47, 0.55, 0.45]);
-
-  static const c = Pebble([0.52, 0.48, 0.56, 0.44], [0.5, 0.42, 0.58, 0.5]);
-
+  @override
   Path path(Size s) {
     final w = s.width, hh = s.height;
     // As CSS does, scale the radii down if two on one side add up past 100%.
@@ -105,15 +146,14 @@ class PebbleGlass extends StatelessWidget {
     this.image,
     this.child,
     this.glow = 0.35,
-    this.warm = false,
+    this.halo = 14,
     this.onTap,
   });
   final Pebble pebble;
   final Widget? image, child;
-  final double glow;
 
-  /// A warmer light behind, for a second memory as in the design.
-  final bool warm;
+  /// The soft purple halo outside: its strength and how far it spreads.
+  final double glow, halo;
   final VoidCallback? onTap;
 
   @override
@@ -145,7 +185,7 @@ class PebbleGlass extends StatelessWidget {
       );
     }
     return CustomPaint(
-      painter: _PebbleBack(pebble, glow, warm),
+      painter: _PebbleBack(pebble, glow, halo),
       foregroundPainter: _PebbleRim(pebble),
       child: ClipPath(clipper: _PebbleClip(pebble), child: inside),
     );
@@ -153,32 +193,31 @@ class PebbleGlass extends StatelessWidget {
 }
 
 class _PebbleBack extends CustomPainter {
-  _PebbleBack(this.pebble, this.glow, this.warm);
+  _PebbleBack(this.pebble, this.glow, this.halo);
   final Pebble pebble;
-  final double glow;
-  final bool warm;
+  final double glow, halo;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (glow <= 0) return;
     final path = pebble.path(size);
-    final c = warm ? const Color(0xFFE3C9B4) : Obsidian.glow;
+    // A soft halo, rgba(168, 144, 216) spread out around the glass.
     canvas.drawPath(
       path,
       Paint()
-        ..color = c.withValues(alpha: glow)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 22),
+        ..color = Obsidian.glow.withValues(alpha: glow)
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, halo),
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = c.withValues(alpha: glow * 0.7)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 8),
+        ..color = Obsidian.glow.withValues(alpha: glow * 0.6)
+        ..maskFilter = MaskFilter.blur(BlurStyle.outer, halo / 3),
     );
   }
 
   @override
-  bool shouldRepaint(_PebbleBack old) => old.pebble != pebble || old.glow != glow || old.warm != warm;
+  bool shouldRepaint(_PebbleBack old) => old.pebble != pebble || old.glow != glow || old.halo != halo;
 }
 
 class _PebbleRim extends CustomPainter {
@@ -191,37 +230,37 @@ class _PebbleRim extends CustomPainter {
     final r = Offset.zero & size;
     canvas.save();
     canvas.clipPath(path);
-    // The inner glow of the glass, all round the edge.
+    // Frosted glass just inside the edge.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 10
-        ..color = Obsidian.lavender.withValues(alpha: 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..strokeWidth = 12
+        ..color = const Color(0xFFDCCDFF).withValues(alpha: 0.16)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
-    // The highlight: light catching the upper left of the glass.
+    // Light catching the upper left of the glass.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
+        ..strokeWidth = 6
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment(0.3, 0.2),
-          colors: [Color(0x80FFFFFF), Color(0x00FFFFFF)],
+          colors: [Color(0x73FFFFFF), Color(0x00FFFFFF)],
         ).createShader(r)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
-    canvas.restore();
-    // The razor-thin rim.
+    // The crisp inner rim: 1.5px of rgba(220, 205, 255, 0.55).
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Obsidian.rim,
+        ..strokeWidth = 3
+        ..color = const Color(0x8CDCCDFF),
     );
+    canvas.restore();
   }
 
   @override
@@ -236,7 +275,7 @@ void paintFlow(
   Canvas canvas,
   Path p,
   Rect area, {
-  double alpha = 0.4,
+  double alpha = 0.65,
   bool fadeStart = false,
   bool fadeEnd = false,
   Alignment begin = Alignment.topCenter,
@@ -258,10 +297,10 @@ void paintFlow(
       ..shader = LinearGradient(
         begin: begin,
         end: end,
-        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.45)],
+        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.55)],
         stops: stops,
       ).createShader(area)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
   );
   canvas.drawPath(
     p,
@@ -273,45 +312,58 @@ void paintFlow(
   );
 }
 
-/// A day's name on the flow line. The line comes down the right side, swings
-/// in to touch the name and out again, and a tail runs from the name to the
-/// left and fades. On the first day the tail comes down from the memories
-/// instead, at [fromX] (a fraction of the width).
+/// A day's name on the flow line, in an album-note hand. The line runs
+/// down the right side; at each day a branch leaves it in one smooth curve,
+/// runs to the name, and from the other side of the name a tail goes on to
+/// the left and fades. On the first day the line instead comes down from the
+/// memories at [fromX] (a fraction of the width), runs under the name, and
+/// curves down into the right side.
 class FlowDayHeading extends StatelessWidget {
   const FlowDayHeading(this.text, {super.key, this.first = false, this.fromX});
   final String text;
   final bool first;
   final double? fromX;
 
-  static const height = 58.0;
+  static const height = 62.0;
   static const style = TextStyle(
-    fontFamily: 'Heebo',
-    fontSize: 23,
+    fontFamily: 'Hand',
+    fontFamilyFallback: ['Heebo'],
+    fontSize: 27,
     fontWeight: FontWeight.w400,
-    color: Obsidian.lavender,
-    height: 1.1,
-    letterSpacing: 0.3,
+    color: Obsidian.text,
+    height: 1.0,
+    letterSpacing: 0.4,
     shadows: [Shadow(color: Color(0x99A890D8), blurRadius: 14)],
+  );
+
+  /// The hand font draws its numbers like Hebrew letters (17 reads as דו),
+  /// so numbers are set in Heebo.
+  static const _digits = TextStyle(fontFamily: 'Heebo', fontSize: 23, fontWeight: FontWeight.w400, height: 1.0);
+
+  TextSpan _span() => TextSpan(
+    style: style,
+    children: [
+      for (final m in RegExp(r'[0-9]+|[^0-9]+').allMatches(text))
+        TextSpan(text: m[0], style: RegExp(r'^[0-9]').hasMatch(m[0]!) ? _digits : null),
+    ],
   );
 
   @override
   Widget build(BuildContext context) {
-    final tp = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.rtl,
-    )..layout();
+    final span = _span();
+    final tp = TextPainter(text: span, textDirection: TextDirection.rtl)..layout();
     return SizedBox(
       height: height,
       child: CustomPaint(
-        painter: _HeadingFlow(labelWidth: tp.width + 8, first: first, fromX: fromX),
+        painter: _HeadingFlow(labelWidth: tp.width + 6, first: first, fromX: fromX),
         child: Padding(
           padding: const EdgeInsets.only(right: _HeadingFlow.labelRight, top: _HeadingFlow.labelTop),
           child: Align(
             alignment: Alignment.topRight,
             child: Transform(
-              transform: Matrix4.skewX(-0.2),
+              transform: Matrix4.skewX(-0.06),
               alignment: Alignment.center,
-              child: Text(text, style: style, textDirection: TextDirection.rtl),
+              child: Text.rich(span, textDirection: TextDirection.rtl),
             ),
           ),
         ),
@@ -326,42 +378,50 @@ class _HeadingFlow extends CustomPainter {
   final bool first;
   final double? fromX;
 
-  static const labelRight = 42.0, labelTop = 12.0;
+  static const labelRight = 44.0, labelTop = 10.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     final xr = w - Obsidian.river;
-    final y = labelTop + 19; // under the name
-    final right = w - labelRight + 6;
-    final left = w - labelRight - labelWidth - 4;
+    final y = labelTop + 31; // the name's foot
+    final right = w - labelRight + 5;
+    final left = w - labelRight - labelWidth - 3;
     final area = Offset.zero & size;
-    // Down the right side, in to the name, and out again.
-    final side = Path();
     if (first) {
-      side.moveTo(right, y);
-    } else {
-      side
+      // From the memories, in under the name, out and down the right side.
+      if (fromX != null) {
+        final sx = fromX! * w;
+        final into = Path()
+          ..moveTo(sx, 0)
+          ..cubicTo(sx + 24, 24, left - 70, y, left, y);
+        paintFlow(canvas, into, area);
+      }
+      final down = Path()
+        ..moveTo(right, y)
+        ..cubicTo(xr - 2, y, xr, y + 8, xr, h);
+      paintFlow(canvas, down, area);
+      return;
+    }
+    // The right side goes straight on.
+    paintFlow(
+      canvas,
+      Path()
         ..moveTo(xr, 0)
-        ..cubicTo(xr, y * 0.55, right + (xr - right) * 0.5, y, right, y);
-    }
-    side.cubicTo(right + (xr - right) * 0.75, y, xr + 2, y + 6, xr, h);
-    paintFlow(canvas, side, area);
-    // The tail on the left.
-    final tail = Path();
-    if (first && fromX != null) {
-      final sx = fromX! * w;
-      tail
-        ..moveTo(sx, 0)
-        ..cubicTo(sx + 16, 12, left - 50, y, left, y);
-      paintFlow(canvas, tail, area);
-    } else {
-      final sx = math.max(w * 0.14, left - w * 0.5);
-      tail
-        ..moveTo(left, y)
-        ..cubicTo(left - 60, y + 6, sx + 50, y - 4, sx, y - 24);
-      paintFlow(canvas, tail, area, fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
-    }
+        ..cubicTo(xr, h * 0.33, xr, h * 0.66, xr, h),
+      area,
+    );
+    // A branch leaves it smoothly and runs to the name.
+    final branch = Path()
+      ..moveTo(xr, 0)
+      ..cubicTo(xr, y * 0.75, xr - 4, y, right, y);
+    paintFlow(canvas, branch, area);
+    // The tail from the other side of the name, fading to the left.
+    final sx = math.max(w * 0.14, left - w * 0.5);
+    final tail = Path()
+      ..moveTo(left, y)
+      ..cubicTo(left - 60, y + 2, sx + 50, y - 2, sx, y - 20);
+    paintFlow(canvas, tail, area, fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
   }
 
   @override

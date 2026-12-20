@@ -25,6 +25,9 @@ Future<void> loadFonts() async {
     heebo.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Heebo-$w.ttf').readAsBytesSync())));
   }
   await heebo.load();
+  final hand = FontLoader('Hand')
+    ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/GveretLevin-Regular.ttf').readAsBytesSync())));
+  await hand.load();
   final flutterRoot = File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
   final icons = FontLoader('MaterialIcons')
     ..addFont(

@@ -2,6 +2,7 @@
 // cleanup), like the photo apps people already know.
 
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -181,6 +182,16 @@ class GlassNavBar extends StatelessWidget {
             return Stack(
               clipBehavior: Clip.none,
               children: [
+                // Real frosted glass: what scrolls under the bar is blurred.
+                Positioned.fill(
+                  child: ClipPath(
+                    clipper: _BarClip(sx),
+                    child: BackdropFilter(
+                      filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
                 Positioned.fill(
                   child: RepaintBoundary(child: CustomPaint(painter: _BarPainter(sx))),
                 ),
@@ -206,6 +217,27 @@ class GlassNavBar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _BarClip extends CustomClipper<Path> {
+  const _BarClip(this.sx);
+  final double sx;
+
+  @override
+  Path getClip(Size size) {
+    final w = size.width;
+    final p = Path()..moveTo(0, _BarPainter.rimY(0, w, sx));
+    for (var x = 4.0; x <= w; x += 4) {
+      p.lineTo(x, _BarPainter.rimY(x, w, sx));
+    }
+    return p
+      ..lineTo(w, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_BarClip old) => old.sx != sx;
 }
 
 /// The bar: dark frosted glass from edge to edge, its top a smooth arc
@@ -253,7 +285,7 @@ class _BarPainter extends CustomPainter {
         ..color = Obsidian.glow.withValues(alpha: 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xF515131C));
+    canvas.drawPath(body, Paint()..color = const Color(0xC715131C));
     canvas.drawPath(
       body,
       Paint()
@@ -272,9 +304,9 @@ class _BarPainter extends CustomPainter {
         ..shader = RadialGradient(colors: [Obsidian.glow.withValues(alpha: 0.2), Obsidian.glow.withValues(alpha: 0)])
             .createShader(mid),
     );
-    // The orb of glass.
+    // The orb of glass: a soft pebble, turned a little, with light on its top rim.
     final c = Offset(sx, bubbleCenterY(sx, w));
-    final orb = Rect.fromCircle(center: c, radius: _r);
+    final orb = Pebble.secondary.path(const Size(_r * 2 + 2, _r * 2 - 1)).shift(Offset(-_r - 1, -_r + 0.5));
     canvas.drawCircle(
       c,
       _r + 4,
@@ -282,43 +314,55 @@ class _BarPainter extends CustomPainter {
         ..color = Obsidian.glow.withValues(alpha: 0.42)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
     );
-    canvas.drawCircle(
-      c,
-      _r,
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-0.16);
+    final box = Rect.fromCircle(center: Offset.zero, radius: _r);
+    canvas.drawPath(
+      orb,
       Paint()
         ..shader = const RadialGradient(
           center: Alignment(-0.3, -0.45),
           radius: 1.05,
           colors: [Color(0xD9E2D7F4), Color(0xB3A790D8), Color(0x996C57A6)],
           stops: [0, 0.55, 1],
-        ).createShader(orb),
+        ).createShader(box),
     );
     canvas.save();
-    canvas.clipPath(Path()..addOval(orb));
-    canvas.drawCircle(
-      c,
-      _r,
+    canvas.clipPath(orb);
+    canvas.drawPath(
+      orb,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 7
-        ..color = Colors.white.withValues(alpha: 0.18)
+        ..color = Colors.white.withValues(alpha: 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.drawOval(
-      Rect.fromCenter(center: c.translate(-6, -11), width: 24, height: 12),
+      Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.35)
+        ..color = Colors.white.withValues(alpha: 0.32)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
     canvas.restore();
-    canvas.drawCircle(
-      c,
-      _r - 0.5,
+    // The bright top rim: white over the top, fading to lavender and away.
+    canvas.drawPath(
+      orb,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Colors.white.withValues(alpha: 0.4),
+        ..strokeWidth = 1.5
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.95),
+            Obsidian.lavender.withValues(alpha: 0.55),
+            Obsidian.lavender.withValues(alpha: 0.08),
+          ],
+          stops: const [0, 0.45, 0.9],
+        ).createShader(box),
     );
+    canvas.restore();
     // The arc's thin light: brightest in the middle, gone at the edges.
     canvas.drawPath(
       top,

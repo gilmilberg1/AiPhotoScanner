@@ -109,14 +109,14 @@ class MemoriesStrip extends StatelessWidget {
               top: 8 + big - small + 2,
               width: small,
               height: small,
-              child: _MemoryBlob(item: items[1], pebble: Pebble.b, big: false),
+              child: _MemoryBlob(item: items[1], pebble: Pebble.secondary, big: false),
             ),
           Positioned(
             right: w * 0.06,
             top: 8,
             width: big,
             height: big,
-            child: _MemoryBlob(item: items[0], pebble: Pebble.a, big: true),
+            child: _MemoryBlob(item: items[0], pebble: Pebble.hero, big: true),
           ),
         ],
       ),
@@ -132,7 +132,7 @@ class _MemoryFlow extends CustomPainter {
   final double small;
 
   /// Where the line leaves the bottom, as a fraction of the width.
-  static const exitX = 0.6;
+  static const exitX = 0.42;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -141,7 +141,7 @@ class _MemoryFlow extends CustomPainter {
     final sy = h - 24;
     final p = Path()
       ..moveTo(sx, sy)
-      ..cubicTo(sx + 20, sy + 12, w * exitX - 22, h - 16, w * exitX, h);
+      ..cubicTo(sx + 6, sy + 10, w * exitX - 12, h - 12, w * exitX, h);
     paintFlow(canvas, p, Rect.fromLTRB(sx, sy, w * exitX, h), fadeStart: true);
   }
 
@@ -171,8 +171,8 @@ class _MemoryBlob extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PebbleGlass(
     pebble: pebble,
-    glow: big ? 0.5 : 0.32,
-    warm: !big,
+    glow: big ? 0.35 : 0.28,
+    halo: big ? 14 : 10,
     onTap: item.onTap,
     image: BigPhoto(item.cover, focus: item.focus, max: 640),
     child: Align(

@@ -320,18 +320,31 @@ class ScanBanner extends StatelessWidget {
 /// Opens the search tab from anywhere with [text].
 void searchFromAnywhere(BuildContext context, String text) => AppShellState.of(context)?.searchFor(text);
 
-/// The top of the photos tab: the title with a lavender wave under it that
-/// fades out to the left, and on it the dots of time from the design (now,
-/// today, this month, years) that switch the view.
+/// The lavender ribbon under the title: low on the left at "now", a gentle
+/// dip, then rising to the title on the right.
+Path _wave(double w) => Path()
+  ..moveTo(w * 0.07, 47)
+  ..cubicTo(w * 0.2, 63, w * 0.36, 63, w * 0.49, 53)
+  ..cubicTo(w * 0.59, 45, w * 0.66, 33, w * 0.76, 30);
+
+/// The dots on the ribbon (now, today, this month, years), evenly spaced
+/// along it.
+List<Offset> _nodes(double w) {
+  final m = _wave(w).computeMetrics().first;
+  return [
+    for (final f in const [0.0, 0.2, 0.37, 0.54]) m.getTangentForOffset(m.length * f)!.position,
+  ];
+}
+
+/// The top of the photos tab: the title with a glowing lavender ribbon under
+/// it that fades out to the left, and on it the dots of time from the design
+/// (now, today, this month, years) that switch the view.
 class _Header extends StatelessWidget {
   const _Header({required this.level, required this.zoomable, required this.onLevel, required this.onNow});
   final int level;
   final bool zoomable;
   final ValueChanged<int> onLevel;
   final VoidCallback onNow;
-
-  // Where the dots sit, as fractions of the width from the left, and their height.
-  static const _dots = [(0.09, 50.0), (0.205, 62.0), (0.33, 61.0), (0.45, 53.0)];
 
   @override
   Widget build(BuildContext context) {
@@ -348,13 +361,14 @@ class _Header extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth;
+            final nodes = _nodes(w);
             Widget label(int i, String text, {bool above = false}) {
-              final (fx, y) = _dots[i];
+              final c = nodes[i];
               final on = i == active;
               return Positioned(
-                left: fx * w - 34,
+                left: c.dx - 34,
                 width: 68,
-                top: above ? y - 30 : y + 8,
+                top: above ? c.dy - 27 : c.dy + 8,
                 child: Text(
                   text,
                   textAlign: TextAlign.center,
@@ -369,11 +383,11 @@ class _Header extends StatelessWidget {
             }
 
             Widget tap(int i, VoidCallback f) {
-              final (fx, y) = _dots[i];
+              final c = nodes[i];
               return Positioned(
-                left: fx * w - 32,
-                top: y - 28,
-                width: 64,
+                left: c.dx - 30,
+                top: c.dy - 28,
+                width: 60,
                 height: 58,
                 child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: f),
               );
@@ -413,7 +427,7 @@ class _Header extends StatelessWidget {
                     tap(2, () => onLevel(1)),
                     tap(3, () => onLevel(0)),
                   ],
-                  const Positioned(right: 2, top: 50, child: _Menu()),
+                  const Positioned(right: 2, top: 50, child: Opacity(opacity: 0.35, child: _Menu())),
                 ],
               ),
             );
@@ -431,81 +445,64 @@ class _TimeLine extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    final pts = [for (final (fx, y) in _Header._dots) Offset(fx * w, y), Offset(w * 0.58, 43), Offset(w * 0.7, 32)];
-    // One smooth wave through the dots and on under the title.
-    final p = Path()..moveTo(pts[0].dx, pts[0].dy);
-    for (var i = 0; i < pts.length - 1; i++) {
-      final p0 = pts[i == 0 ? 0 : i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
-      final c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
-      p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
-    }
-    final r = Offset.zero & size;
-    // The glow: strongest under the title, gone toward the left.
+    final p = _wave(w);
+    final nodes = _nodes(w);
+    final r = Rect.fromLTRB(w * 0.07, 0, w * 0.76, size.height);
+    // The glow layer: blurred, wide, at 60%, fading out to the left.
     canvas.drawPath(
       p,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..shader = LinearGradient(
-          colors: [
-            Obsidian.glow.withValues(alpha: 0),
-            Obsidian.glow.withValues(alpha: 0.15),
-            Obsidian.glow.withValues(alpha: 0.6),
-          ],
-          stops: const [0.2, 0.45, 0.7],
-        ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    canvas.drawPath(
-      p,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
+        ..strokeWidth = 8
         ..strokeCap = StrokeCap.round
         ..shader = LinearGradient(
           colors: [
-            Obsidian.lavender.withValues(alpha: 0.15),
+            Obsidian.glow.withValues(alpha: 0),
+            Obsidian.glow.withValues(alpha: 0.25),
+            Obsidian.glow.withValues(alpha: 0.6),
+          ],
+          stops: const [0.1, 0.5, 1],
+        ).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    // The ribbon itself: 3px, smooth, brightest at the title.
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..shader = LinearGradient(
+          colors: [
+            Obsidian.lavender.withValues(alpha: 0.12),
             Obsidian.lavender.withValues(alpha: 0.55),
             Obsidian.lavender.withValues(alpha: 0.95),
             const Color(0xFFF4F1EC),
           ],
-          stops: const [0, 0.3, 0.55, 0.7],
+          stops: const [0, 0.35, 0.72, 1],
         ).createShader(r),
     );
-    // Where the wave meets the title the light opens up, soft and wide.
-    final end = pts.last;
-    final flare = Rect.fromCenter(center: end.translate(-6, 2), width: w * 0.36, height: 26);
+    // Where the ribbon meets the title, the light opens up, soft and wide.
+    final end = Offset(w * 0.76, 30);
+    final flare = Rect.fromCenter(center: end.translate(-10, 2), width: w * 0.34, height: 26);
     canvas.save();
     canvas.translate(end.dx, end.dy);
-    canvas.rotate(-0.12);
+    canvas.rotate(-0.15);
     canvas.translate(-end.dx, -end.dy);
     canvas.drawOval(
       flare,
       Paint()
         ..shader = RadialGradient(
-          colors: [Obsidian.lavender.withValues(alpha: 0.42), Obsidian.glow.withValues(alpha: 0)],
+          colors: [Obsidian.lavender.withValues(alpha: 0.4), Obsidian.glow.withValues(alpha: 0)],
         ).createShader(flare),
     );
     canvas.restore();
-    // A second, fainter strand that opens up above, toward the title.
-    final strand = Path()
-      ..moveTo(w * 0.46, 50)
-      ..cubicTo(w * 0.56, 40, w * 0.64, 24, w * 0.76, 20);
-    canvas.drawPath(
-      strand,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..shader = LinearGradient(
-          colors: [Obsidian.lavender.withValues(alpha: 0), Obsidian.lavender.withValues(alpha: 0.45)],
-          stops: const [0.4, 0.72],
-        ).createShader(r),
-    );
-    // The curved arrow from "now" down to "today".
-    final now = pts[0], today = pts[1];
+    // A small curved arrow from "now", down and round to "today".
+    final now = nodes[0], today = nodes[1];
+    final tip = Offset(today.dx - 22, today.dy + 16);
     final arrow = Path()
-      ..moveTo(now.dx - 3, now.dy + 8)
-      ..quadraticBezierTo(now.dx - 1, today.dy + 17, today.dx - 26, today.dy + 17);
+      ..moveTo(now.dx - 2, now.dy + 7)
+      ..cubicTo(now.dx - 6, now.dy + 18, now.dx + 4, tip.dy + 1, tip.dx, tip.dy);
     final thin = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.1
@@ -513,12 +510,11 @@ class _TimeLine extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..color = Obsidian.lavender.withValues(alpha: 0.6);
     canvas.drawPath(arrow, thin);
-    final tip = Offset(today.dx - 26, today.dy + 17);
     canvas.drawPath(
       Path()
-        ..moveTo(tip.dx - 4.5, tip.dy - 3.5)
+        ..moveTo(tip.dx - 4, tip.dy - 3.2)
         ..lineTo(tip.dx, tip.dy)
-        ..lineTo(tip.dx - 4.5, tip.dy + 3.5),
+        ..lineTo(tip.dx - 4, tip.dy + 3.2),
       thin,
     );
     // Small arrows between the labels: today, this month, years.
@@ -527,34 +523,34 @@ class _TimeLine extends CustomPainter {
       ..strokeWidth = 1
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = Obsidian.muted.withValues(alpha: 0.8);
+      ..color = Obsidian.muted.withValues(alpha: 0.7);
     for (var i = 1; i < 3; i++) {
-      final a = pts[i], b = pts[i + 1];
-      final m = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2 + 17);
+      final a = nodes[i], b = nodes[i + 1];
+      final m = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2 + 16);
       canvas.drawPath(
         Path()
-          ..moveTo(m.dx - 4, m.dy)
-          ..lineTo(m.dx + 4, m.dy)
-          ..moveTo(m.dx + 1.2, m.dy - 2.8)
-          ..lineTo(m.dx + 4, m.dy)
-          ..lineTo(m.dx + 1.2, m.dy + 2.8),
+          ..moveTo(m.dx - 3.5, m.dy)
+          ..lineTo(m.dx + 3.5, m.dy)
+          ..moveTo(m.dx + 1, m.dy - 2.5)
+          ..lineTo(m.dx + 3.5, m.dy)
+          ..lineTo(m.dx + 1, m.dy + 2.5),
         small,
       );
     }
     for (var i = 0; i < 4; i++) {
-      final c = pts[i];
+      final c = nodes[i];
       if (i == active) {
         canvas.drawCircle(
           c,
           11,
           Paint()
-            ..color = Obsidian.glow.withValues(alpha: 0.45)
+            ..color = Obsidian.glow.withValues(alpha: 0.5)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
         );
-        canvas.drawCircle(c, 6.2, Paint()..color = Obsidian.lavender);
-        canvas.drawCircle(c, 2.6, Paint()..color = Obsidian.text);
+        canvas.drawCircle(c, 6, Paint()..color = Obsidian.lavender);
+        canvas.drawCircle(c, 2.5, Paint()..color = Obsidian.text);
       } else {
-        canvas.drawCircle(c, 3.6, Paint()..color = i == 0 ? Obsidian.muted : Obsidian.lavender.withValues(alpha: 0.8));
+        canvas.drawCircle(c, 3.6, Paint()..color = i == 0 ? Obsidian.muted : Obsidian.lavender.withValues(alpha: 0.85));
       }
     }
   }
