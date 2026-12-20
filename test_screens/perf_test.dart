@@ -391,6 +391,9 @@ void main() {
     final out = StringBuffer('POOLS=${split ? 'split' : 'shared'}\n');
     for (final e in results.entries) {
       out.writeln('FRAME ${e.key}: ${ms(e.value)}');
+      if (Platform.environment['DEBUG_FRAMES'] == '1' && e.key.startsWith('launch')) {
+        out.writeln('  ${e.value.map((v) => (v / 1000).round()).join(' ')}');
+      }
     }
     for (final e in waits.entries) {
       out.writeln('WAIT ${e.key}: ${e.value.text}');
