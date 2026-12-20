@@ -124,7 +124,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   final asked = <String, int>{};
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('photosearch'), (call) async {
     final a = call.arguments is Map ? call.arguments as Map : const {};
-    final what = call.method == 'thumb' || call.method == 'image' ? '${call.method}:${a['size'] ?? a['max']}' : call.method;
+    final what = call.method == 'thumb' || call.method == 'image'
+        ? '${call.method}:${a['size'] ?? a['max']}'
+        : call.method;
     asked[what] = (asked[what] ?? 0) + 1;
     switch (call.method) {
       case 'access':
@@ -333,7 +335,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (Platform.environment['COUNT_CALLS'] == '1') {
     // What the first photos screen asks the phone for.
     // ignore: avoid_print
-    print('CALLS ${asked.entries.where((e) => e.key.startsWith('thumb') || e.key.startsWith('image') || e.key == 'faceCrop' || e.key == 'videoFrame').map((e) => '${e.key}=${e.value}').join(' ')}');
+    print(
+      'CALLS ${asked.entries.where((e) => e.key.startsWith('thumb') || e.key.startsWith('image') || e.key == 'faceCrop' || e.key == 'videoFrame').map((e) => '${e.key}=${e.value}').join(' ')}',
+    );
     return;
   }
   if (Platform.environment['TAB_FRAMES'] == '1') {
@@ -417,6 +421,31 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
   await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').first);
   await shot('10-person');
+  {
+    // A long-pressed photo can be dragged onto the person's circle.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
+    await settle(3);
+    final tile = find.byType(PhotoTile).hitTestable().first;
+    final g = await tester.startGesture(tester.getCenter(tile));
+    await tester.pump(const Duration(milliseconds: 600));
+    await g.moveTo(tester.getCenter(find.byType(PhotoDropZone)) + const Offset(0, 120));
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('10c-drag-profile');
+    await g.moveTo(tester.getCenter(find.byType(PhotoDropZone)) - const Offset(0, 20));
+    await tester.pump(const Duration(milliseconds: 300));
+    await shot('10d-drag-profile-over');
+    await g.up();
+    await settle(4);
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).last)).hideCurrentSnackBar();
+    await settle(2);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1500));
+    await settle(2);
+    await tester.tap(find.byIcon(Icons.photo_camera_outlined));
+    await settle(6);
+    await shot('10e-profile-editor');
+    Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
+    await settle(4);
+  }
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
   await tester.tap(find.text('תן שם').first);

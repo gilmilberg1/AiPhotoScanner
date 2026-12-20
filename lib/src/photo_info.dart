@@ -11,6 +11,7 @@ import 'model.dart';
 import 'native.dart';
 import 'people.dart';
 import 'people_page.dart';
+import 'profile_photo.dart';
 import 'thumbs.dart';
 import 'when_where.dart';
 
@@ -140,6 +141,29 @@ class _InfoState extends State<_Info> {
               },
             ),
           ),
+          for (final (pid, name, face) in people.where((x) => x.$2.isNotEmpty).take(3))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                icon: const Icon(Icons.account_circle_outlined, size: 18),
+                label: Text('לקבוע כתמונת הפרופיל של $name'),
+                onPressed: () async {
+                  final person = model.people.byId(pid);
+                  if (person == null) return;
+                  await model.setCover(pid, face);
+                  if (!context.mounted) return;
+                  toast(
+                    context,
+                    'זו עכשיו תמונת הפרופיל של $name',
+                    action: SnackBarAction(
+                      label: 'כיוון',
+                      onPressed: () => editProfilePhoto(context, person, photo: widget.id),
+                    ),
+                  );
+                },
+              ),
+            ),
         ],
         if (_similar.isNotEmpty) ...[
           const SizedBox(height: 18),

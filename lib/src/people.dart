@@ -38,6 +38,8 @@ class PersonInfo {
 
   bool get named => name.isNotEmpty;
 
+  PersonInfo withCover(FaceRef c) => PersonInfo(id: id, name: name, count: count, cover: c, photos: photos);
+
   factory PersonInfo.from(Map m) => PersonInfo(
     id: m['id'] as String,
     name: (m['name'] as String?) ?? '',
@@ -73,6 +75,16 @@ class PeopleSummary {
         ),
     ],
   );
+
+  /// The same people with the profile photos the user chose in place of the
+  /// automatic ones.
+  PeopleSummary withCovers(Map<String, FaceRef> chosen) {
+    if (chosen.isEmpty) return this;
+    List<PersonInfo> swap(List<PersonInfo> l) => [
+      for (final p in l) chosen[p.id] == null ? p : p.withCover(chosen[p.id]!),
+    ];
+    return PeopleSummary(swap(people), groups, questions);
+  }
 
   PersonInfo? byId(String id) {
     for (final p in [...people, ...groups]) {

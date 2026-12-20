@@ -11,6 +11,7 @@ import 'glass.dart';
 import 'model.dart';
 import 'obsidian.dart';
 import 'people.dart';
+import 'profile_photo.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 import 'grid.dart';
@@ -689,141 +690,151 @@ class _PersonPageState extends State<PersonPage> {
           },
           child: GridScope(
             action: action,
+            single: p.named
+                ? PhotoAction(Icons.account_circle_outlined, 'תמונת פרופיל', (context, picked) async {
+                    await setProfilePhoto(context, p, picked.first);
+                    return true;
+                  })
+                : null,
             faceOf: faceMode ? (id) => _faces[id] : null,
             child: Scaffold(
-              body: PinchColumns(
-                child: CustomScrollView(
-                  slivers: [
-                    if (model.selecting) SelectionBar(ids: ids) else _header(context, p, name, ids.length, since),
-                    if (!model.selecting) ...[
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
-                          child: Row(
-                            children: [
-                              if (!p.named) ...[
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: () => _name(p),
-                                    icon: const Icon(Icons.edit_outlined),
-                                    label: const Text('תן שם'),
+              body: Stack(
+                children: [
+                  PinchColumns(
+                    child: CustomScrollView(
+                      slivers: [
+                        if (model.selecting) SelectionBar(ids: ids) else _header(context, p, name, ids.length, since),
+                        if (!model.selecting) ...[
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
+                              child: Row(
+                                children: [
+                                  if (!p.named) ...[
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        onPressed: () => _name(p),
+                                        icon: const Icon(Icons.edit_outlined),
+                                        label: const Text('תן שם'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: Gap.s),
+                                  ],
+                                  Expanded(
+                                    child: (p.named ? FilledButton.icon : FilledButton.tonalIcon)(
+                                      onPressed: dated.isEmpty
+                                          ? null
+                                          : () => openStory(
+                                              context,
+                                              byYears(dated),
+                                              title: name,
+                                              subtitle: since == null ? '' : 'מאז $since',
+                                            ),
+                                      icon: const Icon(Icons.play_arrow_rounded),
+                                      label: const Text('סיפור'),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: Gap.s),
-                              ],
-                              Expanded(
-                                child: (p.named ? FilledButton.icon : FilledButton.tonalIcon)(
-                                  onPressed: dated.isEmpty
-                                      ? null
-                                      : () => openStory(
-                                          context,
-                                          byYears(dated),
-                                          title: name,
-                                          subtitle: since == null ? '' : 'מאז $since',
-                                        ),
-                                  icon: const Icon(Icons.play_arrow_rounded),
-                                  label: const Text('סיפור'),
-                                ),
+                                  if (p.named) ...[
+                                    const SizedBox(width: Gap.s),
+                                    Expanded(
+                                      child: FilledButton.tonalIcon(
+                                        onPressed: () => searchFromAnywhere(context, p.name),
+                                        icon: const Icon(Icons.search_rounded),
+                                        label: const Text('חיפוש'),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
-                              if (p.named) ...[
-                                const SizedBox(width: Gap.s),
-                                Expanded(
-                                  child: FilledButton.tonalIcon(
-                                    onPressed: () => searchFromAnywhere(context, p.name),
-                                    icon: const Icon(Icons.search_rounded),
-                                    label: const Text('חיפוש'),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (p.named && _years.length > 1) ...[
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, Gap.s),
-                            child: Text(
-                              '${p.name} לאורך השנים',
-                              style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: SizedBox(
-                            height: 118,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.symmetric(horizontal: Gap.l),
-                              itemCount: _years.length,
-                              separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
-                              itemBuilder: (context, i) {
-                                final (year, face, photos) = _years[i];
-                                return InkWell(
-                                  borderRadius: BorderRadius.circular(40),
-                                  onTap: () => openStory(context, spread(photos, 30), title: name, subtitle: '$year'),
-                                  child: Column(
-                                    children: [
-                                      FaceAvatar(face, size: 80),
-                                      const SizedBox(height: 6),
-                                      Text('$year', style: t.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, 0),
-                          child: Row(
-                            children: [
-                              Expanded(
+                          if (p.named && _years.length > 1) ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, Gap.s),
                                 child: Text(
-                                  p.named ? 'כל התמונות' : 'אותו אדם בכולן?',
+                                  '${p.name} לאורך השנים',
                                   style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                                 ),
                               ),
-                              SegmentedButton<bool>(
-                                showSelectedIcon: false,
-                                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                                segments: const [
-                                  ButtonSegment(
-                                    value: true,
-                                    label: Text('פנים'),
-                                    icon: Icon(Icons.face_outlined, size: 18),
+                            ),
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height: 118,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(horizontal: Gap.l),
+                                  itemCount: _years.length,
+                                  separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
+                                  itemBuilder: (context, i) {
+                                    final (year, face, photos) = _years[i];
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(40),
+                                      onTap: () =>
+                                          openStory(context, spread(photos, 30), title: name, subtitle: '$year'),
+                                      child: Column(
+                                        children: [
+                                          FaceAvatar(face, size: 80),
+                                          const SizedBox(height: 6),
+                                          Text('$year', style: t.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, 0),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      p.named ? 'כל התמונות' : 'אותו אדם בכולן?',
+                                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                                    ),
                                   ),
-                                  ButtonSegment(
-                                    value: false,
-                                    label: Text('תמונות'),
-                                    icon: Icon(Icons.image_outlined, size: 18),
+                                  SegmentedButton<bool>(
+                                    showSelectedIcon: false,
+                                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: true,
+                                        label: Text('פנים'),
+                                        icon: Icon(Icons.face_outlined, size: 18),
+                                      ),
+                                      ButtonSegment(
+                                        value: false,
+                                        label: Text('תמונות'),
+                                        icon: Icon(Icons.image_outlined, size: 18),
+                                      ),
+                                    ],
+                                    selected: {faceMode},
+                                    onSelectionChanged: (v) => setState(() => _faceMode = v.first),
                                   ),
                                 ],
-                                selected: {faceMode},
-                                onSelectionChanged: (v) => setState(() => _faceMode = v.first),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, 0),
-                          child: Text(
-                            p.named
-                                ? 'לחיצה ארוכה וגרירה בוחרות תמונות. אחר כך "זה לא ${p.name}" מוציא אותן.'
-                                : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. אחר כך "לא אותו אדם", ורק בסוף "תן שם".',
-                            style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, 0),
+                              child: Text(
+                                p.named ? 'לחיצה ארוכה וגרירה בוחרות תמונות. אחר כך "זה לא ${p.name}" מוציא אותן.' : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. אחר כך "לא אותו אדם", ורק בסוף "תן שם".',
+                                style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ],
-                    ...photoGrid(context, ids, dates: dates, headings: GridHeadings.months),
-                    const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
-                  ],
-                ),
+                        ],
+                        ...photoGrid(context, ids, dates: dates, headings: GridHeadings.months),
+                        const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+                      ],
+                    ),
+                  ),
+                  if (p.named) _DropTarget(person: p),
+                ],
               ),
             ),
           ),
@@ -897,16 +908,39 @@ class _PersonPageState extends State<PersonPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
-                      child: FaceAvatar(p.cover, size: 104),
+                  GestureDetector(
+                    onTap: p.named ? () => editProfilePhoto(context, p) : null,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
+                            child: FaceAvatar(p.cover, size: 104),
+                          ),
+                        ),
+                        if (p.named)
+                          PositionedDirectional(
+                            end: 0,
+                            bottom: 2,
+                            child: Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Aurora.lilac,
+                                border: Border.all(color: cs.surface, width: 2.5),
+                              ),
+                              child: const Icon(Icons.photo_camera_outlined, size: 17, color: Aurora.night),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -919,6 +953,89 @@ class _PersonPageState extends State<PersonPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// While a photo is long-pressed, the person's circle floats at the top:
+/// letting go on it makes that photo their profile photo.
+class _DropTarget extends StatelessWidget {
+  const _DropTarget({required this.person});
+  final PersonInfo person;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top + 84;
+    return ValueListenableBuilder<bool>(
+      valueListenable: DragSelect.dragging,
+      builder: (context, on, _) => Positioned(
+        top: top - 24,
+        left: 0,
+        right: 0,
+        child: IgnorePointer(
+          ignoring: !on,
+          child: AnimatedOpacity(
+            opacity: on ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: AnimatedScale(
+              scale: on ? 1 : 0.85,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutBack,
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xF209080E), Color(0xD909080E), Color(0x0009080E)],
+                    stops: [0, 0.7, 1],
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 24, bottom: 28),
+                  child: Center(
+                    child: PhotoDropZone(
+                      onDrop: (photo) => setProfilePhoto(context, person, photo),
+                      builder: (context, over) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: EdgeInsets.all(over ? 6 : 4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const SweepGradient(colors: [Aurora.lilac, Aurora.violet, Aurora.lilac]),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Aurora.violet.withValues(alpha: over ? 0.75 : 0.4),
+                                  blurRadius: over ? 30 : 18,
+                                ),
+                              ],
+                            ),
+                            child: FaceAvatar(person.cover, size: over ? 92 : 80),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xE61E1830),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0x40CDBDFF)),
+                            ),
+                            child: Text(
+                              over ? 'אפשר לעזוב' : 'גרור לכאן לתמונת פרופיל',
+                              style: const TextStyle(color: Aurora.text, fontSize: 13, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

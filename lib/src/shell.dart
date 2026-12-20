@@ -627,6 +627,7 @@ class SelectionBar extends StatelessWidget {
     final m = model;
     final n = m.selected.length;
     final action = GridScope.of(context)?.action;
+    final single = GridScope.of(context)?.single;
     final cs = Theme.of(context).colorScheme;
     return SliverAppBar(
       pinned: true,
@@ -640,7 +641,23 @@ class SelectionBar extends StatelessWidget {
       titleSpacing: 0,
       title: Text(n == 0 ? 'בחר' : 'נבחרו ${count(n)}', style: const TextStyle(fontSize: 18)),
       actions: [
-        if (action != null)
+        if (single != null && n == 1)
+          IconButton(
+            tooltip: single.label,
+            icon: Icon(single.icon, color: Aurora.lilac),
+            onPressed: () async {
+              if (await single.run(context, m.selected.toList())) m.endSelecting();
+            },
+          ),
+        if (action != null && single != null && n == 1)
+          IconButton(
+            tooltip: action.label,
+            icon: Icon(action.icon, color: Aurora.lilac),
+            onPressed: () async {
+              if (await action.run(context, m.selected.toList())) m.endSelecting();
+            },
+          )
+        else if (action != null)
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 2),
             child: TextButton.icon(
@@ -680,11 +697,12 @@ class SelectionBar extends StatelessWidget {
                   if (gone.isNotEmpty) m.endSelecting();
                 },
         ),
-        IconButton(
-          tooltip: 'בחר הכל',
-          icon: const Icon(Icons.select_all_rounded),
-          onPressed: () => m.setSelected({...m.selected, ...ids.take(500)}),
-        ),
+        if (single == null || n != 1)
+          IconButton(
+            tooltip: 'בחר הכל',
+            icon: const Icon(Icons.select_all_rounded),
+            onPressed: () => m.setSelected({...m.selected, ...ids.take(500)}),
+          ),
       ],
     );
   }

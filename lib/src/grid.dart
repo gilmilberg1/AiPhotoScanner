@@ -34,14 +34,17 @@ class PhotoAction {
 
 /// What the grids below share: their action, and faces to show instead of photos.
 class GridScope extends InheritedWidget {
-  const GridScope({super.key, this.action, this.faceOf, required super.child});
+  const GridScope({super.key, this.action, this.single, this.faceOf, required super.child});
   final PhotoAction? action;
+
+  /// An action for exactly one chosen photo, like "profile photo".
+  final PhotoAction? single;
   final FaceRef? Function(int id)? faceOf;
 
   static GridScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GridScope>();
 
   @override
-  bool updateShouldNotify(GridScope old) => old.action != action || old.faceOf != faceOf;
+  bool updateShouldNotify(GridScope old) => old.action != action || old.single != single || old.faceOf != faceOf;
 }
 
 /// Opens [ids] full screen at [index], fading in over the grid.
@@ -325,6 +328,11 @@ class DragSelect {
   static ScrollPosition? _scroll;
   static Rect? _viewport;
 
+  /// True while a finger that long-pressed a photo is still down, so a screen
+  /// can show where the photo may be dropped.
+  static final dragging = ValueNotifier<bool>(false);
+  static _PhotoDropZoneState? _over;
+
   static void start(BuildContext context, List<int> ids, int index) {
     HapticFeedback.mediumImpact();
     final id = ids[index];
@@ -340,6 +348,7 @@ class DragSelect {
     _viewport = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     if (!m.selecting) m.startSelecting();
     _apply(index);
+    dragging.value = true;
   }
 
   static void _apply(int j) {
@@ -378,6 +387,14 @@ class DragSelect {
     WidgetsBinding.instance.hitTestInView(r, _pos, View.of(context).viewId);
     for (final e in r.path) {
       final t = e.target;
+      if (t is RenderMetaData && t.metaData is _PhotoDropZoneState) {
+        _hover(t.metaData as _PhotoDropZoneState);
+        return;
+      }
+    }
+    _hover(null);
+    for (final e in r.path) {
+      final t = e.target;
       if (t is RenderMetaData && t.metaData is _TileRef) {
         final ref = t.metaData as _TileRef;
         if (identical(ref.ids, _ids) && ref.index != _last) {
@@ -390,11 +407,57 @@ class DragSelect {
     }
   }
 
+  static void _hover(_PhotoDropZoneState? z) {
+    if (identical(z, _over)) return;
+    _over?._set(false);
+    _over = z;
+    if (z != null) {
+      HapticFeedback.selectionClick();
+      z._set(true);
+    }
+  }
+
   static void end() {
     _scroller?.cancel();
     _scroller = null;
+    final zone = _over, ids = _ids;
+    _hover(null);
+    dragging.value = false;
     _ids = null;
+    if (zone != null && ids != null && zone.mounted) {
+      // Dropped on a target: the photo goes there, and the choice made on
+      // the way is undone.
+      if (_base.isEmpty) {
+        model.endSelecting();
+      } else {
+        model.setSelected(_base);
+      }
+      zone.widget.onDrop(ids[_anchor]);
+    }
   }
+}
+
+/// A place a long-pressed photo can be dragged to and let go, like a
+/// person's profile circle.
+class PhotoDropZone extends StatefulWidget {
+  const PhotoDropZone({super.key, required this.onDrop, required this.builder});
+  final void Function(int photo) onDrop;
+  final Widget Function(BuildContext context, bool over) builder;
+
+  @override
+  State<PhotoDropZone> createState() => _PhotoDropZoneState();
+}
+
+class _PhotoDropZoneState extends State<PhotoDropZone> {
+  bool _isOver = false;
+
+  void _set(bool v) {
+    if (mounted && v != _isOver) setState(() => _isOver = v);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      MetaData(metaData: this, behavior: HitTestBehavior.opaque, child: widget.builder(context, _isOver));
 }
 
 class PhotoTile extends StatelessWidget {

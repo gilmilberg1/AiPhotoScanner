@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -104,6 +105,7 @@ class AppModel extends ChangeNotifier {
         if (int.tryParse(p) != null) int.parse(p),
     };
     memoriesReminder = await Native.getPref('memories') != 'off';
+    covers = _readCovers(await Native.getPref(_coversPref));
     notifyListeners();
     unawaited(_loadTokenizer());
     _scanSub = Native.scanUpdates().listen(_onScan, onError: (_) {});
@@ -119,6 +121,44 @@ class AppModel extends ChangeNotifier {
     pendingAction = a;
     if (a == 'memories') unawaited(loadMemories());
     notifyListeners();
+  }
+
+  /// Profile photos the user chose, by person id. Named people keep their id
+  /// through rescans and updates, so the choice stays.
+  Map<String, FaceRef> covers = {};
+  PeopleSummary _autoPeople = PeopleSummary.empty;
+  static const _coversPref = 'people.covers.v1';
+
+  static Map<String, FaceRef> _readCovers(String? raw) {
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final m = jsonDecode(raw) as Map;
+      return {
+        for (final e in m.entries)
+          if (e.value is Map) e.key as String: FaceRef.from(e.value as Map),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  bool hasOwnCover(String id) => covers.containsKey(id);
+
+  /// The automatic profile photo of [id], even when the user chose another.
+  FaceRef? autoCover(String id) => _autoPeople.byId(id)?.cover;
+
+  /// Sets the profile photo of [id], or goes back to the automatic one with null.
+  Future<void> setCover(String id, FaceRef? face) async {
+    covers = {...covers}..remove(id);
+    if (face != null) covers[id] = face;
+    people = _autoPeople.withCovers(covers);
+    notifyListeners();
+    await Native.setPref(
+      _coversPref,
+      jsonEncode({
+        for (final e in covers.entries) e.key: {'photo': e.value.photo, 'box': e.value.box},
+      }),
+    );
   }
 
   DateTime _peopleAt = DateTime(2000);
@@ -138,7 +178,10 @@ class AppModel extends ChangeNotifier {
       final key = '$raw';
       changed = key != _peopleRaw;
       _peopleRaw = key;
-      if (changed) people = PeopleSummary.from(raw);
+      if (changed) {
+        _autoPeople = PeopleSummary.from(raw);
+        people = _autoPeople.withCovers(covers);
+      }
     } catch (_) {
       // Keep what we had.
     } finally {
@@ -156,10 +199,11 @@ class AppModel extends ChangeNotifier {
 
   /// "Is this the same person?"
   Future<void> answerSame(SameQuestion q, bool same) async {
-    people = PeopleSummary(people.people, people.groups, [
-      for (final x in people.questions)
+    _autoPeople = PeopleSummary(_autoPeople.people, _autoPeople.groups, [
+      for (final x in _autoPeople.questions)
         if (x.group != q.group || x.person != q.person) x,
     ]);
+    people = _autoPeople.withCovers(covers);
     notifyListeners();
     await Native.answerSame(q.group, q.person, same);
     _analysisStale = true;
