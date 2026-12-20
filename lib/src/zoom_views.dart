@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 
 import 'format.dart';
+import 'glass.dart';
 import 'grid.dart';
 import 'model.dart';
 import 'shell.dart';
@@ -256,7 +257,7 @@ class MonthPage extends StatelessWidget {
   }
 }
 
-/// "שנים · חודשים · הכל" as a sliding pill.
+/// "שנים · חודשים · הכל" as a glass pill with a glowing slider.
 class LevelSwitch extends StatelessWidget {
   const LevelSwitch({super.key, required this.level, required this.onChanged});
   final int level;
@@ -266,28 +267,35 @@ class LevelSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Container(
-      height: 38,
+      height: 40,
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: cs.surfaceContainerHigh, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x1FFFFFFF), Color(0x0AFFFFFF)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0x55CDBDFF)),
+      ),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth / labels.length;
           return Stack(
             children: [
               AnimatedPositionedDirectional(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutBack,
                 start: w * level,
                 top: 0,
                 bottom: 0,
                 width: w,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: cs.primary,
-                    borderRadius: BorderRadius.circular(17),
-                    boxShadow: [BoxShadow(color: cs.primary.withValues(alpha: 0.3), blurRadius: 8)],
+                    gradient: const LinearGradient(colors: [Aurora.lilac, Color(0xFFA68BFF)]),
+                    borderRadius: BorderRadius.circular(19),
+                    boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.55), blurRadius: 14)],
                   ),
                 ),
               ),
@@ -296,7 +304,7 @@ class LevelSwitch extends StatelessWidget {
                   for (var i = 0; i < labels.length; i++)
                     Expanded(
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(17),
+                        borderRadius: BorderRadius.circular(19),
                         onTap: () => onChanged(i),
                         child: Center(
                           child: AnimatedDefaultTextStyle(
@@ -305,7 +313,7 @@ class LevelSwitch extends StatelessWidget {
                               fontFamily: 'Heebo',
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: i == level ? cs.onPrimary : cs.onSurfaceVariant,
+                              color: i == level ? const Color(0xFF1B1238) : Aurora.muted,
                             ),
                             child: Text(labels[i]),
                           ),

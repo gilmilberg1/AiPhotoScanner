@@ -20,6 +20,7 @@ Stream<LicenseEntry> _licenses() async* {
     'ONNX Runtime': 'assets/licenses/onnxruntime-LICENSE',
     'InsightFace MobileFaceNet (face model) and ML Kit Face Detection': 'assets/licenses/InsightFace-NOTICE',
     'Heebo font': 'assets/licenses/Heebo-OFL.txt',
+    'Playpen Sans Hebrew font': 'assets/licenses/PlaypenSans-OFL.txt',
   };
   for (final e in files.entries) {
     try {
@@ -27,10 +28,9 @@ Stream<LicenseEntry> _licenses() async* {
       yield LicenseEntryWithLineBreaks([e.key], text);
     } catch (_) {}
   }
-  yield const LicenseEntryWithLineBreaks(
-    ['Google ML Kit Translation'],
-    'Used under the ML Kit Terms of Service: https://developers.google.com/ml-kit/terms',
-  );
+  yield const LicenseEntryWithLineBreaks([
+    'Google ML Kit Translation',
+  ], 'Used under the ML Kit Terms of Service: https://developers.google.com/ml-kit/terms');
 }
 
 class PhotoSearchApp extends StatelessWidget {
@@ -48,7 +48,7 @@ class PhotoSearchApp extends StatelessWidget {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
-        themeMode: model.themeMode,
+        themeMode: ThemeMode.dark,
         home: const AppShell(),
       ),
     );

@@ -1,11 +1,14 @@
 // The cleanup tab: how much space can be freed, and one row per kind of
 // photo to review. Nothing is deleted from here.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'cleanup.dart';
 import 'cleanup_logic.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'model.dart';
 import 'quick_clean.dart';
 import 'thumbs.dart';
@@ -22,7 +25,6 @@ class CleanupHub extends StatelessWidget {
     final s = m.suggestions;
     final a = m.analysis;
     final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
     int bytes(Iterable<int> ids) => a == null ? 0 : ids.fold(0, (n, id) => n + a.size(id));
     final rows = s == null
         ? const <(IconData, Color, String, List<int>, int)>[]
@@ -37,18 +39,21 @@ class CleanupHub extends StatelessWidget {
     final share = all == 0 ? 0.0 : (total / all).clamp(0.0, 1.0);
     void open(int tab) =>
         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CleanupPage(initialTab: tab)));
+    // The rows zigzag down the screen, joined by glowing lines.
+    double centerOf(int i) => i.isEven ? 0.6 : 0.4;
     return CustomScrollView(
       slivers: [
-        SliverAppBar(
-          toolbarHeight: 64,
-          title: const TabTitle('ניקוי'),
-          actions: [
-            IconButton(
-              tooltip: 'בדוק שוב',
-              icon: const Icon(Icons.refresh_rounded),
-              onPressed: m.analyzing ? null : () => m.analyze(force: true),
-            ),
-          ],
+        SliverToBoxAdapter(
+          child: ScreenTitle(
+            'ניקוי',
+            actions: [
+              IconButton(
+                tooltip: 'בדוק שוב',
+                icon: const Icon(Icons.sync_rounded, color: Aurora.lilac),
+                onPressed: m.analyzing ? null : () => m.analyze(force: true),
+              ),
+            ],
+          ),
         ),
         if (s == null)
           SliverFillRemaining(
@@ -58,7 +63,7 @@ class CleanupHub extends StatelessWidget {
                     icon: Icons.error_outline_rounded,
                     title: 'הבדיקה נכשלה',
                     subtitle: m.analyzeError,
-                    action: FilledButton.tonal(onPressed: () => m.analyze(force: true), child: const Text('נסה שוב')),
+                    action: FilledButton(onPressed: () => m.analyze(force: true), child: const Text('נסה שוב')),
                   )
                 : const EmptyState(
                     icon: Icons.auto_awesome_rounded,
@@ -70,44 +75,48 @@ class CleanupHub extends StatelessWidget {
         else ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.m),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: LinearGradient(
-                    begin: AlignmentDirectional.topStart,
-                    end: AlignmentDirectional.bottomEnd,
-                    colors: [cs.primaryContainer, cs.tertiaryContainer],
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(Gap.xl),
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: SizedBox(
+                height: 170,
+                child: Glass(
+                  shape: const BlobShape(seed: 3, wobble: 0.05, squircle: 2.9),
+                  glow: 0.42,
+                  padding: const EdgeInsetsDirectional.fromSTEB(28, 14, 18, 14),
                   child: Row(
                     children: [
                       Expanded(
                         child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: cs.onPrimaryContainer)),
-                            const SizedBox(height: 4),
-                            Text(
-                              bytesText(total),
-                              style: t.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: cs.onPrimaryContainer,
+                            Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: Aurora.muted)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                bytesText(total),
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(
+                                  fontFamily: 'Heebo',
+                                  fontSize: 44,
+                                  height: 1.1,
+                                  fontWeight: FontWeight.w800,
+                                  color: Aurora.text,
+                                  shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 18)],
+                                ),
                               ),
                             ),
-                            const SizedBox(height: Gap.s),
+                            const SizedBox(height: 4),
                             Row(
                               children: [
-                                Icon(Icons.verified_user_outlined, size: 16, color: cs.onPrimaryContainer),
+                                const Icon(Icons.check_rounded, size: 16, color: Aurora.lilac),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
                                     m.freedBytes > 0
                                         ? 'פינית עד היום ${bytesText(m.freedBytes)}'
                                         : 'שום דבר לא נמחק בלי אישור שלך',
-                                    style: t.bodySmall?.copyWith(color: cs.onPrimaryContainer),
+                                    style: t.bodySmall?.copyWith(color: Aurora.muted),
                                   ),
                                 ),
                               ],
@@ -115,7 +124,7 @@ class CleanupHub extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: Gap.m),
+                      const SizedBox(width: Gap.s),
                       _Gauge(share: share),
                     ],
                   ),
@@ -123,26 +132,41 @@ class CleanupHub extends StatelessWidget {
               ),
             ),
           ),
+          const SliverToBoxAdapter(child: LinkGap(from: 0.45, to: 0.55)),
           const SliverToBoxAdapter(child: QuickCleanCard()),
-          SliverList.separated(
+          SliverToBoxAdapter(child: LinkGap(from: 0.5, to: centerOf(0))),
+          SliverList.builder(
             itemCount: rows.length,
-            separatorBuilder: (_, _) => const SizedBox(height: Gap.s),
             itemBuilder: (context, i) {
               final (icon, color, title, ids, tab) = rows[i];
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Gap.l),
-                child: _Row(
-                  icon: icon,
-                  color: color,
-                  title: title,
-                  subtitle: ids.isEmpty ? 'אין מה לנקות' : '${count(ids.length)} תמונות · ${bytesText(bytes(ids))}',
-                  ids: ids,
-                  onTap: () => open(tab),
-                ),
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Align(
+                      alignment: i.isEven ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+                      child: FractionallySizedBox(
+                        widthFactor: 0.8,
+                        child: _Row(
+                          seed: i,
+                          icon: icon,
+                          color: color,
+                          title: title,
+                          subtitle: ids.isEmpty
+                              ? 'אין מה לנקות'
+                              : '${count(ids.length)} תמונות · ${bytesText(bytes(ids))}',
+                          ids: ids,
+                          onTap: () => open(tab),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (i < rows.length - 1) LinkGap(from: centerOf(i), to: centerOf(i + 1), height: 18),
+                ],
               );
             },
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24)),
         ],
       ],
     );
@@ -151,6 +175,7 @@ class CleanupHub extends StatelessWidget {
 
 class _Row extends StatelessWidget {
   const _Row({
+    required this.seed,
     required this.icon,
     required this.color,
     required this.title,
@@ -159,6 +184,7 @@ class _Row extends StatelessWidget {
     required this.onTap,
   });
 
+  final int seed;
   final IconData icon;
   final Color color;
   final String title, subtitle;
@@ -167,60 +193,121 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
     final shown = ids.take(3).toList();
-    return Material(
-      color: cs.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    return SizedBox(
+      height: 78,
+      child: Glass(
+        shape: BlobShape.capsule(seed * 4 + 7),
+        glow: 0.26,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.m, Gap.m),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: color.withValues(alpha: 0.18),
-                child: Icon(icon, color: color, size: 22),
+        padding: const EdgeInsetsDirectional.fromSTEB(22, 8, 10, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Heebo',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Aurora.text,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: 'Heebo', fontSize: 12.5, color: Aurora.muted),
+                  ),
+                ],
               ),
-              const SizedBox(width: Gap.m),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            if (shown.isNotEmpty)
+              SizedBox(
+                width: 46.0 + 12 * (shown.length - 1),
+                height: 50,
+                child: Stack(
                   children: [
-                    Text(title, style: t.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-              if (shown.isNotEmpty)
-                SizedBox(
-                  width: 44.0 + 22 * (shown.length - 1),
-                  height: 44,
-                  child: Stack(
-                    children: [
-                      for (var k = shown.length - 1; k >= 0; k--)
-                        PositionedDirectional(
-                          start: 22.0 * k,
+                    for (var k = shown.length - 1; k >= 0; k--)
+                      PositionedDirectional(
+                        start: 12.0 * k,
+                        top: k * 2.0,
+                        child: Transform.rotate(
+                          angle: (k - 1) * 0.12,
                           child: Container(
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: cs.surfaceContainerLow, width: 2),
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(color: const Color(0xCCFFFFFF), width: 1.5),
+                              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
                             ),
                             child: ClipRRect(borderRadius: BorderRadius.circular(8), child: PhotoThumb(shown[k])),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
-              const SizedBox(width: Gap.s),
-              Icon(Icons.chevron_left_rounded, color: cs.onSurfaceVariant),
-            ],
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(icon, color: Aurora.lilac.withValues(alpha: 0.8), size: 26),
+              ),
+            if (shown.isNotEmpty) const Icon(Icons.chevron_left_rounded, color: Aurora.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How much of the gallery the suggestions take, as a glowing ring that
+/// fills up inside a glass bubble.
+class _Gauge extends StatelessWidget {
+  const _Gauge({required this.share});
+  final double share;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: share),
+      duration: const Duration(milliseconds: 1100),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) => SizedBox.square(
+        dimension: 120,
+        child: Glass(
+          shape: const BlobShape.round(9),
+          glow: 0.2,
+          child: CustomPaint(
+            painter: _Ring(v),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${(v * 100).round()}%',
+                    style: const TextStyle(
+                      fontFamily: 'Heebo',
+                      fontSize: 26,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: Aurora.text,
+                    ),
+                  ),
+                  const Text(
+                    'מהגלריה',
+                    style: TextStyle(fontFamily: 'Heebo', fontSize: 12, color: Aurora.muted),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -228,47 +315,56 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// How much of the gallery the suggestions take, as a ring that fills up.
-class _Gauge extends StatelessWidget {
-  const _Gauge({required this.share});
-  final double share;
+class _Ring extends CustomPainter {
+  _Ring(this.v);
+  final double v;
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final t = Theme.of(context).textTheme;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: share),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => SizedBox(
-        width: 92,
-        height: 92,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox.expand(
-              child: CircularProgressIndicator(
-                value: v,
-                strokeWidth: 10,
-                strokeCap: StrokeCap.round,
-                backgroundColor: cs.onPrimaryContainer.withValues(alpha: 0.12),
-                color: cs.primary,
-              ),
-            ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${(v * 100).round()}%',
-                  style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: cs.onPrimaryContainer),
-                ),
-                Text('מהגלריה', style: t.labelSmall?.copyWith(color: cs.onPrimaryContainer)),
-              ],
-            ),
-          ],
-        ),
-      ),
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.width / 2 - 16;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..color = Aurora.lilac.withValues(alpha: 0.12),
+    );
+    if (v <= 0) return;
+    final sweep = 2 * math.pi * v;
+    final shader = SweepGradient(
+      startAngle: 0,
+      endAngle: math.max(sweep, 0.01),
+      colors: const [Aurora.violet, Aurora.lilac],
+      transform: const GradientRotation(-math.pi / 2),
+    ).createShader(rect);
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 12
+        ..strokeCap = StrokeCap.round
+        ..color = Aurora.violet.withValues(alpha: 0.6)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      sweep,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..strokeCap = StrokeCap.round
+        ..shader = shader,
     );
   }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.v != v;
 }

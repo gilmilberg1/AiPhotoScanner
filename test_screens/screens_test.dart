@@ -12,6 +12,7 @@ import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
 import 'package:photosearch/src/grid.dart';
 import 'package:photosearch/src/search_tab.dart';
+import 'package:photosearch/src/shell.dart';
 import 'package:photosearch/src/thumbs.dart';
 
 const dir = 'build/screen_images';
@@ -19,10 +20,13 @@ Uint8List pic(String name) => File('$dir/$name.jpg').readAsBytesSync();
 
 Future<void> loadFonts() async {
   final heebo = FontLoader('Heebo');
-  for (final w in ['Regular', 'Medium', 'Bold']) {
+  for (final w in ['Regular', 'Medium', 'Bold', 'ExtraBold']) {
     heebo.addFont(Future.value(ByteData.sublistView(File('assets/fonts/Heebo-$w.ttf').readAsBytesSync())));
   }
   await heebo.load();
+  final hand = FontLoader('Hand')
+    ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/PlaypenSansHebrew-Medium.ttf').readAsBytesSync())));
+  await hand.load();
   final flutterRoot = File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
   final icons = FontLoader('MaterialIcons')
     ..addFont(
@@ -41,8 +45,7 @@ Map face(int photo) => {
 };
 
 void main() {
-  testWidgets('light', (tester) => run(tester, '', Brightness.light));
-  testWidgets('dark', (tester) => run(tester, 'dark-', Brightness.dark));
+  testWidgets('screens', (tester) => run(tester, '', Brightness.dark));
 }
 
 Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {bool short = false}) async {
@@ -325,7 +328,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
-  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('חיפוש')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
   await shot('11-search');
   await tester.tap(find.byType(TextField));
   await tester.enterText(find.byType(TextField), 'ים');
@@ -352,9 +355,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
   await settle(8);
   await shot('15-info');
-  Navigator.of(tester.element(find.byType(NavigationBar))).popUntil((r) => r.isFirst);
+  Navigator.of(tester.element(find.byType(GlassNavBar))).popUntil((r) => r.isFirst);
   await settle(6);
-  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('תמונות')));
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('תמונות')));
   await settle(4);
   await tester.tap(find.byTooltip('עוד').first);
   await settle(3);

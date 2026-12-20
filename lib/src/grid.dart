@@ -4,12 +4,14 @@
 // finger passes over, pinch changes the size.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'format.dart';
+import 'glass.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -72,22 +74,36 @@ List<Widget> photoGrid(
   bool selectable = true,
   int from = 0,
   int? to,
+  bool mosaic = false,
 }) {
   final end0 = to ?? ids.length;
   if (ids.isEmpty || from >= end0) return const [];
   final columns = gridColumns(context);
-  Widget block(int from, int to) => SliverGrid(
-    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns,
-      mainAxisSpacing: 2,
-      crossAxisSpacing: 2,
-    ),
-    delegate: SliverChildBuilderDelegate(
-      (context, i) => PhotoTile(ids: ids, index: from + i, selectable: selectable),
-      childCount: to - from,
-      addAutomaticKeepAlives: false,
-    ),
-  );
+  final collage = mosaic && columns <= 4;
+  Widget block(int from, int to) => collage
+      ? SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverGrid(
+            gridDelegate: MosaicGridDelegate(columns: columns + 1, gap: 6),
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => PhotoTile(ids: ids, index: from + i, selectable: selectable, radius: 14),
+              childCount: to - from,
+              addAutomaticKeepAlives: false,
+            ),
+          ),
+        )
+      : SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            mainAxisSpacing: 3,
+            crossAxisSpacing: 3,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => PhotoTile(ids: ids, index: from + i, selectable: selectable, radius: 6),
+            childCount: to - from,
+            addAutomaticKeepAlives: false,
+          ),
+        );
   if (headings == GridHeadings.none || dates == null || dates.length != ids.length) return [block(from, end0)];
   final byMonth = headings == GridHeadings.months || columns >= 6;
   final now = DateTime.now();
@@ -101,7 +117,8 @@ List<Widget> photoGrid(
     while (end < ids.length && same(DateTime.fromMillisecondsSinceEpoch(dates[end]), d)) {
       end++;
     }
-    out.add(SliverToBoxAdapter(child: GridHeading(byMonth ? monthLabel(d, now) : dayLabel(d, now))));
+    final label = byMonth ? monthLabel(d, now) : dayLabel(d, now);
+    out.add(SliverToBoxAdapter(child: collage ? DayHeading(label) : GridHeading(label)));
     out.add(block(start, end));
     start = end;
   }
@@ -116,8 +133,151 @@ class GridHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Gap.l, 20, Gap.l, 10),
-      child: Text(text, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: Aurora.lilac),
+      ),
     );
+  }
+}
+
+/// A collage of photos: a big one beside small ones, a row of small ones,
+/// then the big one on the other side, again and again.
+class MosaicGridDelegate extends SliverGridDelegate {
+  const MosaicGridDelegate({required this.columns, this.gap = 6});
+  final int columns;
+  final double gap;
+
+  /// One round of the pattern: (row, column, rows, columns) for each photo.
+  static List<(int, int, int, int)> pattern(int c) {
+    final out = <(int, int, int, int)>[];
+    var row = 0;
+    void big(bool atStart) {
+      final bigCol = atStart ? 0 : c - 2;
+      final small = [
+        for (var col = 0; col < c; col++)
+          if (col < bigCol || col >= bigCol + 2) col,
+      ];
+      if (atStart) out.add((row, 0, 2, 2));
+      for (final r in [row, row + 1]) {
+        for (final col in small) {
+          out.add((r, col, 1, 1));
+        }
+      }
+      if (!atStart) out.add((row, bigCol, 2, 2));
+      row += 2;
+    }
+
+    void line() {
+      for (var col = 0; col < c; col++) {
+        out.add((row, col, 1, 1));
+      }
+      row += 1;
+    }
+
+    big(true);
+    line();
+    big(false);
+    line();
+    return out;
+  }
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) => _MosaicLayout(
+    columns: columns,
+    gap: gap,
+    width: constraints.crossAxisExtent,
+    reverse: axisDirectionIsReversed(constraints.crossAxisDirection),
+  );
+
+  @override
+  bool shouldRelayout(MosaicGridDelegate old) => old.columns != columns || old.gap != gap;
+}
+
+class _MosaicLayout extends SliverGridLayout {
+  factory _MosaicLayout({required int columns, required double gap, required double width, required bool reverse}) {
+    final c = columns.clamp(3, 5);
+    final tiles = MosaicGridDelegate.pattern(c);
+    var rows = 0;
+    for (final t in tiles) {
+      rows = math.max(rows, t.$1 + t.$3);
+    }
+    // For each row of the round: the first photo still showing in it, and
+    // the last photo that starts in it.
+    final firstIn = List.filled(rows, 0), lastIn = List.filled(rows, 0);
+    for (var r = 0; r < rows; r++) {
+      var lo = tiles.length, hi = 0;
+      for (var k = 0; k < tiles.length; k++) {
+        final t = tiles[k];
+        if (t.$1 + t.$3 > r && k < lo) lo = k;
+        if (t.$1 <= r) hi = k;
+      }
+      firstIn[r] = lo;
+      lastIn[r] = hi;
+    }
+    return _MosaicLayout._(gap, width, reverse, tiles, (width - gap * (c - 1)) / c, rows, firstIn, lastIn);
+  }
+
+  const _MosaicLayout._(
+    this.gap,
+    this.width,
+    this.reverse,
+    this.tiles,
+    this.unit,
+    this.rows,
+    this.firstIn,
+    this.lastIn,
+  );
+
+  final double gap, width;
+  final bool reverse;
+  final List<(int, int, int, int)> tiles;
+  final double unit;
+  final int rows;
+  final List<int> firstIn, lastIn;
+
+  double get _row => unit + gap;
+  double get _round => rows * _row;
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset) {
+    if (scrollOffset <= 0) return 0;
+    final round = scrollOffset ~/ _round;
+    final r = ((scrollOffset - round * _round) ~/ _row).clamp(0, rows - 1);
+    return round * tiles.length + firstIn[r];
+  }
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset) {
+    if (scrollOffset <= 0) return 0;
+    final round = scrollOffset ~/ _round;
+    final r = ((scrollOffset - round * _round) ~/ _row).clamp(0, rows - 1);
+    return round * tiles.length + lastIn[r];
+  }
+
+  @override
+  SliverGridGeometry getGeometryForChildIndex(int index) {
+    final round = index ~/ tiles.length;
+    final (row, col, rs, cs) = tiles[index % tiles.length];
+    final cross = col * _row;
+    final extent = cs * unit + (cs - 1) * gap;
+    return SliverGridGeometry(
+      scrollOffset: round * _round + row * _row,
+      crossAxisOffset: reverse ? width - cross - extent : cross,
+      mainAxisExtent: rs * unit + (rs - 1) * gap,
+      crossAxisExtent: extent,
+    );
+  }
+
+  @override
+  double computeMaxScrollOffset(int childCount) {
+    if (childCount == 0) return 0;
+    var end = 0.0;
+    for (var i = math.max(0, childCount - tiles.length); i < childCount; i++) {
+      final g = getGeometryForChildIndex(i);
+      end = math.max(end, g.scrollOffset + g.mainAxisExtent);
+    }
+    return end;
   }
 }
 
@@ -214,10 +374,11 @@ class DragSelect {
 }
 
 class PhotoTile extends StatelessWidget {
-  const PhotoTile({super.key, required this.ids, required this.index, this.selectable = true});
+  const PhotoTile({super.key, required this.ids, required this.index, this.selectable = true, this.radius = 0});
   final List<int> ids;
   final int index;
   final bool selectable;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -250,8 +411,11 @@ class PhotoTile extends StatelessWidget {
         onLongPressMoveUpdate: selectable ? (d) => DragSelect.update(context, d.globalPosition) : null,
         onLongPressEnd: selectable ? (_) => DragSelect.end() : null,
         onLongPressCancel: selectable ? DragSelect.end : null,
-        child: ColoredBox(
-          color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : Colors.transparent,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected ? cs.primaryContainer.withValues(alpha: 0.55) : Colors.transparent,
+            borderRadius: BorderRadius.circular(radius),
+          ),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -260,7 +424,7 @@ class PhotoTile extends StatelessWidget {
                 curve: Curves.easeOut,
                 padding: EdgeInsets.all(selected ? 10 : 0),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(selected ? 10 : 0),
+                  borderRadius: BorderRadius.circular(selected ? math.max(radius, 10) : radius),
                   child: Hero(tag: 'photo-$id', child: picture),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'about.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'grid.dart';
 import 'learning.dart';
 import 'memories.dart';
@@ -50,30 +51,31 @@ class _PhotosTabState extends State<PhotosTab> {
     final level = zoomable ? _level : 2;
     final Widget appBar = m.selecting && m.mode == Mode.gallery
         ? SelectionBar(ids: ids)
-        : SliverAppBar(
-            floating: true,
-            snap: true,
-            toolbarHeight: 64,
-            title: const TabTitle('תמונות'),
-            actions: [
-              if (ids.isNotEmpty && level == 2)
-                IconButton(
-                  tooltip: 'בחירה',
-                  icon: const Icon(Icons.check_circle_outline_rounded),
-                  onPressed: () => m.startSelecting(),
+        : SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ScreenTitle(
+                  'תמונות',
+                  actions: [
+                    if (ids.isNotEmpty && level == 2)
+                      IconButton(
+                        tooltip: 'בחירה',
+                        icon: const Icon(Icons.check_circle_outline_rounded),
+                        onPressed: () => m.startSelecting(),
+                      ),
+                    const _Menu(),
+                  ],
                 ),
-              const _Menu(),
-            ],
-            bottom: zoomable
-                ? PreferredSize(
-                    preferredSize: const Size.fromHeight(50),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s + 4),
-                      child: LevelSwitch(level: level, onChanged: (l) => _setLevel(l)),
-                    ),
-                  )
-                : null,
+                if (zoomable)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 2, 22, Gap.s),
+                    child: LevelSwitch(level: level, onChanged: (l) => _setLevel(l)),
+                  ),
+              ],
+            ),
           );
+    final bottomSpace = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
     Widget body;
     if (level == 2) {
       body = FastScroller(
@@ -111,8 +113,8 @@ class _PhotosTabState extends State<PhotosTab> {
                   hasScrollBody: false,
                   child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
                 ),
-              ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days, mosaic: true),
+              bottomSpace,
             ],
           ],
         ),
@@ -142,6 +144,7 @@ class _PhotosTabState extends State<PhotosTab> {
               ),
             ...monthSlivers(context, months, onlyYear: _year),
           ],
+          bottomSpace,
         ],
       );
     }
@@ -194,12 +197,6 @@ class _Menu extends StatelessWidget {
         switch (v) {
           case 'scan':
             m.rescan();
-          case 'dark':
-            m.setTheme(ThemeMode.dark);
-          case 'light':
-            m.setTheme(ThemeMode.light);
-          case 'system':
-            m.setTheme(ThemeMode.system);
           case 'memories':
             m.setMemoriesReminder(!m.memoriesReminder);
           case 'learning':
@@ -218,14 +215,6 @@ class _Menu extends StatelessWidget {
           child: ListTile(leading: Icon(Icons.school_outlined), title: Text('החיפוש לומד ממך')),
         ),
         CheckedPopupMenuItem(value: 'memories', checked: m.memoriesReminder, child: const Text('תזכורת "ביום הזה"')),
-        const PopupMenuDivider(),
-        CheckedPopupMenuItem(value: 'dark', checked: m.themeMode == ThemeMode.dark, child: const Text('מצב כהה')),
-        CheckedPopupMenuItem(value: 'light', checked: m.themeMode == ThemeMode.light, child: const Text('מצב בהיר')),
-        CheckedPopupMenuItem(
-          value: 'system',
-          checked: m.themeMode == ThemeMode.system,
-          child: const Text('לפי הטלפון'),
-        ),
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'about',
@@ -295,8 +284,11 @@ class ScanBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, Gap.s),
       child: Material(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(14),
+        color: const Color(0x16FFFFFF),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: Color(0x40CDBDFF)),
+        ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,

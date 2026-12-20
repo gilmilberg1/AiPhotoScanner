@@ -3,81 +3,140 @@
 
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
 import 'native.dart';
 
 class Gap {
   static const xs = 4.0, s = 8.0, m = 12.0, l = 16.0, xl = 24.0;
 }
 
-const brand = Color(0xFF5B6CFF);
+const brand = Aurora.violet;
 
-ThemeData appTheme(Brightness b) {
-  final dark = b == Brightness.dark;
-  final cs = ColorScheme.fromSeed(
-    seedColor: brand,
-    brightness: b,
-    surface: dark ? const Color(0xFF0F1115) : const Color(0xFFFBFBFE),
+/// One dark look everywhere: the night background, lilac light and glass.
+ThemeData appTheme(Brightness _) {
+  final cs = ColorScheme.fromSeed(seedColor: Aurora.violet, brightness: Brightness.dark).copyWith(
+    surface: Aurora.night,
+    onSurface: Aurora.text,
+    onSurfaceVariant: Aurora.muted,
+    primary: const Color(0xFFBBA7FF),
+    onPrimary: const Color(0xFF1B1238),
+    primaryContainer: const Color(0xFF3A2C6E),
+    onPrimaryContainer: Aurora.lilac,
+    secondaryContainer: const Color(0xFF2C2547),
+    onSecondaryContainer: Aurora.text,
+    tertiaryContainer: const Color(0xFF2A2350),
+    surfaceContainerLowest: const Color(0xFF0E0C15),
+    surfaceContainerLow: const Color(0xFF14111D),
+    surfaceContainer: const Color(0xFF191524),
+    surfaceContainerHigh: const Color(0xFF201B2E),
+    surfaceContainerHighest: const Color(0xFF29233A),
+    outline: const Color(0x66CDBDFF),
+    outlineVariant: const Color(0x33CDBDFF),
+    error: const Color(0xFFFF8A9A),
   );
-  final base = ThemeData(colorScheme: cs, useMaterial3: true, fontFamily: 'Heebo');
-  final t = base.textTheme;
+  final base = ThemeData(colorScheme: cs, useMaterial3: true, fontFamily: 'Heebo', brightness: Brightness.dark);
+  final t = base.textTheme.apply(bodyColor: Aurora.text, displayColor: Aurora.text);
+  const glassSide = BorderSide(color: Color(0x40CDBDFF));
   return base.copyWith(
-    scaffoldBackgroundColor: cs.surface,
+    scaffoldBackgroundColor: Aurora.night,
+    canvasColor: Aurora.sheet,
     textTheme: t.copyWith(
-      headlineSmall: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
-      headlineMedium: t.headlineMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
-      titleLarge: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-      titleMedium: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      headlineSmall: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.2),
+      headlineMedium: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+      titleLarge: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      titleMedium: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       titleSmall: t.titleSmall?.copyWith(fontWeight: FontWeight.w600),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: cs.surface,
+      backgroundColor: Aurora.night,
+      foregroundColor: Aurora.text,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: t.titleLarge?.copyWith(fontWeight: FontWeight.w700, color: cs.onSurface, fontFamily: 'Heebo'),
+      titleTextStyle: t.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: Aurora.text, fontFamily: 'Heebo'),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: cs.surfaceContainerLow,
+      color: const Color(0x14FFFFFF),
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: glassSide),
     ),
     chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      side: BorderSide(color: cs.outlineVariant),
-      labelStyle: t.labelLarge?.copyWith(fontFamily: 'Heebo'),
+      backgroundColor: const Color(0x12FFFFFF),
+      selectedColor: const Color(0xFF3A2C6E),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      side: glassSide,
+      labelStyle: t.labelLarge?.copyWith(fontFamily: 'Heebo', color: Aurora.text),
     ),
     tabBarTheme: TabBarThemeData(
       dividerColor: Colors.transparent,
       indicatorSize: TabBarIndicatorSize.label,
+      labelColor: Aurora.text,
+      unselectedLabelColor: Aurora.muted,
+      indicatorColor: Aurora.lilac,
       labelStyle: t.titleSmall?.copyWith(fontWeight: FontWeight.w700, fontFamily: 'Heebo'),
       unselectedLabelStyle: t.titleSmall?.copyWith(fontFamily: 'Heebo'),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: cs.surfaceContainer,
-      indicatorColor: cs.secondaryContainer,
-      labelTextStyle: WidgetStatePropertyAll(t.labelMedium?.copyWith(fontFamily: 'Heebo', fontWeight: FontWeight.w600)),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: const Color(0x10FFFFFF),
+        selectedBackgroundColor: const Color(0xFF3A2C6E),
+        selectedForegroundColor: Aurora.lilac,
+        foregroundColor: Aurora.muted,
+        side: glassSide,
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: const Color(0xFF2A2440),
+      contentTextStyle: t.bodyMedium?.copyWith(color: Aurora.text, fontFamily: 'Heebo'),
+      actionTextColor: Aurora.lilac,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: glassSide),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      backgroundColor: Aurora.sheet,
+      dragHandleColor: Color(0x66CDBDFF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        side: glassSide,
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Aurora.sheet,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28), side: glassSide),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: const Color(0xFF1C1829),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: glassSide),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: Aurora.lilac,
+        foregroundColor: const Color(0xFF1B1238),
         minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: t.labelLarge?.copyWith(fontWeight: FontWeight.w600, fontFamily: 'Heebo', fontSize: 15),
+        shape: const StadiumBorder(),
+        textStyle: t.labelLarge?.copyWith(fontWeight: FontWeight.w700, fontFamily: 'Heebo', fontSize: 15),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        foregroundColor: Aurora.text,
         minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        side: const BorderSide(color: Color(0x66CDBDFF)),
+        shape: const StadiumBorder(),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Aurora.lilac)),
+    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: Aurora.text)),
+    inputDecorationTheme: const InputDecorationTheme(hintStyle: TextStyle(color: Aurora.muted)),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Aurora.lilac, linearTrackColor: Color(0x22CDBDFF)),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Aurora.night : Aurora.muted,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Aurora.lilac : const Color(0x22FFFFFF),
       ),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
@@ -160,11 +219,12 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(color: cs.primaryContainer, shape: BoxShape.circle),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Icon(icon, size: 36, color: cs.onPrimaryContainer),
+            SizedBox.square(
+              dimension: 96,
+              child: Glass(
+                shape: const BlobShape.round(5),
+                glow: 0.4,
+                child: Center(child: Icon(icon, size: 38, color: Aurora.lilac)),
               ),
             ),
             const SizedBox(height: Gap.l),
@@ -227,8 +287,11 @@ class _HintCardState extends State<HintCard> {
           : Padding(
               padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.s),
               child: Material(
-                color: cs.secondaryContainer,
-                borderRadius: BorderRadius.circular(16),
+                color: const Color(0x1ACDBDFF),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: Color(0x40CDBDFF)),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(Gap.m, Gap.s, Gap.xs, Gap.s),
                   child: Row(
@@ -317,6 +380,14 @@ class TabTitle extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800));
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      fontFamily: 'Heebo',
+      fontSize: 28,
+      fontWeight: FontWeight.w800,
+      color: Aurora.text,
+      shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 16)],
+    ),
+  );
 }

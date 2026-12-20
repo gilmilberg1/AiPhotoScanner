@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'cleanup_hub.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'grid.dart';
 import 'model.dart';
 import 'people_page.dart';
@@ -101,49 +102,237 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
             }
           },
           child: Scaffold(
-            body: IndexedStack(
-              index: tab,
+            backgroundColor: Aurora.night,
+            extendBody: true,
+            body: Stack(
               children: [
-                for (final (i, w) in [
-                  const PhotosTab(),
-                  SearchTab(key: _search),
-                  const PeoplePage(embedded: true),
-                  const CleanupHub(),
-                ].indexed)
-                  // Only the visible tab's photos fly into the full-screen view.
-                  HeroMode(
-                    enabled: i == tab,
-                    child: FadeTransition(opacity: i == tab ? _fade : _shown, child: w),
+                const Positioned.fill(child: AuroraBackground()),
+                Positioned.fill(
+                  child: Builder(
+                    builder: (context) => IndexedStack(
+                      index: tab,
+                      children: [
+                        for (final (i, w) in [
+                          const PhotosTab(),
+                          SearchTab(key: _search),
+                          const PeoplePage(embedded: true),
+                          const CleanupHub(),
+                        ].indexed)
+                          // Only the visible tab's photos fly into the full-screen view.
+                          HeroMode(
+                            enabled: i == tab,
+                            child: FadeTransition(opacity: i == tab ? _fade : _shown, child: w),
+                          ),
+                      ],
+                    ),
                   ),
+                ),
+                const Positioned(top: 0, left: 0, right: 0, child: StatusScrim()),
               ],
             ),
             // The keyboard covers the tabs instead of pushing them up.
-            bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _nav(),
+            bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+                ? null
+                : GlassNavBar(key: const ValueKey('nav'), index: tab, onTap: go),
           ),
         );
       },
     );
   }
+}
 
-  Widget _nav() => NavigationBar(
-    key: const ValueKey('nav'),
-    selectedIndex: tab,
-    onDestinationSelected: go,
-    destinations: const [
-      NavigationDestination(
-        icon: Icon(Icons.photo_library_outlined),
-        selectedIcon: Icon(Icons.photo_library_rounded),
-        label: 'תמונות',
+/// The bottom bar: a curved strip of glass, the open place raised as a
+/// glowing blob with its name under it. From the left: photos, search,
+/// people, cleanup, as in the design.
+class GlassNavBar extends StatelessWidget {
+  const GlassNavBar({super.key, required this.index, required this.onTap});
+  final int index;
+  final ValueChanged<int> onTap;
+
+  static const height = 92.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final items = <(Widget Function(Color, double), String)>[
+      ((c, s) => Icon(Icons.wb_sunny_outlined, color: c, size: s), 'תמונות'),
+      ((c, s) => Icon(Icons.search_rounded, color: c, size: s), 'חיפוש'),
+      ((c, s) => Icon(Icons.people_outline_rounded, color: c, size: s), 'אנשים'),
+      ((c, s) => WandIcon(color: c, size: s - 2), 'ניקוי'),
+    ];
+    return SizedBox(
+      height: height + bottom,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            top: 24,
+            child: const RepaintBoundary(child: CustomPaint(painter: _BarPainter())),
+          ),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      seed: i,
+                      active: i == index,
+                      icon: items[i].$1,
+                      label: items[i].$2,
+                      onTap: () => onTap(i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
-      NavigationDestination(icon: Icon(Icons.search_rounded), label: 'חיפוש'),
-      NavigationDestination(icon: Icon(Icons.face_outlined), selectedIcon: Icon(Icons.face_rounded), label: 'אנשים'),
-      NavigationDestination(
-        icon: Icon(Icons.auto_awesome_outlined),
-        selectedIcon: Icon(Icons.auto_awesome_rounded),
-        label: 'ניקוי',
+    );
+  }
+}
+
+class _BarPainter extends CustomPainter {
+  const _BarPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final top = Path()
+      ..moveTo(0, 22)
+      ..quadraticBezierTo(w / 2, -16, w, 22);
+    final body = Path.from(top)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    final r = Offset.zero & size;
+    canvas.drawPath(
+      body,
+      Paint()
+        ..color = Aurora.violet.withValues(alpha: 0.22)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
+    );
+    canvas.drawPath(body, Paint()..color = const Color(0xF2100D18));
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x1FCDBDFF), Color(0x05CDBDFF)],
+        ).createShader(r),
+    );
+    final rim = LinearGradient(
+      colors: [
+        Aurora.lilac.withValues(alpha: 0.05),
+        Aurora.lilac.withValues(alpha: 0.9),
+        Aurora.lilac.withValues(alpha: 0.05),
+      ],
+    ).createShader(r);
+    canvas.drawPath(
+      top,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..color = Aurora.violet.withValues(alpha: 0.5)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawPath(
+      top,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = rim,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter old) => false;
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.seed,
+    required this.active,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final int seed;
+  final bool active;
+  final Widget Function(Color, double) icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: active ? 1 : 0),
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeOutBack,
+          builder: (context, v, _) {
+            final a = v.clamp(0.0, 1.0);
+            final c = Color.lerp(Aurora.muted, Colors.white, a)!;
+            return SizedBox(
+              height: GlassNavBar.height,
+              child: Stack(
+                alignment: Alignment.topCenter,
+                clipBehavior: Clip.none,
+                children: [
+                  if (v > 0.02)
+                    Positioned(
+                      top: 2 + (1 - v) * 24,
+                      child: Opacity(
+                        opacity: a,
+                        child: Transform.scale(
+                          scale: 0.6 + 0.4 * v,
+                          child: SizedBox.square(
+                            dimension: 60,
+                            child: Glass(
+                              shape: BlobShape.round(seed + 3),
+                              glow: 0.7,
+                              tint: Aurora.lilac,
+                              child: const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: RadialGradient(
+                                    center: Alignment(-0.3, -0.4),
+                                    radius: 0.9,
+                                    colors: [Color(0xCCB9A2FF), Color(0x998E6BFF), Color(0x665B3FD6)],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned(top: 40 - 21 * a, child: icon(c, 26 + 4 * a)),
+                  Positioned(
+                    top: 66,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Heebo',
+                        fontSize: 13,
+                        fontWeight: a > 0.5 ? FontWeight.w800 : FontWeight.w500,
+                        color: c,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 /// The top bar while choosing photos, the same on every screen: how many,
@@ -160,8 +349,12 @@ class SelectionBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return SliverAppBar(
       pinned: true,
-      backgroundColor: cs.secondaryContainer,
-      foregroundColor: cs.onSecondaryContainer,
+      backgroundColor: const Color(0xFF1E1830),
+      foregroundColor: Aurora.text,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+        side: BorderSide(color: Color(0x40CDBDFF)),
+      ),
       leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
       title: Text(n == 0 ? 'בחר תמונות' : 'נבחרו ${count(n)}'),
       actions: [

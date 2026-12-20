@@ -13,16 +13,23 @@ class FaceRef {
   final int photo;
   final List<double> box;
 
-  factory FaceRef.from(Map m) => FaceRef(
-    (m['photo'] as num).toInt(),
-    [for (final v in (m['box'] as List)) (v as num).toDouble()],
-  );
+  factory FaceRef.from(Map m) =>
+      FaceRef((m['photo'] as num).toInt(), [for (final v in (m['box'] as List)) (v as num).toDouble()]);
 
   String get key => '$photo:${box.map((v) => v.toStringAsFixed(3)).join(',')}';
+
+  /// The middle of the face in its photo (0..1 across and down).
+  Offset get focus => box.length < 4 ? const Offset(0.5, 0.4) : Offset((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
 }
 
 class PersonInfo {
-  const PersonInfo({required this.id, required this.name, required this.count, required this.cover, required this.photos});
+  const PersonInfo({
+    required this.id,
+    required this.name,
+    required this.count,
+    required this.cover,
+    required this.photos,
+  });
   final String id;
   final String name;
   final int count;
@@ -97,9 +104,10 @@ class PeopleSummary {
           }
         }
         if (ok) {
-          final rest = [...words.sublist(0, i), ...words.sublist(i + parts.length)]
-              .where((w) => w != 'של' && w != 'עם')
-              .join(' ');
+          final rest = [
+            ...words.sublist(0, i),
+            ...words.sublist(i + parts.length),
+          ].where((w) => w != 'של' && w != 'עם').join(' ');
           return (p, rest);
         }
       }

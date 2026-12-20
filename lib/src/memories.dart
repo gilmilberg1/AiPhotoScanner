@@ -8,21 +8,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'format.dart';
+import 'glass.dart';
 import 'model.dart';
 import 'people.dart';
 import 'story.dart';
 import 'thumbs.dart';
-import 'ui.dart';
-
-/// Soft card colours with dark text, as in Google's memories.
-const _cardColors = [
-  Color(0xFFFFE08A),
-  Color(0xFFB9E6C9),
-  Color(0xFFFFD8E4),
-  Color(0xFFC8DCFF),
-  Color(0xFFFFD3B0),
-  Color(0xFFE4D7FF),
-];
 
 String yearsAgo(int y) => switch (y) {
   1 => 'לפני שנה',
@@ -61,17 +51,31 @@ class MemoriesStrip extends StatelessWidget {
       growing.add((p, dated));
     }
     growing.sort((a, b) => b.$1.count.compareTo(a.$1.count));
-    final cards = <Widget>[];
-    for (var k = 0; k < years.length; k++) {
-      final y = years[k];
+    final items = <_Memory>[];
+    for (final (p, ids) in growing.take(2)) {
+      items.add(
+        _Memory(
+          cover: p.cover.photo,
+          focus: p.cover.focus,
+          title: p.name,
+          pill: '${count(p.count)} רגעים · לאורך השנים',
+          onTap: () => openStory(
+            context,
+            byYears(ids),
+            title: '${p.name} לאורך השנים',
+            subtitle: '${m.dateOf(ids.first)!.year}–${m.dateOf(ids.last)!.year}',
+          ),
+        ),
+      );
+    }
+    for (final y in years) {
       final ids = byYear[y]!..sort((a, b) => m.dateOf(a)!.compareTo(m.dateOf(b)!));
       final d = m.dateOf(ids.first)!;
-      cards.add(
-        _YearCard(
-          years: y,
+      items.add(
+        _Memory(
           cover: ids[ids.length ~/ 2],
-          color: _cardColors[k % _cardColors.length],
-          n: ids.length,
+          title: yearsAgo(y),
+          line: '${count(ids.length)} תמונות',
           onTap: () => openStory(
             context,
             spread(ids, 30),
@@ -80,169 +84,75 @@ class MemoriesStrip extends StatelessWidget {
           ),
         ),
       );
-      // A person card after the first year card, then the rest of the years.
-      if (k == 0) {
-        for (final (p, ids) in growing.take(2)) {
-          cards.add(
-            _PersonCard(
-              person: p,
-              onTap: () => openStory(
-                context,
-                byYears(ids),
-                title: '${p.name} לאורך השנים',
-                subtitle: '${m.dateOf(ids.first)!.year}–${m.dateOf(ids.last)!.year}',
-              ),
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 212,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: items.length,
+        itemBuilder: (_, i) {
+          final big = i.isEven;
+          final size = big ? 186.0 : 150.0;
+          return Padding(
+            padding: EdgeInsets.only(top: big ? 4 : 36, bottom: big ? 12 : 16),
+            child: SizedBox(
+              width: size + (i == items.length - 1 ? 0 : 2),
+              child: _MemoryBlob(item: items[i], seed: i * 3 + 1, big: big),
             ),
           );
-        }
-      }
-    }
-    if (years.isEmpty) {
-      for (final (p, ids) in growing.take(2)) {
-        cards.add(
-          _PersonCard(
-            person: p,
-            onTap: () => openStory(context, byYears(ids), title: '${p.name} לאורך השנים'),
-          ),
-        );
-      }
-    }
-    if (cards.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.s),
-      child: SizedBox(
-        height: 232,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.s),
-          itemCount: cards.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (_, i) => cards[i],
-        ),
+        },
       ),
     );
   }
 }
 
-class _CardShell extends StatelessWidget {
-  const _CardShell({required this.color, required this.onTap, required this.child});
-  final Color color;
+class _Memory {
+  const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill, this.line});
+  final int cover;
+  final Offset? focus;
+  final String title;
+  final String? pill, line;
   final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 156,
-    child: Material(
-      color: color,
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: child),
-    ),
-  );
 }
 
-class _YearCard extends StatelessWidget {
-  const _YearCard({
-    required this.years,
-    required this.cover,
-    required this.color,
-    required this.n,
-    required this.onTap,
-  });
-  final int years, cover, n;
-  final Color color;
-  final VoidCallback onTap;
+/// A memory as a round blob of glass with the photo inside.
+class _MemoryBlob extends StatelessWidget {
+  const _MemoryBlob({required this.item, required this.seed, required this.big});
+  final _Memory item;
+  final int seed;
+  final bool big;
 
   @override
-  Widget build(BuildContext context) {
-    final digits = '$years';
-    return _CardShell(
-      color: color,
-      onTap: onTap,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            bottom: 44,
-            child: Center(
-              child: PhotoInText(
-                id: cover,
-                text: digits,
-                style: TextStyle(
-                  fontFamily: 'Heebo',
-                  fontSize: digits.length > 1 ? 118 : 172,
-                  fontWeight: FontWeight.w700,
-                  height: 1,
-                  letterSpacing: -6,
-                ),
-              ),
+  Widget build(BuildContext context) => Glass(
+    shape: BlobShape(seed: seed, wobble: 0.07, squircle: 2.25),
+    glow: big ? 0.45 : 0.32,
+    onTap: item.onTap,
+    image: BigPhoto(item.cover, focus: item.focus, max: 640),
+    child: Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: onPhoto(big ? 21 : 14, weight: big ? FontWeight.w800 : FontWeight.w700),
             ),
-          ),
-          PositionedDirectional(
-            start: 16,
-            end: 12,
-            bottom: 14,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  yearsAgo(years),
-                  style: const TextStyle(color: Color(0xDD000000), fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                Text('${count(n)} תמונות', style: const TextStyle(color: Color(0x99000000), fontSize: 12)),
-              ],
-            ),
-          ),
-        ],
+            if (item.pill != null) ...[const SizedBox(height: 6), CountPill(item.pill!, size: 12)],
+            if (item.line != null) Text(item.line!, style: onPhoto(12.5, weight: FontWeight.w500)),
+          ],
+        ),
       ),
-    );
-  }
-}
-
-class _PersonCard extends StatelessWidget {
-  const _PersonCard({required this.person, required this.onTap});
-  final PersonInfo person;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => _CardShell(
-    color: const Color(0xFFFFD8E4),
-    onTap: onTap,
-    child: Stack(
-      children: [
-        Positioned(
-          top: 16,
-          left: 14,
-          right: 14,
-          height: 132,
-          child: ClipPath(
-            clipper: const FlowerClip(),
-            child: FaceAvatarSquare(face: person.cover),
-          ),
-        ),
-        PositionedDirectional(
-          start: 16,
-          end: 12,
-          bottom: 14,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                person.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xDD000000), fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              const Text('לאורך השנים', style: TextStyle(color: Color(0x99000000), fontSize: 12)),
-            ],
-          ),
-        ),
-      ],
     ),
   );
 }
 
-/// A face, filling its box (not round).
 class FaceAvatarSquare extends StatelessWidget {
   const FaceAvatarSquare({super.key, required this.face});
   final FaceRef face;

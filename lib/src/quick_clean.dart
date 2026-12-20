@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'cleanup_logic.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
@@ -133,50 +134,45 @@ class _QuickCleanCardState extends State<QuickCleanCard> {
     final done = s?.doneToday ?? false;
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.m),
-      child: Material(
-        color: const Color(0xFF2B2250),
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
+        height: 176,
+        child: Glass(
+          shape: const BlobShape(seed: 5, wobble: 0.05, squircle: 2.9),
+          glow: 0.34,
           onTap: _start,
           child: Stack(
             children: [
-              // A fanned stack of three cards as the picture.
-              PositionedDirectional(end: 14, top: 16, bottom: 16, width: 86, child: _Fan()),
+              // A fanned stack of three photos as the picture.
+              PositionedDirectional(end: 12, top: 0, bottom: 0, width: 84, child: _Fan()),
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(Gap.xl, Gap.l, 110, Gap.l),
+                padding: const EdgeInsetsDirectional.fromSTEB(26, 12, 98, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       done ? 'עוד סבב?' : 'ניקוי מהיר',
-                      style: t.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+                      style: t.titleLarge?.copyWith(color: Aurora.text, fontWeight: FontWeight.w800),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      '$_session תמונות, החלקה ימינה או שמאלה. דקה ביום.',
-                      style: t.bodySmall?.copyWith(color: Colors.white70),
+                      '$_session תמונות · החלק ימינה או שמאלה · דקה ביום',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(color: Aurora.muted),
                     ),
-                    const SizedBox(height: Gap.m),
-                    Wrap(
-                      spacing: Gap.s,
-                      runSpacing: Gap.s,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    const SizedBox(height: 10),
+                    Row(
                       children: [
-                        _Badge(
-                          icon: Icons.local_fire_department_rounded,
-                          color: const Color(0xFFFF9A3D),
-                          text: days == 0 ? 'התחל רצף' : 'רצף $days ${days == 1 ? 'יום' : 'ימים'}',
-                        ),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF2B2250),
-                            visualDensity: VisualDensity.compact,
+                        PillButton(label: 'התחל', onPressed: _start),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: _Badge(
+                            icon: Icons.local_fire_department_rounded,
+                            color: const Color(0xFFFF9A3D),
+                            text: days == 0 ? 'התחל רצף' : 'רצף $days ${days == 1 ? 'יום' : 'ימים'}',
                           ),
-                          onPressed: _start,
-                          child: const Text('התחל'),
                         ),
                       ],
                     ),
@@ -205,7 +201,7 @@ class _Fan extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0xFF4A3D80),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white, width: 2),
+          border: Border.all(color: Aurora.lilac, width: 1.5),
           boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3))],
         ),
         child: ClipRRect(
@@ -227,15 +223,23 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0x40CDBDFF)),
+    ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 4),
-        Text(
-          text,
-          style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     ),

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'format.dart';
+import 'glass.dart';
 import 'model.dart';
 import 'people.dart';
 import 'thumbs.dart';
@@ -35,6 +37,8 @@ class _PeoplePageState extends State<PeoplePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => model.loadPeople());
   }
 
+  void _open(PersonInfo p) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PersonPage(id: p.id)));
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -42,19 +46,19 @@ class _PeoplePageState extends State<PeoplePage> {
       builder: (context, _) {
         final p = model.people;
         final s = model.scan;
-        final t = Theme.of(context).textTheme;
-        final cs = Theme.of(context).colorScheme;
         final nothing = p.people.isEmpty && p.groups.isEmpty;
-        final bar = SliverAppBar(
-          toolbarHeight: 64,
-          title: widget.embedded ? const TabTitle('אנשים') : const Text('אנשים'),
-          automaticallyImplyLeading: !widget.embedded,
+        final title = ScreenTitle(
+          'אנשים',
+          subtitle: p.people.isEmpty ? null : '${count(p.people.length)} אנשים מזוהים',
+          actions: [if (!widget.embedded) const BackButton()],
         );
+        final bottom = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
         return Scaffold(
+          backgroundColor: widget.embedded ? Colors.transparent : Aurora.night,
           body: nothing
               ? CustomScrollView(
                   slivers: [
-                    bar,
+                    SliverToBoxAdapter(child: title),
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: s.findingFaces || model.peopleLoading || s.running
@@ -75,7 +79,7 @@ class _PeoplePageState extends State<PeoplePage> {
                 )
               : CustomScrollView(
                   slivers: [
-                    bar,
+                    SliverToBoxAdapter(child: title),
                     if (s.findingFaces)
                       SliverToBoxAdapter(
                         child: StatusCard(
@@ -89,86 +93,246 @@ class _PeoplePageState extends State<PeoplePage> {
                       SliverToBoxAdapter(
                         child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
                       ),
-                    if (p.people.isNotEmpty) ...[
-                      const SliverToBoxAdapter(child: SectionTitle('עם שם')),
-                      _grid(context, p.people),
-                    ],
-                    if (p.groups.isNotEmpty) ...[
+                    if (p.groups.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _WhoCard(groups: p.groups, onOpen: _open),
+                      ),
+                    if (p.people.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _BubbleCloud(
+                          people: [...p.people]..sort((a, b) => b.count.compareTo(a.count)),
+                          linkFromTop: p.groups.isNotEmpty,
+                          onOpen: _open,
+                        ),
+                      ),
+                    if (p.groups.length > 1) ...[
+                      const SliverToBoxAdapter(child: GlassSection('מחכים לזיהוי')),
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, Gap.s),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          child: Wrap(
+                            spacing: 14,
+                            runSpacing: 14,
                             children: [
-                              Text('מי זה?', style: t.titleMedium),
-                              Text(
-                                'לחץ על פנים כדי לראות את התמונות ולתת שם',
-                                style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                              ),
+                              for (final (i, g) in p.groups.indexed)
+                                GestureDetector(
+                                  onTap: () => _open(g),
+                                  child: SizedBox(
+                                    width: 72,
+                                    child: Column(
+                                      children: [
+                                        SizedBox.square(
+                                          dimension: 68,
+                                          child: Glass(
+                                            shape: BlobShape.round(i + 40),
+                                            glow: 0.25,
+                                            fade: false,
+                                            image: FaceAvatar(g.cover, size: 68),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${count(g.count)} תמונות',
+                                          style: const TextStyle(fontSize: 11.5, color: Aurora.muted),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
                       ),
-                      _grid(context, p.groups),
                     ],
-                    const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
+                    bottom,
                   ],
                 ),
         );
       },
     );
   }
+}
 
-  Widget _grid(BuildContext context, List<PersonInfo> list) {
-    final width = MediaQuery.sizeOf(context).width;
-    final columns = (width / 100).floor().clamp(3, 6);
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: Gap.m),
-      sliver: SliverGrid(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          mainAxisSpacing: Gap.m,
-          crossAxisSpacing: Gap.s,
-          childAspectRatio: 0.78,
+/// "מי זה?": faces still without a name, as one glass capsule.
+class _WhoCard extends StatelessWidget {
+  const _WhoCard({required this.groups, required this.onOpen});
+  final List<PersonInfo> groups;
+  final ValueChanged<PersonInfo> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = groups.take(3).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: SizedBox(
+        height: 150,
+        child: Glass(
+          shape: const BlobShape(seed: 21, wobble: 0.05, squircle: 2.9),
+          glow: 0.36,
+          onTap: () => onOpen(groups.first),
+          padding: const EdgeInsetsDirectional.fromSTEB(26, 14, 18, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'מי זה?',
+                      style: TextStyle(
+                        fontFamily: 'Heebo',
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                        color: Aurora.text,
+                      ),
+                    ),
+                    Text(
+                      groups.length == 1 ? 'אדם אחד מחכה לזיהוי' : '${count(groups.length)} אנשים מחכים לזיהוי',
+                      style: const TextStyle(fontFamily: 'Heebo', fontSize: 13, color: Aurora.muted),
+                    ),
+                    const SizedBox(height: 12),
+                    PillButton(label: 'תן שם', onPressed: () => onOpen(groups.first)),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 62.0 + 40 * (shown.length - 1),
+                height: 70,
+                child: Stack(
+                  children: [
+                    for (var k = shown.length - 1; k >= 0; k--)
+                      PositionedDirectional(
+                        start: 40.0 * k,
+                        top: 4,
+                        child: GestureDetector(
+                          onTap: () => onOpen(shown[k]),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Aurora.lilac.withValues(alpha: 0.8), width: 1.5),
+                              boxShadow: [BoxShadow(color: Aurora.violet.withValues(alpha: 0.4), blurRadius: 10)],
+                            ),
+                            child: FaceAvatar(shown[k].cover, size: 60),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        delegate: SliverChildBuilderDelegate((context, i) => _PersonTile(p: list[i]), childCount: list.length),
       ),
     );
   }
 }
 
-class _PersonTile extends StatelessWidget {
-  const _PersonTile({required this.p});
-  final PersonInfo p;
+/// Named people as glass bubbles: bigger for more photos, joined by lines.
+class _BubbleCloud extends StatelessWidget {
+  const _BubbleCloud({required this.people, required this.onOpen, this.linkFromTop = false});
+  final List<PersonInfo> people;
+  final ValueChanged<PersonInfo> onOpen;
+  final bool linkFromTop;
+
+  static const _gap = 10.0, _pad = 16.0;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PersonPage(id: p.id))),
-      child: Column(
-        children: [
-          const SizedBox(height: Gap.xs),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, c) =>
-                  Center(child: FaceAvatar(p.cover, size: (c.maxWidth < c.maxHeight ? c.maxWidth : c.maxHeight) - 8)),
-            ),
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final most = people.map((p) => p.count).fold(1, math.max);
+        final big = math.min(196.0, w * 0.52), small = math.min(118.0, w * 0.32);
+        final r = [for (final p in people) (small + (big - small) * math.sqrt(p.count / most)) / 2];
+        final cx = <double>[], cy = <double>[];
+        for (var i = 0; i < people.length; i++) {
+          final jit = ((i * 37) % 3) * 9.0;
+          final x = i.isEven ? _pad + r[i] + jit : w - _pad - r[i] - jit;
+          var y = r[i] + 14;
+          if (i >= 1) {
+            final dx = (x - cx[i - 1]).abs(), need = r[i] + r[i - 1] + _gap;
+            final dy = math.sqrt(math.max(0, need * need - dx * dx));
+            y = math.max(y, cy[i - 1] + math.max(dy, r[i - 1] * 0.45));
+          }
+          if (i >= 2) {
+            final dx = (x - cx[i - 2]).abs(), need = r[i] + r[i - 2] + _gap;
+            y = math.max(y, cy[i - 2] + math.sqrt(math.max(0, need * need - dx * dx)));
+          }
+          cx.add(x);
+          cy.add(y);
+        }
+        var height = 0.0;
+        for (var i = 0; i < people.length; i++) {
+          height = math.max(height, cy[i] + r[i] + 16);
+        }
+        Offset at(int i) => Offset(rtl ? w - cx[i] : cx[i], cy[i]);
+        final links = <(Offset, Offset)>[
+          if (linkFromTop && people.isNotEmpty) (Offset(rtl ? w * 0.68 : w * 0.32, -10), at(0)),
+          for (var i = 1; i < people.length; i++) (at(i - 1), at(i)),
+          for (var i = 3; i < people.length; i += 3) (at(i - 3), at(i)),
+        ];
+        return SizedBox(
+          height: height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: CustomPaint(painter: LinksPainter(links, alpha: 0.42))),
+              for (var i = 0; i < people.length; i++)
+                PositionedDirectional(
+                  start: cx[i] - r[i],
+                  top: cy[i] - r[i],
+                  width: r[i] * 2,
+                  height: r[i] * 2,
+                  child: _Bubble(person: people[i], seed: i * 7 + 3, glow: i == 0 ? 0.5 : 0.34, onOpen: onOpen),
+                ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            p.named ? p.name : 'מי זה?',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.titleSmall?.copyWith(color: p.named ? cs.onSurface : cs.primary),
-          ),
-          Text('${count(p.count)} תמונות', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-        ],
-      ),
+        );
+      },
     );
   }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({required this.person, required this.seed, required this.glow, required this.onOpen});
+  final PersonInfo person;
+  final int seed;
+  final double glow;
+  final ValueChanged<PersonInfo> onOpen;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final d = c.maxWidth;
+      return Glass(
+        shape: BlobShape(seed: seed, wobble: 0.06, squircle: 2.15),
+        glow: glow,
+        onTap: () => onOpen(person),
+        image: BigPhoto(person.cover.photo, focus: person.cover.focus, max: 560),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(10, 0, 10, d * 0.13),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  person.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: onPhoto((d * 0.12).clamp(15, 25).toDouble()),
+                ),
+                const SizedBox(height: 4),
+                CountPill('${count(person.count)} תמונות', size: d > 150 ? 12.5 : 11),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Asks for a name; the names already used are offered as chips.
@@ -243,10 +407,11 @@ class _QuestionCard extends StatelessWidget {
     final name = people.byId(q.person)?.name ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.s),
-      child: Card(
-        color: cs.primaryContainer,
+      child: Glass(
+        shape: const BlobShape(seed: 31, wobble: 0.04, squircle: 3.2),
+        glow: 0.36,
         child: Padding(
-          padding: const EdgeInsets.all(Gap.l),
+          padding: const EdgeInsets.fromLTRB(30, 26, 30, 24),
           child: Column(
             children: [
               Row(
