@@ -302,13 +302,6 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.text('ניקוי'));
   await shot('06-cleanup');
   if (short) return;
-  await tester.tap(find.text('התחל'));
-  await settle(6);
-  await tester.drag(find.byType(Stack).last, const Offset(-90, 10));
-  await tester.pump(const Duration(milliseconds: 50));
-  await shot('07-swipe');
-  Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
-  await settle(4);
   await tester.tap(find.text('כפולות ודומות'));
   await shot('08-cleanup-dups');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
@@ -316,11 +309,11 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.text('אנשים').last);
   await shot('09-people');
-  await tester.tap(find.text('נועה').last);
+  await tester.tap(find.text('נועה').first);
   await shot('10-person');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
-  await tester.tap(find.text('מי זה?').last);
+  await tester.tap(find.text('תן שם').first);
   await shot('10b-review');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);

@@ -44,7 +44,9 @@ Path blobPath(Size s, {int seed = 0, double wobble = 0.05, double squircle = 2.6
   final j = wobble * m;
   final a = w / 2 - j, b = h / 2 - j;
   final cx = w / 2, cy = h / 2;
-  final n = w / h > 1.8 || h / w > 1.8 ? 16 : 10;
+  // Few points, so the outline is a soft pebble with gentle bulges.
+  final aspect = math.max(w / h, h / w);
+  final n = aspect > 1.8 ? 12 : (aspect > 1.25 ? 8 : 6);
   final phase = rnd.nextDouble() * math.pi * 2 / n;
   final e = 2 / squircle;
   final pts = <Offset>[];
@@ -72,7 +74,7 @@ class BlobShape {
   final double wobble, squircle;
 
   /// A round blob, for faces and people.
-  const BlobShape.round(this.seed) : wobble = 0.06, squircle = 2.05;
+  const BlobShape.round(this.seed) : wobble = 0.07, squircle = 2.15;
 
   /// A long soft capsule, for rows and cards.
   const BlobShape.capsule(this.seed) : wobble = 0.035, squircle = 3.2;
@@ -143,30 +145,46 @@ class _GlassRim extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final path = shape.path(size);
     final r = Offset.zero & size;
-    // A soft light just inside the edge, like thick glass.
     canvas.save();
     canvas.clipPath(path);
+    // A milky frosted band just inside the edge, like thick glass.
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 16
-        ..color = Aurora.lilac.withValues(alpha: 0.16 * strength)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+        ..strokeWidth = 14
+        ..color = const Color(0xFFE6DDFF).withValues(alpha: 0.2 * strength)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    // Light catching the top of the glass.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.center,
+          colors: [
+            Colors.white.withValues(alpha: 0.5 * strength),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(r)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
     );
     canvas.restore();
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
+        ..strokeWidth = 2
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Aurora.lilac.withValues(alpha: 0.95 * strength),
-            Aurora.lilac.withValues(alpha: 0.28 * strength),
-            Aurora.lilac.withValues(alpha: 0.7 * strength),
+            const Color(0xFFEDE6FF).withValues(alpha: 0.95 * strength),
+            Aurora.lilac.withValues(alpha: 0.5 * strength),
+            Aurora.lilac.withValues(alpha: 0.8 * strength),
           ],
           stops: const [0, 0.55, 1],
         ).createShader(r),
@@ -305,51 +323,70 @@ class StatusScrim extends StatelessWidget {
 
 // ---------------------------------------------------------------- titles
 
-class _Swoosh extends CustomPainter {
-  _Swoosh(this.rtl);
+/// Strands of light that start thin far from the title and open up behind
+/// it, with a soft haze around the title.
+class LightStreak extends CustomPainter {
+  LightStreak({required this.rtl, this.from = 0.04, this.to = 0.9, this.y0 = 0.9, this.y1 = 0.25});
   final bool rtl;
+  final double from, to, y0, y1;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
     double x(double f) => rtl ? w * f : w * (1 - f);
-    final path = Path()
-      ..moveTo(x(0.04), h * 0.86)
-      ..cubicTo(x(0.3), h * 0.98, x(0.52), h * 0.05, x(0.88), h * 0.2);
+    final end = Offset(x(to), h * y1);
+    // The haze behind the title.
+    canvas.drawOval(
+      Rect.fromCenter(center: end.translate(rtl ? -w * 0.06 : w * 0.06, 0), width: w * 0.5, height: h * 1.1),
+      Paint()
+        ..shader = RadialGradient(colors: [Aurora.violet.withValues(alpha: 0.32), Aurora.violet.withValues(alpha: 0)])
+            .createShader(Rect.fromCenter(center: end, width: w * 0.5, height: h * 1.1)),
+    );
     final r = Offset.zero & size;
-    final colors = [
-      Aurora.violet.withValues(alpha: 0),
-      Aurora.lilac.withValues(alpha: 0.75),
-      Colors.white.withValues(alpha: 0.9),
-      Aurora.lilac.withValues(alpha: 0),
-    ];
-    final shader = LinearGradient(
-      begin: rtl ? Alignment.centerLeft : Alignment.centerRight,
-      end: rtl ? Alignment.centerRight : Alignment.centerLeft,
-      colors: colors,
-      stops: const [0, 0.45, 0.78, 1],
-    ).createShader(r);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..strokeCap = StrokeCap.round
-        ..color = Aurora.violet.withValues(alpha: 0.45)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round
-        ..shader = shader,
-    );
+    // Three strands from one point, spreading apart as they reach the title.
+    for (final (spread, width, alpha) in [(0.0, 2.4, 1.0), (-0.16, 1.4, 0.7), (-0.32, 1.0, 0.45)]) {
+      final p = Path()
+        ..moveTo(x(from), h * y0)
+        ..cubicTo(
+          x(from + (to - from) * 0.35),
+          h * (y0 + 0.12),
+          x(from + (to - from) * 0.6),
+          h * (y1 + 0.1 + spread * 0.4),
+          end.dx,
+          h * (y1 + spread),
+        );
+      final shader = LinearGradient(
+        begin: rtl ? Alignment.centerLeft : Alignment.centerRight,
+        end: rtl ? Alignment.centerRight : Alignment.centerLeft,
+        colors: [
+          Aurora.violet.withValues(alpha: 0),
+          Aurora.lilac.withValues(alpha: 0.7 * alpha),
+          Colors.white.withValues(alpha: 0.95 * alpha),
+          Aurora.lilac.withValues(alpha: 0),
+        ],
+        stops: [from, from + (to - from) * 0.5, to * 0.95, 1],
+      ).createShader(r);
+      canvas.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 3.5
+          ..color = Aurora.violet.withValues(alpha: 0.35 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+      canvas.drawPath(
+        p,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..strokeCap = StrokeCap.round
+          ..shader = shader,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(_Swoosh old) => old.rtl != rtl;
+  bool shouldRepaint(LightStreak old) => old.rtl != rtl;
 }
 
 /// The big title at the top of a screen, with a streak of light behind it,
@@ -367,7 +404,7 @@ class ScreenTitle extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(22, top + 10, 8, 4),
       child: CustomPaint(
-        painter: _Swoosh(rtl),
+        painter: LightStreak(rtl: rtl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 54),
           child: Row(

@@ -89,10 +89,6 @@ class _PeoplePageState extends State<PeoplePage> {
                           progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
                         ),
                       ),
-                    if (p.questions.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
-                      ),
                     if (p.groups.isNotEmpty)
                       SliverToBoxAdapter(
                         child: _WhoCard(groups: p.groups, onOpen: _open),
@@ -104,6 +100,10 @@ class _PeoplePageState extends State<PeoplePage> {
                           linkFromTop: p.groups.isNotEmpty,
                           onOpen: _open,
                         ),
+                      ),
+                    if (p.questions.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
                       ),
                     if (p.groups.length > 1) ...[
                       const SliverToBoxAdapter(child: GlassSection('מחכים לזיהוי')),
@@ -165,12 +165,12 @@ class _WhoCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: SizedBox(
-        height: 150,
+        height: 128,
         child: Glass(
           shape: const BlobShape(seed: 21, wobble: 0.05, squircle: 2.9),
           glow: 0.36,
           onTap: () => onOpen(groups.first),
-          padding: const EdgeInsetsDirectional.fromSTEB(26, 14, 18, 14),
+          padding: const EdgeInsetsDirectional.fromSTEB(26, 8, 18, 8),
           child: Row(
             children: [
               Expanded(
@@ -191,7 +191,7 @@ class _WhoCard extends StatelessWidget {
                       groups.length == 1 ? 'אדם אחד מחכה לזיהוי' : '${count(groups.length)} אנשים מחכים לזיהוי',
                       style: const TextStyle(fontFamily: 'Heebo', fontSize: 13, color: Aurora.muted),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     PillButton(label: 'תן שם', onPressed: () => onOpen(groups.first)),
                   ],
                 ),
@@ -244,7 +244,7 @@ class _BubbleCloud extends StatelessWidget {
       builder: (context, box) {
         final w = box.maxWidth;
         final most = people.map((p) => p.count).fold(1, math.max);
-        final big = math.min(196.0, w * 0.52), small = math.min(118.0, w * 0.32);
+        final big = math.min(136.0, w * 0.38), small = math.min(86.0, w * 0.24);
         final r = [for (final p in people) (small + (big - small) * math.sqrt(p.count / most)) / 2];
         final cx = <double>[], cy = <double>[];
         for (var i = 0; i < people.length; i++) {

@@ -85,8 +85,12 @@ class MemoriesStrip extends StatelessWidget {
       );
     }
     if (items.isEmpty) return const SizedBox.shrink();
+    // Two at a time, as in the design: the person first, then the year.
+    if (items.length > 2) items.removeRange(2, items.length);
     // Big and small blobs in turn, touching and a little overlapping, as in the design.
-    const big = 162.0, small = 136.0, overlap = 18.0;
+    final screen = MediaQuery.sizeOf(context).width;
+    final big = (screen * 0.48).clamp(140.0, 200.0), small = (screen * 0.38).clamp(110.0, 160.0);
+    const overlap = 20.0;
     final sizes = [for (var i = 0; i < items.length; i++) i.isEven ? big : small];
     final starts = <double>[];
     var x = 18.0;
@@ -94,7 +98,7 @@ class MemoriesStrip extends StatelessWidget {
       starts.add(x);
       x += sz - overlap;
     }
-    final width = x + overlap + 18;
+    final width = math.max(screen, x + overlap + 18);
     final order = [
       for (var i = 0; i < items.length; i++)
         if (i.isOdd) i,
@@ -102,20 +106,20 @@ class MemoriesStrip extends StatelessWidget {
         if (i.isEven) i,
     ];
     return SizedBox(
-      height: 194,
+      height: big + 34,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
         child: SizedBox(
           width: width,
-          height: 194,
+          height: big + 34,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               for (final i in order)
                 PositionedDirectional(
                   start: starts[i],
-                  top: i.isEven ? 10 : 46,
+                  top: i.isEven ? 8 : big - small + 14,
                   width: sizes[i],
                   height: sizes[i],
                   child: _MemoryBlob(item: items[i], seed: i * 3 + 1, big: i.isEven),

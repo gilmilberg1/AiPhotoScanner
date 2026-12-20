@@ -1,6 +1,8 @@
 // The app's frame: four places at the bottom (photos, search, people,
 // cleanup), like the photo apps people already know.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -141,15 +143,17 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   }
 }
 
-/// The bottom bar: a solid curved panel of dark glass. The open place is a
-/// small glowing bubble raised a little above it, with its name under it.
+/// The bottom bar: a solid arched panel of dark glass with a glowing rim.
+/// One round bubble marks the open place; its top is the rim itself, which
+/// rises around it, and it slides along the arch from place to place.
 /// From the right: photos, search, people, cleanup.
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.index, required this.onTap});
   final int index;
   final ValueChanged<int> onTap;
 
-  static const height = 80.0;
+  static const height = 84.0;
+  static const _side = 22.0;
 
   @override
   Widget build(BuildContext context) {
@@ -162,47 +166,75 @@ class GlassNavBar extends StatelessWidget {
     ];
     return SizedBox(
       height: height + bottom,
-      child: Stack(
-        children: [
-          const Positioned.fill(
-            top: 14,
-            child: RepaintBoundary(child: CustomPaint(painter: _BarPainter())),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 26),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Row(
-                children: [
-                  for (var i = 0; i < items.length; i++)
-                    Expanded(
-                      child: _NavItem(
-                        seed: i,
-                        active: i == index,
-                        icon: items[i].$1,
-                        label: items[i].$2,
-                        onTap: () => onTap(i),
-                      ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: index.toDouble()),
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeInOutCubic,
+        builder: (context, at, _) => LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            final slot = (w - _side * 2) / items.length;
+            // From the right, as Hebrew reads.
+            double xOf(double i) => w - _side - slot * (i + 0.5);
+            final sx = xOf(at);
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(child: CustomPaint(painter: _BarPainter(sx))),
+                ),
+                for (var i = 0; i < items.length; i++)
+                  Positioned(
+                    left: xOf(i.toDouble()) - slot / 2,
+                    width: slot,
+                    top: 0,
+                    height: height,
+                    child: _NavItem(
+                      near: (1 - (at - i).abs()).clamp(0.0, 1.0),
+                      icon: items[i].$1,
+                      label: items[i].$2,
+                      iconTop: _BarPainter.bubbleCenterY(xOf(i.toDouble()), w) - 12,
+                      onTap: () => onTap(i),
                     ),
-                ],
-              ),
-            ),
-          ),
-        ],
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 }
 
 class _BarPainter extends CustomPainter {
-  const _BarPainter();
+  _BarPainter(this.sx);
+
+  /// Where the bubble is, across.
+  final double sx;
+
+  static const _r = 23.0, _bump = 14.0;
+
+  /// The height of the arch at [x] (without the bump).
+  static double archY(double x, double w) {
+    final t = (x / w) * 2 - 1;
+    return 12 + 22 * t * t;
+  }
+
+  static double bubbleCenterY(double x, double w) => archY(x, w) + _r - _bump + 3;
+
+  /// The rim: the arch, rising smoothly around the bubble.
+  static double rimY(double x, double w, double sx) {
+    final d = (x - sx) / (_r * 1.25);
+    return archY(x, w) - _bump * math.exp(-d * d);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
-    final top = Path()
-      ..moveTo(0, 20)
-      ..quadraticBezierTo(w / 2, -8, w, 20);
+    final top = Path()..moveTo(0, rimY(0, w, sx));
+    for (var x = 2.0; x <= w; x += 2) {
+      top.lineTo(x, rimY(x, w, sx));
+    }
     final body = Path.from(top)
       ..lineTo(w, h)
       ..lineTo(0, h)
@@ -211,124 +243,124 @@ class _BarPainter extends CustomPainter {
     canvas.drawPath(
       body,
       Paint()
-        ..color = Aurora.violet.withValues(alpha: 0.18)
+        ..color = Aurora.violet.withValues(alpha: 0.2)
         ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 14),
     );
-    canvas.drawPath(body, Paint()..color = const Color(0xFF14111E));
+    canvas.drawPath(body, Paint()..color = const Color(0xFF13101C));
     canvas.drawPath(
       body,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x26CDBDFF), Color(0x08CDBDFF)],
+          colors: [Color(0x24CDBDFF), Color(0x06CDBDFF)],
         ).createShader(r),
     );
+    // A soft light in the middle of the arch.
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w) + 4), width: w * 0.7, height: 46),
+      Paint()
+        ..shader = RadialGradient(colors: [Aurora.violet.withValues(alpha: 0.28), Aurora.violet.withValues(alpha: 0)])
+            .createShader(Rect.fromCenter(center: Offset(w / 2, archY(w / 2, w)), width: w * 0.7, height: 46)),
+    );
+    // The bubble.
+    final c = Offset(sx, bubbleCenterY(sx, w));
+    canvas.drawCircle(
+      c,
+      _r + 6,
+      Paint()
+        ..color = Aurora.violet.withValues(alpha: 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    );
+    canvas.drawCircle(
+      c,
+      _r,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.45),
+          radius: 1,
+          colors: [Color(0xFFC9B6FF), Color(0xFF9273FF), Color(0xFF5E43C9)],
+        ).createShader(Rect.fromCircle(center: c, radius: _r)),
+    );
+    canvas.drawCircle(
+      c.translate(-6, -8),
+      9,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    // The glowing rim, brightest in the middle and over the bubble.
     canvas.drawPath(
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..color = Aurora.violet.withValues(alpha: 0.45)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..strokeWidth = 5
+        ..color = Aurora.violet.withValues(alpha: 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
     canvas.drawPath(
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3
+        ..strokeWidth = 1.6
         ..shader = LinearGradient(
           colors: [
-            Aurora.lilac.withValues(alpha: 0.15),
-            Aurora.lilac.withValues(alpha: 0.85),
-            Aurora.lilac.withValues(alpha: 0.15),
+            Aurora.lilac.withValues(alpha: 0.1),
+            Aurora.lilac.withValues(alpha: 0.95),
+            Aurora.lilac.withValues(alpha: 0.1),
           ],
         ).createShader(r),
     );
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) => false;
+  bool shouldRepaint(_BarPainter old) => old.sx != sx;
 }
 
 class _NavItem extends StatelessWidget {
   const _NavItem({
-    required this.seed,
-    required this.active,
+    required this.near,
     required this.icon,
     required this.label,
+    required this.iconTop,
     required this.onTap,
   });
-  final int seed;
-  final bool active;
+
+  /// 1 when the bubble is on this place, 0 when it is a place away or more.
+  final double near;
   final Widget Function(Color, double) icon;
   final String label;
+  final double iconTop;
   final VoidCallback onTap;
-
-  static const _blob = 46.0;
 
   @override
   Widget build(BuildContext context) {
+    final c = Color.lerp(Aurora.muted, Colors.white, near)!;
     return Semantics(
       button: true,
-      selected: active,
+      selected: near > 0.5,
       label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: active ? 1 : 0),
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          builder: (context, a, _) {
-            final c = Color.lerp(Aurora.muted, Colors.white, a)!;
-            return SizedBox(
-              height: GlassNavBar.height,
-              child: Stack(
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.none,
-                children: [
-                  if (a > 0.02)
-                    Positioned(
-                      top: 4 + (1 - a) * 14,
-                      child: Opacity(
-                        opacity: a,
-                        child: SizedBox.square(
-                          dimension: _blob,
-                          child: Glass(
-                            shape: BlobShape.round(seed + 3),
-                            glow: 0.55,
-                            tint: Aurora.lilac,
-                            child: const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: RadialGradient(
-                                  center: Alignment(-0.3, -0.4),
-                                  radius: 0.95,
-                                  colors: [Color(0xCCB9A2FF), Color(0x998E6BFF), Color(0x665B3FD6)],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  Positioned(top: 4 + _blob / 2 - 12 + (1 - a) * 12, child: icon(c, 24)),
-                  Positioned(
-                    top: 56,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontFamily: 'Heebo',
-                        fontSize: 12.5,
-                        fontWeight: a > 0.5 ? FontWeight.w800 : FontWeight.w500,
-                        color: c,
-                      ),
-                    ),
-                  ),
-                ],
+        child: Stack(
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(top: iconTop + 2 * (1 - near), child: icon(c, 24)),
+            Positioned(
+              top: 60,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Heebo',
+                  fontSize: 12.5,
+                  fontWeight: near > 0.5 ? FontWeight.w800 : FontWeight.w500,
+                  color: c,
+                ),
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );

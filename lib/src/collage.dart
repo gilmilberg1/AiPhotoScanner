@@ -28,18 +28,21 @@ class _Template {
 
 // Sizes follow gil's design: a big photo with two small ones, then a big one
 // with three around it and captions beside them.
-const _three = _Template(0.6, [
-  _Spot(0.0, 0.03, 0.6, 0.4, -0.012),
-  _Spot(0.6, 0.0, 0.38, 0.26, 0.035),
-  _Spot(0.62, 0.3, 0.33, 0.24, -0.025),
+const _three = _Template(0.7, [
+  _Spot(0.0, 0.03, 0.56, 0.38, -0.012, caption: Offset(0.02, 0.45)),
+  _Spot(0.66, 0.0, 0.32, 0.22, 0.035, caption: Offset(0.68, 0.24)),
+  _Spot(0.62, 0.36, 0.32, 0.22, -0.025, caption: Offset(0.64, 0.6)),
 ]);
 const _four = _Template(0.7, [
   _Spot(0.0, 0.02, 0.5, 0.33, 0, caption: Offset(0.52, 0.05)),
   _Spot(0.7, 0.04, 0.29, 0.22, 0.03, caption: Offset(0.72, 0.3)),
-  _Spot(0.46, 0.22, 0.25, 0.3, -0.035),
+  _Spot(0.46, 0.22, 0.25, 0.3, -0.035, caption: Offset(0.76, 0.42)),
   _Spot(0.25, 0.43, 0.29, 0.22, 0.012, caption: Offset(0.02, 0.46), alignEnd: true),
 ]);
-const _two = _Template(0.44, [_Spot(0.02, 0.03, 0.52, 0.36, -0.02), _Spot(0.57, 0.07, 0.4, 0.3, 0.025)]);
+const _two = _Template(0.52, [
+  _Spot(0.02, 0.03, 0.5, 0.34, -0.02, caption: Offset(0.03, 0.41)),
+  _Spot(0.57, 0.07, 0.38, 0.28, 0.025, caption: Offset(0.6, 0.39)),
+]);
 const _one = _Template(0.42, [_Spot(0.04, 0.02, 0.58, 0.38, -0.012, caption: Offset(0.66, 0.08))]);
 
 /// The groups a day's photos are cut into.

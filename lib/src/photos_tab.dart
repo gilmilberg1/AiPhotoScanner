@@ -380,6 +380,9 @@ class _Header extends StatelessWidget {
               child: Stack(
                 children: [
                   Positioned.fill(
+                    child: CustomPaint(painter: LightStreak(rtl: true, from: 0.62, to: 0.93, y0: 0.43, y1: 0.16)),
+                  ),
+                  Positioned.fill(
                     child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
                   const Positioned(
@@ -424,7 +427,7 @@ class _TimeLine extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
-    final pts = [for (final (fx, y) in _Header._dots) Offset(fx * w, y), Offset(w * 0.97, 16)];
+    final pts = [for (final (fx, y) in _Header._dots) Offset(fx * w, y), Offset(w * 0.7, 34)];
     // A smooth line through the dots, on to the title.
     final p = Path()..moveTo(pts[0].dx, pts[0].dy);
     for (var i = 0; i < pts.length - 1; i++) {
