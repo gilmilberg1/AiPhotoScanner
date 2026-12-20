@@ -148,7 +148,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
 /// The bottom bar: a solid arched panel of dark glass with a glowing rim.
 /// One round bubble marks the open place; its top is the rim itself, which
 /// rises around it, and it slides along the arch from place to place.
-/// From the left: photos, search, people, cleanup.
+/// From the right: photos, search, people, cleanup.
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.index, required this.onTap});
   final int index;
@@ -183,8 +183,8 @@ class GlassNavBar extends StatelessWidget {
             final w = box.maxWidth;
             final k = w / 360;
             final slot = _slot * k;
-            // Physical positions in the reference, independent of RTL text direction.
-            double xOf(double i) => (_first + _slot * i) * k;
+            // Measure from the right for both the tabs and the moving orb.
+            double xOf(double i) => w - (_first + _slot * i) * k;
             final sx = xOf(at);
             return Stack(
               clipBehavior: Clip.none,

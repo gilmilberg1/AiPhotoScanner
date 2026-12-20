@@ -293,7 +293,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
       for (final tab in ['תמונות', 'חיפוש', 'אנשים', 'ניקוי'])
         tester.getCenter(find.descendant(of: bar, matching: find.text(tab))).dx,
     ];
-    expect(centers, orderedEquals(centers.toList()..sort()));
+    for (var i = 1; i < centers.length; i++) {
+      expect(centers[i], lessThan(centers[i - 1]));
+    }
     tester.view.physicalSize = const Size(720, 1600);
     tester.view.padding = const FakeViewPadding(top: 56, bottom: 48);
     await shot('01-photos-720x1600');
