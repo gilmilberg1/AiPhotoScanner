@@ -7,10 +7,11 @@ import 'actions.dart';
 import 'format.dart';
 import 'model.dart';
 import 'native.dart';
+import 'photo_info.dart';
 import 'thumbs.dart';
 
-/// Full-screen photos. Swipe sideways between them, down to close, up for
-/// actions; pinch or double-tap to zoom.
+/// Full-screen photos. Swipe sideways between them, down to close, up for the
+/// details (when, where, who, similar); pinch or double-tap to zoom.
 class Viewer extends StatefulWidget {
   const Viewer({super.key, required this.ids, required this.index});
   final List<int> ids;
@@ -92,7 +93,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     if (dy < -80) {
       HapticFeedback.selectionClick();
       _settle();
-      _actions();
+      _info();
       return;
     }
     _settle();
@@ -121,6 +122,17 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
       if (mounted) Navigator.pop(context);
     },
     onDeleted: _removed,
+  );
+
+  Future<void> _info() => showPhotoInfo(
+    context,
+    _id,
+    onDeleted: _removed,
+    onSimilar: () async {
+      final id = _id;
+      if (mounted) Navigator.pop(context);
+      await model.findSimilar(id);
+    },
   );
 
   Future<void> _delete() async {
@@ -187,7 +199,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                             icon: const Icon(Icons.info_outline_rounded),
                             color: Colors.white,
                             tooltip: 'פרטים',
-                            onPressed: () => showInfo(context, _id),
+                            onPressed: _info,
                           ),
                         ],
                       ),

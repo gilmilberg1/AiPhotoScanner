@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,7 +9,11 @@ import 'model.dart';
 import 'people.dart';
 import 'thumbs.dart';
 import 'ui.dart';
-import 'viewer.dart';
+import 'grid.dart';
+import 'memories.dart';
+import 'native.dart';
+import 'photos_tab.dart';
+import 'story.dart';
 
 /// Everyone found in the photos: named people, faces still without a name,
 /// and "is this the same person?" questions.
@@ -301,17 +307,95 @@ class _QuestionCard extends StatelessWidget {
   );
 }
 
-/// One person's photos.
-class PersonPage extends StatelessWidget {
+/// One person as a profile: a blurred cover, their face, "over the years"
+/// faces by year, and their photos by month.
+class PersonPage extends StatefulWidget {
   const PersonPage({super.key, required this.id});
   final String id;
+
+  @override
+  State<PersonPage> createState() => _PersonPageState();
+}
+
+class _PersonPageState extends State<PersonPage> {
+  /// The clearest face of each year, newest year first.
+  List<(int, FaceRef, List<int>)> _years = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadYears();
+  }
+
+  Future<void> _loadYears() async {
+    try {
+      final faces = await Native.personFaces(widget.id);
+      final best = <int, (FaceRef, double)>{};
+      final photos = <int, List<int>>{};
+      for (final f in faces) {
+        final photo = (f['photo'] as num).toInt();
+        final d = model.dateOf(photo);
+        if (d == null) continue;
+        final q = (f['q'] as num?)?.toDouble() ?? 0;
+        final px = (f['px'] as num?)?.toDouble() ?? 0;
+        final score = q * 1000 + px;
+        photos.putIfAbsent(d.year, () => []).add(photo);
+        final ref = FaceRef(photo, [for (final v in (f['box'] as List)) (v as num).toDouble()]);
+        if (best[d.year] == null || score > best[d.year]!.$2) best[d.year] = (ref, score);
+      }
+      final years = best.keys.toList()..sort((a, b) => b.compareTo(a));
+      if (mounted) {
+        setState(() => _years = [for (final y in years) (y, best[y]!.$1, photos[y]!..sort((a, b) => _cmp(a, b)))]);
+      }
+    } catch (_) {}
+  }
+
+  static int _cmp(int a, int b) {
+    final da = model.dateOf(a), db = model.dateOf(b);
+    if (da == null || db == null) return 0;
+    return da.compareTo(db);
+  }
+
+  Future<void> _photoMenu(PersonInfo p, List<int> ids, int i) async {
+    HapticFeedback.mediumImpact();
+    final who = p.named ? p.name : 'האדם הזה';
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.open_in_full_rounded),
+              title: const Text('פתח'),
+              onTap: () => Navigator.pop(sheet, 'open'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_remove_outlined),
+              title: Text('זה לא $who'),
+              subtitle: const Text('התמונה תצא מהדף הזה'),
+              onTap: () => Navigator.pop(sheet, 'not'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (v == 'open') openPhotos(context, ids, i);
+    if (v == 'not') {
+      await model.notHim(p.id, ids[i]);
+      if (mounted) toast(context, 'הוצאתי את התמונה מ$who');
+      _loadYears();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: model,
       builder: (context, _) {
-        final p = model.people.byId(id);
+        final p = model.people.byId(widget.id);
         final t = Theme.of(context).textTheme;
         final cs = Theme.of(context).colorScheme;
         if (p == null) {
@@ -320,49 +404,107 @@ class PersonPage extends StatelessWidget {
             body: const EmptyState(icon: Icons.face_rounded, title: 'האדם הזה כבר לא ברשימה'),
           );
         }
-        final ids = p.photos;
+        // Newest first, with the month above each month.
+        final ids = [...p.photos]..sort((a, b) => _cmp(b, a));
+        final dates = [for (final id in ids) model.dateOf(id)?.millisecondsSinceEpoch ?? 0];
+        final dated = ids.where((id) => model.dateOf(id) != null).toList().reversed.toList();
+        final since = dated.isEmpty ? null : model.dateOf(dated.first)!.year;
+        final name = p.named ? p.name : 'מי זה?';
         final width = MediaQuery.sizeOf(context).width;
-        final columns = (width / 110).floor().clamp(3, 8);
+        final columns = (width / 110).floor().clamp(3, 6);
         return Scaffold(
-          appBar: AppBar(
-            actions: [
-              PopupMenuButton<String>(
-                onSelected: (v) async {
-                  if (v == 'rename') await askName(context, p);
-                  if (v == 'forget') {
-                    await model.forgetPerson(p.id);
-                    if (context.mounted) Navigator.pop(context);
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'rename',
-                    child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('שינוי שם')),
-                  ),
-                  const PopupMenuItem(
-                    value: 'forget',
-                    child: ListTile(leading: Icon(Icons.person_off_outlined), title: Text('הסר את השם')),
-                  ),
-                ],
-              ),
-            ],
-          ),
           body: CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.l),
-                  child: Row(
+              SliverAppBar(
+                pinned: true,
+                expandedHeight: 320,
+                foregroundColor: Colors.white,
+                backgroundColor: cs.surface,
+                surfaceTintColor: Colors.transparent,
+                title: const SizedBox.shrink(),
+                actions: [
+                  PopupMenuButton<String>(
+                    iconColor: Colors.white,
+                    onSelected: (v) async {
+                      if (v == 'rename') await askName(context, p);
+                      if (v == 'forget') {
+                        await model.forgetPerson(p.id);
+                        if (context.mounted) Navigator.pop(context);
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'rename',
+                        child: ListTile(
+                          leading: const Icon(Icons.edit_outlined),
+                          title: Text(p.named ? 'שינוי שם' : 'מתן שם'),
+                        ),
+                      ),
+                      if (p.named)
+                        const PopupMenuItem(
+                          value: 'forget',
+                          child: ListTile(leading: Icon(Icons.person_remove_outlined), title: Text('הסר את השם')),
+                        ),
+                    ],
+                  ),
+                ],
+                flexibleSpace: FlexibleSpaceBar(
+                  collapseMode: CollapseMode.parallax,
+                  titlePadding: const EdgeInsetsDirectional.only(start: 56, bottom: 14),
+                  title: LayoutBuilder(
+                    builder: (context, box) {
+                      // The small title only once the cover has scrolled away.
+                      final collapsed = box.maxHeight < 80;
+                      return AnimatedOpacity(
+                        opacity: collapsed ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: Text(name, style: t.titleLarge?.copyWith(color: cs.onSurface)),
+                      );
+                    },
+                  ),
+                  background: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      FaceAvatar(p.cover, size: 72),
-                      const SizedBox(width: Gap.l),
-                      Expanded(
+                      ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22, tileMode: TileMode.mirror),
+                        child: Transform.scale(scale: 1.2, child: PhotoThumb(p.cover.photo)),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.35),
+                              Colors.black.withValues(alpha: 0.15),
+                              cs.surface,
+                            ],
+                            stops: const [0, 0.55, 1],
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: const Alignment(0, 0.35),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(p.named ? p.name : 'מי זה?', style: t.headlineSmall),
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
+                                child: Hero(tag: 'person-${p.id}', child: FaceAvatar(p.cover, size: 112)),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 2),
                             Text(
-                              '${count(ids.length)} תמונות',
+                              ['${count(ids.length)} תמונות', if (since != null) 'מאז $since'].join(' · '),
                               style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                             ),
                           ],
@@ -372,45 +514,124 @@ class PersonPage extends StatelessWidget {
                   ),
                 ),
               ),
-              const SliverToBoxAdapter(
-                child: HintCard(
-                  id: 'person',
-                  icon: Icons.touch_app_outlined,
-                  text: 'לחיצה ארוכה על תמונה שלא שייכת לכאן מוציאה אותה',
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: 2,
-                    crossAxisSpacing: 2,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => GestureDetector(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => Viewer(ids: ids, index: i),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: dated.isEmpty
+                              ? null
+                              : () => openStory(
+                                  context,
+                                  byYears(dated),
+                                  title: name,
+                                  subtitle: since == null ? '' : 'מאז $since',
+                                ),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('סיפור'),
                         ),
                       ),
-                      onLongPress: () async {
-                        HapticFeedback.mediumImpact();
-                        await model.notHim(p.id, ids[i]);
-                        if (context.mounted) toast(context, 'הוצאתי את התמונה מ${p.named ? p.name : 'האדם הזה'}');
-                      },
-                      child: PhotoThumb(ids[i]),
-                    ),
-                    childCount: ids.length,
-                    addAutomaticKeepAlives: false,
+                      const SizedBox(width: Gap.s),
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: p.named ? () => searchFromAnywhere(context, p.name) : () => askName(context, p),
+                          icon: Icon(p.named ? Icons.search_rounded : Icons.edit_outlined),
+                          label: Text(p.named ? 'חיפוש' : 'מתן שם'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+              if (_years.length > 1) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(Gap.l, Gap.m, Gap.l, Gap.s),
+                    child: Text(
+                      '${p.named ? p.name : 'הפנים'} לאורך השנים',
+                      style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 118,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: Gap.l),
+                      itemCount: _years.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
+                      itemBuilder: (context, i) {
+                        final (year, face, photos) = _years[i];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(40),
+                          onTap: () => openStory(context, spread(photos, 30), title: name, subtitle: '$year'),
+                          child: Column(
+                            children: [
+                              FaceAvatar(face, size: 80),
+                              const SizedBox(height: 6),
+                              Text('$year', style: t.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Gap.l, Gap.l, Gap.l, 0),
+                  child: Text('כל התמונות', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ),
+              ..._grid(context, p, ids, dates, columns),
               const SliverToBoxAdapter(child: SizedBox(height: Gap.xl)),
             ],
           ),
         );
       },
     );
+  }
+
+  List<Widget> _grid(BuildContext context, PersonInfo p, List<int> ids, List<int> dates, int columns) {
+    final out = <Widget>[];
+    var start = 0;
+    while (start < ids.length) {
+      final d = dates[start] > 0 ? DateTime.fromMillisecondsSinceEpoch(dates[start]) : null;
+      var end = start + 1;
+      while (end < ids.length) {
+        final e = dates[end] > 0 ? DateTime.fromMillisecondsSinceEpoch(dates[end]) : null;
+        if (d == null ? e != null : (e == null || e.year != d.year || e.month != d.month)) break;
+        end++;
+      }
+      out.add(SliverToBoxAdapter(child: GridHeading(d == null ? 'בלי תאריך' : monthLabel(d))));
+      final from = start;
+      out.add(
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: 2,
+              crossAxisSpacing: 2,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => GestureDetector(
+                onTap: () => openPhotos(context, ids, from + i),
+                onLongPress: () => _photoMenu(p, ids, from + i),
+                child: PhotoThumb(ids[from + i]),
+              ),
+              childCount: end - start,
+              addAutomaticKeepAlives: false,
+            ),
+          ),
+        ),
+      );
+      start = end;
+    }
+    return out;
   }
 }

@@ -88,7 +88,7 @@ class MemoriesStrip extends StatelessWidget {
               person: p,
               onTap: () => openStory(
                 context,
-                _byYears(ids),
+                byYears(ids),
                 title: '${p.name} לאורך השנים',
                 subtitle: '${m.dateOf(ids.first)!.year}–${m.dateOf(ids.last)!.year}',
               ),
@@ -102,7 +102,7 @@ class MemoriesStrip extends StatelessWidget {
         cards.add(
           _PersonCard(
             person: p,
-            onTap: () => openStory(context, _byYears(ids), title: '${p.name} לאורך השנים'),
+            onTap: () => openStory(context, byYears(ids), title: '${p.name} לאורך השנים'),
           ),
         );
       }
@@ -121,16 +121,6 @@ class MemoriesStrip extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// A few photos from each year, oldest first, at most 30.
-  static List<int> _byYears(List<int> dated) {
-    final byYear = <int, List<int>>{};
-    for (final id in dated) {
-      byYear.putIfAbsent(model.dateOf(id)!.year, () => []).add(id);
-    }
-    final per = math.max(2, (30 / byYear.length).floor());
-    return [for (final y in (byYear.keys.toList()..sort())) ...spread(byYear[y]!, per)].take(30).toList();
   }
 }
 
@@ -347,4 +337,16 @@ class _PhotoInTextState extends State<PhotoInText> {
       child: Text(widget.text, style: widget.style.copyWith(color: Colors.white)),
     );
   }
+}
+
+/// A few photos from each year of [dated] (oldest first), at most 30.
+List<int> byYears(List<int> dated) {
+  final byYear = <int, List<int>>{};
+  for (final id in dated) {
+    final d = model.dateOf(id);
+    if (d != null) byYear.putIfAbsent(d.year, () => []).add(id);
+  }
+  if (byYear.isEmpty) return spread(dated, 30);
+  final per = math.max(2, (30 / byYear.length).floor());
+  return [for (final y in (byYear.keys.toList()..sort())) ...spread(byYear[y]!, per)].take(30).toList();
 }
