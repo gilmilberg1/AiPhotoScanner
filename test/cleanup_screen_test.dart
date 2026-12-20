@@ -115,6 +115,25 @@ void main() {
     }
     expect(find.textContaining('לפני שנה'), findsOneWidget);
 
+    // A short drag springs back. In Hebrew the next screen lies to the left,
+    // so a drag to the right moves to search and one to the left comes back.
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.timedDrag(find.byType(Scaffold).first, const Offset(30, 0), const Duration(milliseconds: 400));
+    await settle();
+    expect(find.byType(SearchTab), findsNothing);
+    await tester.dragFrom(const Offset(120, 600), const Offset(160, 0));
+    await settle();
+    expect(find.byType(SearchTab), findsOneWidget);
+    await tester.dragFrom(const Offset(300, 600), const Offset(-160, 0));
+    await settle();
+    expect(find.byType(SearchTab), findsNothing);
+    expect(find.textContaining('לפני שנה'), findsOneWidget);
+
     await tester.tap(find.text('ניקוי'));
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -189,7 +208,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.tap(find.text('חיפוש'));
-    await tester.pump(const Duration(milliseconds: 100));
+    // The screens slide over; the search screen is in place after the move.
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     // Typing the first letter keeps the field and the keyboard open (1.5.31 lost them).
     await tester.tap(find.byType(TextField));
     await tester.pump();

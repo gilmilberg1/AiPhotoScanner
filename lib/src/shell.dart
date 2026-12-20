@@ -29,15 +29,32 @@ class AppShell extends StatefulWidget {
 }
 
 class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-    value: 1,
-  );
-  late final Animation<double> _fade = CurvedAnimation(parent: _anim, curve: Curves.easeOutCubic);
-  static const _shown = AlwaysStoppedAnimation<double>(1);
+  /// Where the strip of the four screens is: 0 photos, 1 search, 2 people,
+  /// 3 cleanup, and between while it moves. The bar's orb follows it.
+  late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: 0);
   int tab = 0;
   final _search = GlobalKey<SearchTabState>();
+
+  /// Made on every build: the search screen follows the app's state through
+  /// its parent.
+  List<Widget> _pages() => [
+    const PhotosTab(),
+    SearchTab(key: _search),
+    const PeoplePage(embedded: true),
+    const CleanupHub(),
+  ];
+
+  /// One move between screens, as in TOUCH: one slide of the whole strip,
+  /// landing with a slight give.
+  static const _travel = Duration(milliseconds: 380);
+  static const _land = Cubic(0.25, 1.2, 0.4, 1);
+
+  /// A drag changes screen past this many points, or on a quick flick.
+  static const _swipe = 50.0, _flick = 450.0;
+
+  final _fingers = <int>{};
+  bool _dragging = false;
+  double _dragFrom = 0;
 
   static AppShellState? of(BuildContext context) => context.findAncestorStateOfType<AppShellState>();
 
@@ -57,24 +74,130 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _anim.dispose();
+    _pos.dispose();
     super.dispose();
   }
 
   void go(int i) {
     if (model.selecting) model.endSelecting();
-    if (i != tab) HapticFeedback.selectionClick();
     if (i == 1 && tab == 1) _search.currentState?.focus();
-    if (i != tab) _anim.forward(from: 0);
-    setState(() => tab = i);
-    if (i == 1 || i == 3) model.analyze();
-    if (i == 1 || i == 2) model.loadPeople();
+    if (i != tab) {
+      HapticFeedback.selectionClick();
+      setState(() => tab = i);
+      // The screen asks for what it shows as the move starts; the answer
+      // comes later and fills in only that screen.
+      if (i == 1 || i == 3) model.analyze();
+      if (i == 1 || i == 2) model.loadPeople();
+    }
+    _slideTo(i);
+  }
+
+  /// Slides the strip to screen [i], landing with a slight give between
+  /// screens and softly at either end.
+  void _slideTo(int i) {
+    final edge = i == 0 || i == 3;
+    _pos.animateTo(i.toDouble(), duration: _travel, curve: edge ? Curves.easeOutCubic : _land);
+  }
+
+  /// Which way the next screen lies on the screen: in Hebrew it is to the
+  /// left (-1), as in a Hebrew book, so a finger moving right brings it in.
+  double _dir(BuildContext context) => Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+
+  bool get _canDrag => !model.selecting && MediaQuery.viewInsetsOf(context).bottom == 0;
+
+  void _dragStart(DragStartDetails d) {
+    if (!_canDrag || _fingers.length > 1) return;
+    _pos.stop();
+    _dragging = true;
+    _dragFrom = _pos.value;
+  }
+
+  void _dragUpdate(DragUpdateDetails d, double width) {
+    if (!_dragging) return;
+    if (_fingers.length > 1) {
+      _dragCancel();
+      return;
+    }
+    var v = _pos.value - _dir(context) * d.delta.dx / width;
+    // Past the first or last screen it gives a little and no more.
+    if (v < 0) v = _pos.value + (v - _pos.value) * 0.3;
+    if (v > 3) v = _pos.value + (v - _pos.value) * 0.3;
+    _pos.value = v.clamp(-0.12, 3.12);
+  }
+
+  void _dragEnd(DragEndDetails d, double width) {
+    if (!_dragging) return;
+    _dragging = false;
+    final moved = (_pos.value - _dragFrom) * width;
+    final speed = -_dir(context) * (d.primaryVelocity ?? 0);
+    var to = tab;
+    if (moved > _swipe || speed > _flick) {
+      to = (tab + 1).clamp(0, 3);
+    } else if (moved < -_swipe || speed < -_flick) {
+      to = (tab - 1).clamp(0, 3);
+    }
+    go(to);
+  }
+
+  void _dragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _slideTo(tab);
   }
 
   /// Opens the search tab and searches for [text].
   void searchFor(String text) {
     go(1);
     _search.currentState?.searchFor(text);
+  }
+
+  /// The four screens side by side. Each is drawn on its own layer, so a
+  /// move only shifts finished pictures; a screen out of sight keeps its
+  /// place and state but is not drawn.
+  Widget _strip(BuildContext context) {
+    final pages = _pages();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        return Listener(
+          onPointerDown: (e) => _fingers.add(e.pointer),
+          onPointerUp: (e) => _fingers.remove(e.pointer),
+          onPointerCancel: (e) => _fingers.remove(e.pointer),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: _dragStart,
+            onHorizontalDragUpdate: (d) => _dragUpdate(d, w),
+            onHorizontalDragEnd: (d) => _dragEnd(d, w),
+            onHorizontalDragCancel: _dragCancel,
+            child: AnimatedBuilder(
+              animation: _pos,
+              builder: (context, _) {
+                final at = _pos.value;
+                final dir = _dir(context);
+                return Stack(
+                  children: [
+                    for (var i = 0; i < pages.length; i++)
+                      Positioned.fill(
+                        child: Visibility(
+                          visible: (at - i).abs() < 1,
+                          maintainState: true,
+                          child: Transform.translate(
+                            offset: Offset(dir * (i - at) * w, 0),
+                            child: HeroMode(
+                              enabled: i == tab,
+                              child: RepaintBoundary(child: pages[i]),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -113,33 +236,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
             body: Stack(
               children: [
                 const Positioned.fill(child: AuroraBackground()),
-                Positioned.fill(
-                  child: Builder(
-                    builder: (context) => IndexedStack(
-                      index: tab,
-                      children: [
-                        for (final (i, w) in [
-                          const PhotosTab(),
-                          SearchTab(key: _search),
-                          const PeoplePage(embedded: true),
-                          const CleanupHub(),
-                        ].indexed)
-                          // Only the visible tab's photos fly into the full-screen view.
-                          HeroMode(
-                            enabled: i == tab,
-                            child: FadeTransition(opacity: i == tab ? _fade : _shown, child: w),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: _strip(context)),
                 const Positioned(top: 0, left: 0, right: 0, child: StatusScrim()),
               ],
             ),
             // The keyboard covers the tabs instead of pushing them up.
             bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
-                : GlassNavBar(key: const ValueKey('nav'), index: tab, onTap: go),
+                : GlassNavBar(key: const ValueKey('nav'), index: tab, position: _pos, onTap: go),
           ),
         );
       },
@@ -152,8 +256,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
 /// rises around it, and it slides along the arch from place to place.
 /// From the right: photos, search, people, cleanup.
 class GlassNavBar extends StatelessWidget {
-  const GlassNavBar({super.key, required this.index, required this.onTap});
+  const GlassNavBar({super.key, required this.index, required this.onTap, this.position});
   final int index;
+
+  /// Where the screens are while they move; the orb travels with them.
+  final Animation<double>? position;
   final ValueChanged<int> onTap;
 
   /// The bar's height above the phone's own bottom strip, as in gil's design.
@@ -162,6 +269,21 @@ class GlassNavBar extends StatelessWidget {
   /// From the screen edge to the middle of the outer tab, and from one tab to
   /// the next, on a phone 360 wide.
   static const _first = 73.3, _slot = 71.1;
+
+  /// Builds with the orb's place: the moving screens' place when given,
+  /// otherwise its own slide to [index].
+  Widget _follow(Widget Function(BuildContext, double) build) {
+    final p = position;
+    if (p != null) {
+      return AnimatedBuilder(animation: p, builder: (context, _) => build(context, p.value.clamp(0.0, 3.0)));
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: index.toDouble()),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeInOutCubic,
+      builder: (context, at, _) => build(context, at),
+    );
+  }
 
   /// The bar's whole height: the design keeps at least 24 below the names.
   static double total(BuildContext context) => height + math.max(MediaQuery.paddingOf(context).bottom, 24);
@@ -176,11 +298,8 @@ class GlassNavBar extends StatelessWidget {
     ];
     return SizedBox(
       height: total(context),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: index.toDouble()),
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeInOutCubic,
-        builder: (context, at, _) => LayoutBuilder(
+      child: _follow(
+        (context, at) => LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth;
             final k = w / 360;

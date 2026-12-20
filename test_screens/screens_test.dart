@@ -314,6 +314,16 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
+  if (Platform.environment['TAB_FRAMES'] == '1') {
+    // Frames of the move from photos to search, every 60 ms.
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/frames/f$i.png'));
+    }
+    await shot('frames/settled');
+    return;
+  }
   if (mockup) {
     final bar = find.byType(GlassNavBar);
     final centers = [
