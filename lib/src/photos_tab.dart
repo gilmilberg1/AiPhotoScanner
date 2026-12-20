@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'about.dart';
 import 'format.dart';
 import 'grid.dart';
+import 'learning.dart';
 import 'memories.dart';
 import 'model.dart';
 import 'shell.dart';
@@ -201,6 +202,8 @@ class _Menu extends StatelessWidget {
             m.setTheme(ThemeMode.system);
           case 'memories':
             m.setMemoriesReminder(!m.memoriesReminder);
+          case 'learning':
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LearningPage()));
           case 'about':
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
         }
@@ -209,6 +212,10 @@ class _Menu extends StatelessWidget {
         const PopupMenuItem(
           value: 'scan',
           child: ListTile(leading: Icon(Icons.sync_rounded), title: Text('חפש תמונות חדשות')),
+        ),
+        const PopupMenuItem(
+          value: 'learning',
+          child: ListTile(leading: Icon(Icons.school_outlined), title: Text('החיפוש לומד ממך')),
         ),
         CheckedPopupMenuItem(value: 'memories', checked: m.memoriesReminder, child: const Text('תזכורת "ביום הזה"')),
         const PopupMenuDivider(),

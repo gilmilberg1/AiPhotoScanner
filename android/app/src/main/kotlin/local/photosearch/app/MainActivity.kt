@@ -56,6 +56,7 @@ class MainActivity : FlutterActivity() {
         })
         Translator.prepare()
         try { Memories.schedule(applicationContext) } catch (_: Throwable) {}
+        try { Learning.schedule(applicationContext) } catch (_: Throwable) {}
     }
 
     override fun onStop() {
@@ -101,6 +102,21 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun ranked(r: PhotoIndex.Ranked) = mapOf("ids" to r.ids, "scores" to r.scores)
+
+    /** The meaning of a search: the sum of its prompts' vectors, made unit length. */
+    private fun textVec(ctx: Context, prompts: List<Any>): FloatArray {
+        val sum = FloatArray(ClipModel.DIM)
+        for (p in prompts) {
+            val ids = when (p) {
+                is IntArray -> p
+                is List<*> -> IntArray(p.size) { (p[it] as Number).toInt() }
+                else -> continue
+            }
+            val v = ClipModel.encodeText(ctx, ids)
+            for (i in sum.indices) sum[i] += v[i]
+        }
+        return AdapterMath.normalize(sum)
+    }
 
     /** Photos and videos in one list by score; videos carry the moment that matched. */
     private fun withVideos(photos: PhotoIndex.Ranked, vids: Videos.Hits, limit: Int): Map<String, Any?> {
@@ -176,22 +192,15 @@ class MainActivity : FlutterActivity() {
                     val ids = Library.all(ctx).map { it.id }.filter { filter.allow(it) }.take(5000)
                     return@bg ranked(PhotoIndex.Ranked(ids.toLongArray(), FloatArray(ids.size) { 1f })) + filter.info()
                 }
-                val sum = FloatArray(ClipModel.DIM)
-                for (p in prompts) {
-                    val ids = when (p) {
-                        is IntArray -> p
-                        is List<*> -> IntArray(p.size) { (p[it] as Number).toInt() }
-                        else -> continue
-                    }
-                    val v = ClipModel.encodeText(ctx, ids)
-                    for (i in sum.indices) sum[i] += v[i]
-                }
-                var n = 0.0
-                for (x in sum) n += x * x
-                val q = FloatArray(sum.size) { (sum[it] / Math.sqrt(n)).toFloat() }
+                val q0 = textVec(ctx, prompts)
+                val text = call.argument<String>("text") ?: ""
+                Learning.rememberSearch(ctx, text, q0)
+                val idx = Scanner.index(ctx)
+                val fix = Learning.apply(ctx, text, Learning.adapt(ctx, q0)) { idx.vector(it) }
+                val q = fix.query
                 val limit = call.argument<Int>("limit") ?: 400
-                val photos = if (filter == null) Scanner.index(ctx).rank(q, limit)
-                else Scanner.index(ctx).rank(q, limit, allow = filter::allow)
+                val allow: (Long) -> Boolean = { id -> id !in fix.hide && (filter == null || filter.allow(id)) }
+                val photos = Learning.boostFirst(idx.rank(q, limit, allow = allow), fix.boost, idx, q)
                 if (Videos.all().isEmpty()) Videos.load(ctx)
                 val vids = Videos.rank(ctx, q, 60, allow = filter?.let { f -> { v: Long -> f.allowVideo(v) } })
                 withVideos(photos, vids, limit) + (filter?.info() ?: emptyMap())
@@ -229,6 +238,31 @@ class MainActivity : FlutterActivity() {
                 }
                 Photos.faceCrop(ctx, id(call), box, call.argument<Int>("size") ?: 192)
             }
+            "correct" -> bg(result, searchPool) {
+                @Suppress("UNCHECKED_CAST")
+                val qt = call.argument<List<Any>>("queryTokens") ?: emptyList()
+                @Suppress("UNCHECKED_CAST")
+                val lt = call.argument<List<Any>>("labelTokens") ?: emptyList()
+                if (qt.isEmpty()) return@bg false
+                Learning.add(
+                    ctx,
+                    Learning.Fix(
+                        photo = id(call),
+                        query = Learning.norm(call.argument<String>("query") ?: ""),
+                        label = Learning.norm(call.argument<String>("label") ?: ""),
+                        queryVec = textVec(ctx, qt),
+                        labelVec = if (lt.isEmpty()) null else textVec(ctx, lt),
+                        time = System.currentTimeMillis(),
+                    ),
+                )
+                true
+            }
+            "learning" -> bg(result) { Learning.info(ctx) }
+            "removeCorrection" -> bg(result) {
+                Learning.remove(ctx, id(call), call.argument<String>("query") ?: ""); true
+            }
+            "setLayer" -> { Learning.setLayerOn(ctx, call.argument<Boolean>("on") == true); result.success(true) }
+            "trainNow" -> { Learning.trainSoon(ctx); result.success(true) }
             "videos" -> bg(result) {
                 val l = Videos.load(ctx)
                 mapOf(

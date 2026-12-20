@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'learning.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
@@ -160,6 +161,13 @@ Future<void> showPhotoActions(
                   afterSimilar?.call();
                 }),
               ),
+              if (model.mode == Mode.search && model.searchWords.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.thumb_down_alt_outlined),
+                  title: Text('זה לא "${model.searchWords}"'),
+                  subtitle: const Text('החיפוש ילמד מזה'),
+                  onTap: () => run(() => askCorrection(context, id)),
+                ),
               ListTile(
                 leading: const Icon(Icons.checklist_rounded),
                 title: const Text('בחר כמה תמונות'),

@@ -250,4 +250,34 @@ class FaceMathTest {
         assertArrayEquals(longArrayOf(1, 9, 2), ids)
         assertEquals(0.25f, scores[1], 0f)
     }
+
+    private fun unit(vararg v: Float) = AdapterMath.normalize(v)
+
+    @Test fun correctionsTrainTheLayerTheRightWay() {
+        // 8 dimensions: 0 = cards, 1 = police ID, 2 = sea. The photos look like cards but are police IDs.
+        val cards = unit(1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        val police = unit(0.2f, 1f, 0f, 0f, 0f, 0f, 0f, 0f)
+        val photos = (0 until 6).map { unit(1f, 0.55f, 0f, 0f, 0.05f * it, 0f, 0f, 0.02f) }
+        val ex = photos.map { AdapterMath.Example(it, cards, police) }
+        val id = AdapterMath.identity(8)
+        assertTrue(ex.all { AdapterMath.score(id, it.photo, cards) > AdapterMath.score(id, it.photo, police) })
+        val m = AdapterMath.train(ex)
+        assertTrue(ex.all { AdapterMath.score(m, it.photo, police) > AdapterMath.score(m, it.photo, cards) })
+        // Unrelated searches still find the same photos.
+        val sea = unit(0f, 0f, 1f, 0f, 0f, 0f, 0.1f, 0f)
+        val others = listOf(unit(0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f), unit(0f, 0f, 0.9f, 0.2f, 0f, 0f, 0f, 0f))
+        val all = photos + others
+        val vecs = FloatArray(all.size * 8).also { a -> all.forEachIndexed { i, v -> v.copyInto(a, i * 8) } }
+        val check = AdapterMath.check(m, ex, listOf(sea), vecs, all.size, k = 2)
+        assertTrue(check.after > check.before)
+        assertTrue(check.overlap >= 0.75f)
+    }
+
+    @Test fun rocchioMovesTowardsNamedPhotos() {
+        val q = unit(1f, 0f, 0f)
+        val moved = AdapterMath.rocchio(q, listOf(unit(0f, 1f, 0f)), listOf(unit(0f, 0f, 1f)))
+        assertTrue(moved[1] > 0.3f)
+        assertTrue(moved[2] < 0f)
+        assertArrayEquals(q, AdapterMath.rocchio(q, emptyList(), emptyList()), 0f)
+    }
 }

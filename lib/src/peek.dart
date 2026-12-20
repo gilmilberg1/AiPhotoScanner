@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'format.dart';
 import 'grid.dart';
+import 'learning.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
@@ -154,11 +155,14 @@ class _PeekState extends State<_Peek> {
                         ),
                         _act(Icons.share_outlined, 'שתף', () => _run(() => sharePhotos(parent, [_id]))),
                         _act(Icons.auto_awesome_outlined, 'דומות', () => _run(() => model.findSimilar(_id))),
-                        _act(
-                          Icons.check_circle_outline_rounded,
-                          'בחר',
-                          () => _run(() async => model.startSelecting(_id)),
-                        ),
+                        if (model.mode == Mode.search && model.searchWords.isNotEmpty)
+                          _act(Icons.thumb_down_alt_outlined, 'לא זה', () => _run(() => askCorrection(parent, _id)))
+                        else
+                          _act(
+                            Icons.check_circle_outline_rounded,
+                            'בחר',
+                            () => _run(() async => model.startSelecting(_id)),
+                          ),
                         _act(
                           Icons.delete_outline_rounded,
                           'מחק',

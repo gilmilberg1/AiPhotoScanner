@@ -405,7 +405,7 @@ class AppModel extends ChangeNotifier {
         shown = built.shown;
       }
       _indexedAtSearch = scan.indexed;
-      final r = await Native.searchText(tokens, filter: filter.isEmpty ? null : filter);
+      final r = await Native.searchText(tokens, filter: filter.isEmpty ? null : filter, text: ww.rest.trim());
       if (seq != _seq) return;
       mode = Mode.search;
       similarTo = null;
@@ -446,6 +446,35 @@ class AppModel extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// The words searched by picture now (without time, place or a name).
+  String get searchWords {
+    final who = people.nameIn(query);
+    return parseWhenWhere(who?.$2 ?? query).rest.trim();
+  }
+
+  /// "Not this": [id] does not belong to this search; it is [label] if given.
+  /// Leaves it out at once and searches again with the correction.
+  Future<void> correct(int id, String label) async {
+    final words = searchWords;
+    if (words.isEmpty) return;
+    final tok = await _loadTokenizer();
+    Future<List<Int32List>> tokensFor(String text) async => [
+      for (final p in promptsFor(await buildQuery(text, Native.translate))) tok.tokens(p),
+    ];
+    final qt = await tokensFor(words);
+    final clean = label.trim();
+    final lt = clean.isEmpty ? <Int32List>[] : await tokensFor(clean);
+    await Native.correct(id, words, qt, clean, lt);
+    final at = results.indexOf(id);
+    if (at >= 0) {
+      results = [...results]..removeAt(at);
+      if (at < scores.length) scores = [...scores]..removeAt(at);
+      if (at < strong) strong--;
+    }
+    notifyListeners();
+    await search(query, quiet: true);
   }
 
   Future<void> findSimilar(int id) async {

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
+import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/thumbs.dart';
 
 const dir = 'build/screen_images';
@@ -193,6 +194,21 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
           'faces': Int32List.fromList([for (final id in ids) id >= 11 && id <= 19 ? 1 : 0]),
           'people': [for (final id in ids) person(id)],
         };
+      case 'learning':
+        return {
+          'fixes': [
+            {'photo': 23, 'query': 'קלפים', 'label': 'תעודת שוטר', 'time': 0},
+            {'photo': 24, 'query': 'קלפים', 'label': 'תעודת זהות', 'time': 0},
+            {'photo': 21, 'query': 'קלפים', 'label': '', 'time': 0},
+          ],
+          'needed': 30,
+          'perLabel': 5,
+          'hasLayer': false,
+          'layerOn': true,
+          'trainedAt': 0,
+          'trainedOn': 0,
+          'lastResult': '',
+        };
       case 'personFaces':
         final ps = a['id'] == 'p1' ? [11, 12, 13, 19] : [14, 15, 16];
         return [
@@ -310,9 +326,24 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await shot('13-events');
   await tester.tap(find.text('לפי אירוע'));
   await settle(3);
+  await tester.longPress(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoThumb)).at(3));
+  await settle(6);
+  await tester.tap(find.text('לא זה'));
+  await settle(6);
+  await shot('16-correct');
+  Navigator.of(tester.element(find.byType(TextField).last)).pop();
+  await settle(4);
   await tester.tap(find.byType(PhotoThumb).at(4));
   await shot('14-viewer');
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
   await settle(8);
   await shot('15-info');
+  Navigator.of(tester.element(find.byType(NavigationBar))).popUntil((r) => r.isFirst);
+  await settle(6);
+  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('תמונות')));
+  await settle(4);
+  await tester.tap(find.byTooltip('עוד').first);
+  await settle(3);
+  await tester.tap(find.text('החיפוש לומד ממך'));
+  await shot('17-learning');
 }

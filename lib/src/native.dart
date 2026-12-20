@@ -126,16 +126,18 @@ class Native {
   static Future<String> translate(String text) async =>
       await _ch.invokeMethod<String>('translate', {'text': text}) ?? '';
 
-  static Future<Ranked> searchText(List<Int32List> tokens, {Map<String, Object>? filter}) async => _ranked(
-    await _ch.invokeMethod('searchText', {
-      'tokens': tokens,
-      if (filter != null)
-        'filter': {
-          ...filter,
-          if (filter['ranges'] is List<int>) 'ranges': Int64List.fromList(filter['ranges'] as List<int>),
-        },
-    }),
-  );
+  static Future<Ranked> searchText(List<Int32List> tokens, {Map<String, Object>? filter, String text = ''}) async =>
+      _ranked(
+        await _ch.invokeMethod('searchText', {
+          'tokens': tokens,
+          'text': text,
+          if (filter != null)
+            'filter': {
+              ...filter,
+              if (filter['ranges'] is List<int>) 'ranges': Int64List.fromList(filter['ranges'] as List<int>),
+            },
+        }),
+      );
 
   /// Facts for the cleanup screens; see Analysis.from.
   static Future<Map> analyze(List<Map<String, Object>> kinds) async =>
@@ -188,6 +190,27 @@ class Native {
   static Future<void> playVideo(int id, int ms) => _ch.invokeMethod('playVideo', {'id': id, 'ms': ms});
 
   static Future<bool> requestVideoAccess() async => await _ch.invokeMethod<bool>('requestVideoAccess') ?? false;
+
+  /// "Not this; it is [label]" for a photo found by [query].
+  static Future<void> correct(
+    int id,
+    String query,
+    List<Int32List> queryTokens,
+    String label,
+    List<Int32List> labelTokens,
+  ) => _ch.invokeMethod('correct', {
+    'id': id,
+    'query': query,
+    'queryTokens': queryTokens,
+    'label': label,
+    'labelTokens': labelTokens,
+  });
+
+  static Future<Map> learning() async => await _ch.invokeMethod<Map>('learning') ?? const {};
+  static Future<void> removeCorrection(int id, String query) =>
+      _ch.invokeMethod('removeCorrection', {'id': id, 'query': query});
+  static Future<void> setLayer(bool on) => _ch.invokeMethod('setLayer', {'on': on});
+  static Future<void> trainNow() => _ch.invokeMethod('trainNow');
 
   static Future<void> music(bool on, {String asset = 'assets/audio/story.ogg'}) =>
       _ch.invokeMethod('music', {'on': on, 'asset': asset}).catchError((_) => null);
