@@ -73,8 +73,11 @@ List<(int, _Template)> _groups(int n) {
 List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {bool fromMemories = false}) {
   if (ids.isEmpty || dates.length != ids.length) return const [];
   final now = DateTime.now();
-  final out = <Widget>[];
   final names = _peopleIn();
+  // One list for every day's heading and blocks. A sliver per day would make
+  // the list lay out the first block of every day in the gallery up front,
+  // and ask for almost every photo at once.
+  final rows = <Widget Function()>[];
   var start = 0;
   while (start < ids.length) {
     final d = DateTime.fromMillisecondsSinceEpoch(dates[start]);
@@ -84,33 +87,31 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
       if (e.year != d.year || e.month != d.month || e.day != d.day) break;
       end++;
     }
-    out.add(
-      SliverToBoxAdapter(
-        child: FlowDayHeading(shortDayLabel(d, now), first: start == 0, fromMemories: fromMemories),
-      ),
-    );
-    final from = start;
+    final first = start == 0;
+    final label = shortDayLabel(d, now);
+    rows.add(() => FlowDayHeading(label, first: first, fromMemories: fromMemories));
+    final from = start, to = end;
     final groups = _groups(end - start);
-    out.add(
-      SliverList.builder(
-        itemCount: groups.length,
-        itemBuilder: (context, g) => _Block(
+    for (var g = 0; g < groups.length; g++) {
+      final (offset, template) = groups[g];
+      rows.add(
+        () => _Block(
           ids: ids,
           dates: dates,
-          from: from + groups[g].$1,
-          to: end,
-          template: groups[g].$2,
+          from: from + offset,
+          to: to,
+          template: template,
           names: names,
-          last: end == ids.length && g == groups.length - 1,
+          last: to == ids.length && g == groups.length - 1,
           fadeIn: from != 0 && g == 0,
           afterHook: from == 0 && g == 0,
           seed: g,
         ),
-      ),
-    );
+      );
+    }
     start = end;
   }
-  return out;
+  return [SliverList.builder(itemCount: rows.length, itemBuilder: (context, i) => rows[i]())];
 }
 
 Map<int, String> _namesCache = const {};

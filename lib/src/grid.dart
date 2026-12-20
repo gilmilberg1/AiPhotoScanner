@@ -109,7 +109,9 @@ List<Widget> photoGrid(
   final now = DateTime.now();
   bool same(DateTime a, DateTime b) =>
       byMonth ? a.year == b.year && a.month == b.month : a.year == b.year && a.month == b.month && a.day == b.day;
-  final out = <Widget>[];
+  // One list of headings and rows of photos. A sliver per day or month would
+  // make the list build the first photo of every section up front.
+  final rows = <Widget Function()>[];
   var start = 0;
   while (start < ids.length) {
     final d = DateTime.fromMillisecondsSinceEpoch(dates[start]);
@@ -118,11 +120,33 @@ List<Widget> photoGrid(
       end++;
     }
     final label = byMonth ? monthLabel(d, now) : dayLabel(d, now);
-    out.add(SliverToBoxAdapter(child: collage ? DayHeading(label) : GridHeading(label)));
-    out.add(block(start, end));
+    rows.add(() => collage ? DayHeading(label) : GridHeading(label));
+    for (var r = start; r < end; r += columns) {
+      final rowStart = r, rowEnd = math.min(r + columns, end);
+      rows.add(
+        () => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(
+            children: [
+              for (var c = 0; c < columns; c++) ...[
+                if (c > 0) const SizedBox(width: 3),
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: rowStart + c < rowEnd
+                        ? PhotoTile(ids: ids, index: rowStart + c, selectable: selectable, radius: 6)
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     start = end;
   }
-  return out;
+  return [SliverList.builder(itemCount: rows.length, itemBuilder: (context, i) => rows[i]())];
 }
 
 class GridHeading extends StatelessWidget {

@@ -17,6 +17,11 @@ enum Mode { gallery, search, similar }
 class AppModel extends ChangeNotifier {
   String access = 'unknown';
   ScanState scan = const ScanState();
+
+  /// The scan's counts, which change several times a second while it runs.
+  /// Only the few widgets that show them listen here; the app as a whole is
+  /// told only when the scan's stage changes, so it is not rebuilt each time.
+  final scanProgress = ValueNotifier<ScanState>(const ScanState());
   List<int> gallery = const [];
 
   /// When each gallery photo was taken (ms), parallel to [gallery].
@@ -116,16 +121,29 @@ class AppModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadPeople() async {
+  DateTime _peopleAt = DateTime(2000);
+  String? _peopleRaw;
+
+  /// Reads the people again. With [fresh] false (opening a screen) it skips a
+  /// read made in the last half minute, and nothing is rebuilt when the
+  /// answer is the same as before.
+  Future<void> loadPeople({bool fresh = true}) async {
     if (access == 'none' || peopleLoading) return;
+    if (!fresh && DateTime.now().difference(_peopleAt) < const Duration(seconds: 30)) return;
     peopleLoading = true;
+    var changed = true;
     try {
-      people = PeopleSummary.from(await Native.people());
+      final raw = await Native.people();
+      _peopleAt = DateTime.now();
+      final key = '$raw';
+      changed = key != _peopleRaw;
+      _peopleRaw = key;
+      if (changed) people = PeopleSummary.from(raw);
     } catch (_) {
       // Keep what we had.
     } finally {
       peopleLoading = false;
-      notifyListeners();
+      if (changed) notifyListeners();
     }
   }
 
@@ -305,7 +323,9 @@ class AppModel extends ChangeNotifier {
 
   void _onScan(ScanState s) {
     final wasRunning = scan.running;
+    final old = scan;
     scan = s;
+    scanProgress.value = s;
     // Refresh the gallery when a scan finishes (photos may have been added).
     if (wasRunning && !s.running) {
       _analysisStale = true;
@@ -317,8 +337,20 @@ class AppModel extends ChangeNotifier {
         unawaited(search(query, quiet: true));
       }
     }
-    notifyListeners();
+    if (_stage(old) != _stage(s)) notifyListeners();
   }
+
+  /// What the screens show about the scan, apart from its counts.
+  static String _stage(ScanState s) => [
+    s.running,
+    s.refreshing > 0,
+    s.readingVideos,
+    s.findingFaces,
+    s.error,
+    s.location,
+    s.videoAccess,
+    s.total > 0 && s.done < s.total,
+  ].join('|');
 
   Future<void> refreshAccess({bool startScan = false}) async {
     access = await Native.access();

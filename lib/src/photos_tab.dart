@@ -253,7 +253,10 @@ class ScanBanner extends StatelessWidget {
   const ScanBanner({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([model, model.scanProgress]),
+    builder: (context, _) => _build(context),
+  );
 
   Widget _build(BuildContext context) {
     final m = model;

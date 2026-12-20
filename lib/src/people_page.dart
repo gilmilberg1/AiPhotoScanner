@@ -90,12 +90,15 @@ class _PeoplePageState extends State<PeoplePage> {
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: s.findingFaces || model.peopleLoading || s.running
-                            ? EmptyState(
-                                icon: Icons.face_retouching_natural_rounded,
-                                title: 'מזהה אנשים בתמונות',
-                                subtitle: s.facesTotal > 0
-                                    ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
-                                    : 'זה מתחיל אחרי סריקת הגלריה.',
+                            ? ValueListenableBuilder(
+                                valueListenable: model.scanProgress,
+                                builder: (context, s, _) => EmptyState(
+                                  icon: Icons.face_retouching_natural_rounded,
+                                  title: 'מזהה אנשים בתמונות',
+                                  subtitle: s.facesTotal > 0
+                                      ? '${count(s.facesDone)} מתוך ${count(s.facesTotal)} תמונות. אפשר לסגור את האפליקציה, זה ממשיך ברקע.'
+                                      : 'זה מתחיל אחרי סריקת הגלריה.',
+                                ),
                               )
                             : const EmptyState(
                                 icon: Icons.face_rounded,
@@ -110,11 +113,14 @@ class _PeoplePageState extends State<PeoplePage> {
                       SliverToBoxAdapter(child: title),
                       if (s.findingFaces)
                         SliverToBoxAdapter(
-                          child: StatusCard(
-                            icon: Icons.face_retouching_natural_rounded,
-                            title: 'עדיין מזהה אנשים',
-                            subtitle: '${count(s.facesDone)} מתוך ${count(s.facesTotal)}',
-                            progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
+                          child: ValueListenableBuilder(
+                            valueListenable: model.scanProgress,
+                            builder: (context, s, _) => StatusCard(
+                              icon: Icons.face_retouching_natural_rounded,
+                              title: 'עדיין מזהה אנשים',
+                              subtitle: '${count(s.facesDone)} מתוך ${count(s.facesTotal)}',
+                              progress: s.facesTotal == 0 ? -1 : s.facesDone / s.facesTotal,
+                            ),
                           ),
                         ),
                       if (p.groups.isNotEmpty)

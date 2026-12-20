@@ -91,7 +91,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
       // The screen asks for what it shows as the move starts; the answer
       // comes later and fills in only that screen.
       if (i == 1 || i == 3) model.analyze();
-      if (i == 1 || i == 2) model.loadPeople();
+      if (i == 1 || i == 2) model.loadPeople(fresh: false);
     }
     _slideTo(i);
   }
@@ -330,7 +330,11 @@ class GlassNavBar extends StatelessWidget {
                 // The bar's glass is painted, not a live blur of what scrolls
                 // under it, which a simple phone would redo on every frame.
                 Positioned.fill(
-                  child: RepaintBoundary(child: BakedPaint(margin: 40, painter: _BarPainter(sx))),
+                  child: RepaintBoundary(
+                    child: (at - at.round()).abs() < 0.001
+                        ? BakedPaint(margin: 40, painter: _BarPainter(sx))
+                        : CustomPaint(painter: _BarPainter(sx, moving: true)),
+                  ),
                 ),
                 for (var i = 0; i < items.length; i++)
                   Positioned(
@@ -360,10 +364,15 @@ class GlassNavBar extends StatelessWidget {
 /// sits in a glowing lavender orb of glass whose top is the bar's own arc,
 /// rising around it, and the orb slides along the arc.
 class _BarPainter extends CustomPainter {
-  _BarPainter(this.sx);
+  _BarPainter(this.sx, {this.moving = false});
 
   /// Where the orb is, across.
   final double sx;
+
+  /// While the orb slides the bar is drawn on every frame, so the soft blurs
+  /// are left out then (a weak phone pays for each blur on each frame); at
+  /// rest the full bar is drawn once and kept as a picture.
+  final bool moving;
 
   /// The orb's radius, and the radius of the rim that wraps over it.
   static const _r = 22.0, _rim = 24.5;
@@ -409,12 +418,14 @@ class _BarPainter extends CustomPainter {
       ..close();
     final r = Offset.zero & size;
     // A faint lavender light spilling up from the arc.
-    canvas.drawPath(
-      body,
-      Paint()
-        ..color = Obsidian.glow.withValues(alpha: 0.16)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
-    );
+    if (!moving) {
+      canvas.drawPath(
+        body,
+        Paint()
+          ..color = Obsidian.glow.withValues(alpha: 0.16)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 16),
+      );
+    }
     canvas.drawPath(body, Paint()..color = const Color(0xF20F0E16));
     canvas.drawPath(
       body,
@@ -439,13 +450,26 @@ class _BarPainter extends CustomPainter {
     // The orb of glass: a soft pebble, turned a little, with light on its top rim.
     final c = Offset(sx, bubbleCenterY(sx, w));
     final orb = Pebble.tracedSecondary.path(const Size(43, 46)).shift(const Offset(-21.5, -23));
-    canvas.drawCircle(
-      c,
-      _r + 4,
-      Paint()
-        ..color = Obsidian.glow.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-    );
+    if (moving) {
+      final glow = Rect.fromCircle(center: c, radius: _r + 20);
+      canvas.drawCircle(
+        c,
+        _r + 20,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [Obsidian.glow.withValues(alpha: 0.5), Obsidian.glow.withValues(alpha: 0)],
+            stops: const [0.45, 1],
+          ).createShader(glow),
+      );
+    } else {
+      canvas.drawCircle(
+        c,
+        _r + 4,
+        Paint()
+          ..color = Obsidian.glow.withValues(alpha: 0.55)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+      );
+    }
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.rotate(-0.16);
@@ -460,23 +484,25 @@ class _BarPainter extends CustomPainter {
           stops: [0, 0.55, 1],
         ).createShader(box),
     );
-    canvas.save();
-    canvas.clipPath(orb);
-    canvas.drawPath(
-      orb,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 7
-        ..color = Colors.white.withValues(alpha: 0.16)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.12)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-    );
-    canvas.restore();
+    if (!moving) {
+      canvas.save();
+      canvas.clipPath(orb);
+      canvas.drawPath(
+        orb,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..color = Colors.white.withValues(alpha: 0.16)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(-5, -12), width: 26, height: 11),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
+      canvas.restore();
+    }
     // The bright top rim: white over the top, fading to lavender and away.
     canvas.drawPath(
       orb,
@@ -508,7 +534,7 @@ class _BarPainter extends CustomPainter {
             Obsidian.glow.withValues(alpha: 0),
           ],
         ).createShader(r)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..maskFilter = moving ? null : const MaskFilter.blur(BlurStyle.normal, 5),
     );
     canvas.drawPath(
       top,
@@ -535,7 +561,7 @@ class _BarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarPainter old) => old.sx != sx;
+  bool shouldRepaint(_BarPainter old) => old.sx != sx || old.moving != moving;
 }
 
 class _NavItem extends StatelessWidget {
