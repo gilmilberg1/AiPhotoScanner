@@ -7,6 +7,8 @@ enum Kin {
   sibling('אחים', 0),
   grandparent('סבא או סבתא', 2),
   grandchild('נכד או נכדה', -2),
+  aunt('דוד או דודה', 1),
+  niece('אחיין או אחיינית', -1),
   other('קשר אחר', 0);
 
   const Kin(this.label, this.delta);
@@ -18,6 +20,8 @@ enum Kin {
     child => parent,
     grandparent => grandchild,
     grandchild => grandparent,
+    aunt => niece,
+    niece => aunt,
     _ => this,
   };
 }
@@ -26,11 +30,78 @@ typedef Tie = ({String from, String to, Kin kin});
 
 class Family {
   static const key = 'family.v1';
-  const Family({this.me, this.ties = const []});
+  const Family({this.me, this.ties = const [], this.declined = const {}});
   final String? me;
   final List<Tie> ties;
+  final Set<String> declined;
 
-  Family identify(String? id) => Family(me: id, ties: ties);
+  static String pair(String parent, String child) => jsonEncode([parent, child]);
+  Family decline(String parent, String child) =>
+      Family(me: me, ties: ties, declined: {...declined, pair(parent, child)});
+
+  Map<String, Kin> neighbors(String id) => {
+    for (final t in ties)
+      if (t.from == id) t.to: t.kin else if (t.to == id) t.from: t.kin.reverse,
+  };
+
+  // Values describe the other person relative to the selected person.
+  // Only use explicit parentage and siblings, never assume shared parents.
+  Map<String, Kin> relatives(String id) {
+    final direct = neighbors(id);
+    final result = {for (final e in direct.entries) e.key: e.value.reverse};
+    for (final e in direct.entries) {
+      for (final next in neighbors(e.key).entries) {
+        if (next.key == id || result.containsKey(next.key)) continue;
+        final k = switch ((e.value, next.value)) {
+          (Kin.parent, Kin.parent) => Kin.grandchild,
+          (Kin.child, Kin.child) => Kin.grandparent,
+          (Kin.child, Kin.parent) => Kin.sibling,
+          (Kin.child, Kin.sibling) => Kin.aunt,
+          (Kin.sibling, Kin.parent) => Kin.niece,
+          _ => null,
+        };
+        if (k != null) result[next.key] = k;
+      }
+    }
+    // Half-siblings through a shared parent may have children too.
+    for (final entry in result.entries.toList()) {
+      if (entry.value == Kin.sibling) {
+        for (final e in neighbors(entry.key).entries) {
+          if (e.value == Kin.parent && e.key != id) result.putIfAbsent(e.key, () => Kin.niece);
+        }
+      }
+      if (entry.value == Kin.parent) {
+        for (final e in neighbors(entry.key).entries) {
+          if (e.value != Kin.child) continue;
+          for (final child in neighbors(e.key).entries) {
+            if (child.value == Kin.parent && child.key != entry.key && child.key != id) {
+              result.putIfAbsent(child.key, () => Kin.aunt);
+            }
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  // Return proposed parent -> child edges in either order of data entry.
+  List<(String, String)> suggestions() {
+    final found = <(String, String)>{};
+    for (final t in ties) {
+      if (t.kin != Kin.partner && t.kin != Kin.sibling) continue;
+      for (final (a, b) in [(t.from, t.to), (t.to, t.from)]) {
+        for (final e in neighbors(a).entries) {
+          final couple = t.kin == Kin.partner;
+          if (e.value != (couple ? Kin.parent : Kin.child)) continue;
+          final (p, c) = couple ? (b, e.key) : (e.key, b);
+          if (p != c && relation(p, c) == null && !declined.contains(pair(p, c))) found.add((p, c));
+        }
+      }
+    }
+    return found.toList();
+  }
+
+  Family identify(String? id) => Family(me: id, ties: ties, declined: declined);
   Kin? relation(String a, String b) {
     for (final t in ties) {
       if (t.from == a && t.to == b) return t.kin;
@@ -43,6 +114,11 @@ class Family {
     if (a == b || a.isEmpty || b.isEmpty) throw ArgumentError('Invalid pair');
     final updated = Family(
       me: me,
+      declined: {
+        ...declined,
+        if (kin == null && relation(a, b) == Kin.parent) pair(a, b),
+        if (kin == null && relation(a, b) == Kin.child) pair(b, a),
+      },
       ties: [
         for (final t in ties)
           if (!(t.from == a && t.to == b || t.from == b && t.to == a)) t,
@@ -90,6 +166,7 @@ class Family {
 
   String encode() => jsonEncode({
     'me': me,
+    'declined': declined.toList(),
     'ties': [
       for (final t in ties) [t.from, t.to, t.kin.name],
     ],
@@ -98,6 +175,7 @@ class Family {
     if (raw == null) return const Family();
     final data = jsonDecode(raw) as Map;
     final f = Family(
+      declined: Set<String>.from(data['declined'] as List? ?? []),
       me: data['me'] as String?,
       ties: [
         for (final t in data['ties'] as List)

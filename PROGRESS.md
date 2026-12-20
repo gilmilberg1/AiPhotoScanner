@@ -1,5 +1,21 @@
 # Family handoff • newest first
 
+Tree 07 • 48 Flutter tests passed including synthetic screen test opening AlbumPage with the expected shared ID. Changed Dart files analyze clean. Compared 09-family and 09-family-focus to concept. Android stress checks in PLAN.md pending. Claude handles merge, signing and release.
+
+Tree 06 • First visual comparison showed low legend and offset child group. Aligned children and added partner-heart album integration test.
+
+Tree 05 • Graph tests added. First run caught partner heart hit ambiguity. Prioritize pink midpoint. Recheck tests and captures.
+
+Tree 04 • Gestures, focus, confirmation and shared albums wired. Next Flutter verification and screenshots.
+
+Tree 03 • Added generation layout, colored paths, junction hearts and hit testing. Next wire gestures and album.
+
+Tree 02 • Added derived relations, parent proposals and saved refusals. Next layout and path targets.
+
+Tree 01 • b41e0ed inspected. Existing family.v1 is direct only. Next implement graph and suggestions.
+
+## Archived first iteration (superseded)
+
 07 • Final renders captured with synthetic fixtures. Apply the supplied patch via `git am` on a clean branch from photosearch-1.1 at 97284e0 if gpt/family is unavailable. Next for Claude: verify Android persistence across process restart, drag and offscreen selection on Redmi. Links use named person IDs, no migration on ID merge. Direct relationships only. No push, merge, APK or signing here.
 
 06 • flutter test --no-pub --concurrency=1 test: 45 passed. Analyzer clean on changed Dart files. Remaining: re-render after label fix and package. Persistence tested with mock platform channel, not Android hardware.

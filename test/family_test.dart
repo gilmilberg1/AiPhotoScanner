@@ -2,10 +2,49 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/src/family.dart';
+import 'package:photosearch/src/family_map.dart';
 import 'package:photosearch/src/family_view.dart';
 import 'package:photosearch/src/people.dart';
 
 void main() {
+  test('explicit facts, optional parentage and stable refusals', () {
+    final f = Family.decode('{"me":"me","ties":[]}')
+        .edit('me', 'bro', Kin.sibling)
+        .edit('me', 'mum', Kin.child)
+        .edit('mum', 'gran', Kin.child)
+        .edit('me', 'wife', Kin.partner)
+        .edit('kid', 'wife', Kin.child);
+    expect(f.suggestions(), unorderedEquals([('mum', 'bro'), ('me', 'kid')]));
+    expect(f.relatives('me')['gran'], Kin.grandparent);
+    expect(f.relatives('me')['kid'], isNull);
+    expect(Family.decode(f.decline('mum', 'bro').encode()).suggestions(), [('me', 'kid')]);
+    final family = f.edit('me', 'kid', Kin.parent).edit('mum', 'bro', Kin.parent);
+    expect(family.relatives('bro')['kid'], Kin.niece);
+    expect(family.relatives('kid')['bro'], Kin.aunt);
+    expect(family.relatives('mum')['kid'], Kin.grandchild);
+    expect(family.relatives('wife')['mum'], isNull);
+    expect(family.edit('me', 'kid', null).suggestions(), isEmpty);
+  });
+  test('heart junctions, shared stem and collapsed grandparents', () {
+    final f = const Family()
+        .edit('a', 'b', Kin.partner)
+        .edit('a', 'c', Kin.parent)
+        .edit('b', 'c', Kin.parent)
+        .edit('d', 'a', Kin.parent)
+        .edit('e', 'd', Kin.parent);
+    FamilyMap scene(Set<String> open) =>
+        FamilyMap(f, ['a', 'b', 'c', 'd', 'e'], 'a', open, false, const Size(360, 500));
+    final m = scene({});
+    expect(m.points.containsKey('e'), isFalse);
+    expect(scene({'d'}).points.containsKey('e'), isTrue);
+    final middle = (m.points['a']! + m.points['b']!) / 2;
+    expect(m.hearts[middle], rose);
+    expect(m.hit(middle), [('a', 'b')]);
+    final fork = m.hearts.keys.singleWhere((p) => m.hearts[p] == violet);
+    expect(fork.dx, middle.dx);
+    expect(m.hit(fork), unorderedEquals([('a', 'c'), ('b', 'c')]));
+    expect(m.sizes['c']!, greaterThan(m.sizes['d']!));
+  });
   test('reciprocal relations, generation constraints and persistence', () {
     for (final k in Kin.values) {
       final family = Family.decode(const Family().identify('b').edit('a', 'b', k).encode());
