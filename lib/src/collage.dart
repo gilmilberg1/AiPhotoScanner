@@ -178,13 +178,6 @@ class _Block extends StatelessWidget {
                 child: Transform.rotate(
                   angle: s.turn,
                   child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(9),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x64000000), blurRadius: 10, offset: Offset(0, 3)),
-                        BoxShadow(color: Color(0x1AA890D8), blurRadius: 14),
-                      ],
-                    ),
                     foregroundDecoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(color: const Color(0x1FF4F1EC), width: 0.6),
@@ -225,11 +218,56 @@ class _Block extends StatelessWidget {
             height: template.height * k,
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: Stack(clipBehavior: Clip.none, children: [...captions, ...children]),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // The photos' soft shadows, drawn once as a picture for the
+                  // whole block instead of blurred again on every frame.
+                  Positioned.fill(child: BakedPaint(margin: 24, painter: _TileShadows(template, n))),
+                  ...captions,
+                  ...children,
+                ],
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+/// The shadows under a block's photos: dark below, a little lavender around.
+class _TileShadows extends CustomPainter {
+  _TileShadows(this.template, this.count);
+  final _Template template;
+  final int count;
+
+  static final _dark = Paint()
+    ..color = const Color(0x64000000)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5);
+  static final _glow = Paint()
+    ..color = const Color(0x1AA890D8)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7.5);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 360;
+    for (var i = 0; i < count; i++) {
+      final s = template.spots[i];
+      final w = s.w * k, h = s.h * k;
+      canvas.save();
+      canvas.translate(s.x * k + w / 2, s.y * k + h / 2);
+      canvas.rotate(s.turn);
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: w, height: h),
+        const Radius.circular(9),
+      );
+      canvas.drawRRect(r.shift(const Offset(0, 3)), _dark);
+      canvas.drawRRect(r, _glow);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TileShadows old) => !identical(old.template, template) || old.count != count;
 }

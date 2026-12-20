@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photosearch/main.dart';
 import 'package:photosearch/src/cleanup_logic.dart';
+import 'package:photosearch/src/family.dart';
 import 'package:photosearch/src/shell.dart';
 
 import 'screens_test.dart' show loadFonts;
@@ -197,6 +198,16 @@ void main() {
             'scores': Float32List.fromList([for (var i = 0; i < 200; i++) 0.32 - i * 0.0005]),
             'strong': 80,
           };
+        case 'getPref':
+          var f = const Family(me: 'p0');
+          for (var k = 1; k < 12; k++) {
+            f = f.edit(k < 3 ? 'p$k' : 'p${k ~/ 3}', k < 3 ? 'p0' : 'p$k', k < 3 ? Kin.parent : Kin.parent);
+          }
+          v = switch (a['key']) {
+            'family.nasi.v1' => 'p1',
+            Family.key => f.encode(),
+            _ => null,
+          };
         case 'translate':
           v = 'sea';
         case 'places':
@@ -327,14 +338,28 @@ void main() {
     await idle(800);
     await tester.fling(find.byType(Scrollable).first, const Offset(0, -700), 2000);
     await frames('people scroll', 40, null);
+    await tester.fling(find.byType(Scrollable).first, const Offset(0, 1400), 3000);
+    await idle(600);
     final family = find.text('משפחה');
     if (family.evaluate().isNotEmpty) {
       window = 'family';
       await tester.tap(family.first);
-      await idle(600);
-      final g = await tester.startGesture(const Offset(180, 450));
+      await idle(1200);
+      // Standing still: any light that keeps moving costs these frames.
+      await frames('family, standing still', 40, null);
+      final g = await tester.startGesture(const Offset(180, 500));
       await frames('family pan', 30, (i) => g.moveBy(const Offset(4, 6)));
       await g.up();
+      await idle(400);
+      final wave = find.byKey(const ValueKey('nasi-wave'));
+      if (wave.evaluate().isNotEmpty) {
+        await tester.tap(wave);
+        await frames('family gold light wave', 60, null);
+      }
+      await idle(600);
+    } else {
+      // ignore: avoid_print
+      print('NOFAMILY');
     }
 
     // Search: a query and its results scrolled.

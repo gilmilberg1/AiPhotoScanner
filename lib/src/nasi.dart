@@ -40,10 +40,14 @@ class _NasiSceneState extends State<NasiScene> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // The light drifts once when the tree opens and then rests, so a tree
+    // left open does not redraw itself on every frame (a weak phone would
+    // spend its battery and its smoothness on it). A tap on the portrait
+    // sends the gold wave again.
     if (MediaQuery.disableAnimationsOf(context)) {
       drift.stop();
-    } else if (!drift.isAnimating) {
-      drift.repeat();
+    } else if (!drift.isAnimating && drift.value == 0) {
+      drift.forward(from: 0);
     }
   }
 
