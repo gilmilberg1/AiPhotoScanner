@@ -1,0 +1,15 @@
+# Family handoff • newest first
+
+07 • Final renders captured with synthetic fixtures. Apply the supplied patch via `git am` on a clean branch from photosearch-1.1 at 97284e0 if gpt/family is unavailable. Next for Claude: verify Android persistence across process restart, drag and offscreen selection on Redmi. Links use named person IDs, no migration on ID merge. Direct relationships only. No push, merge, APK or signing here.
+
+06 • flutter test --no-pub --concurrency=1 test: 45 passed. Analyzer clean on changed Dart files. Remaining: re-render after label fix and package. Persistence tested with mock platform channel, not Android hardware.
+
+05 • Gesture + graph tests pass (2). Fixed label contrast and brought link removal into view. Next: full regression, analyze and final render. No phone test yet.
+
+04 • First synthetic screen rendered, family_test.dart added for hold/drop/self/remount and inverse links. Next: run tests, inspect focus labels, adjust any overlaps and verify final screenshots.
+
+03 • PeoplePage toggle and FamilyView implemented. Tap highlights, hold/release opens actions, drop opens editor. Next: compile and verify with mocked preferences and synthetic photos. Check drag release and restoration.
+
+02 • lib/src/family.dart implemented. Single pair record, reciprocal labels, generation validation, family.v1 JSON. Next: FamilyView + Native preferences, then gesture and render tests.
+
+01 • Based gpt/family on 97284e0. Native.getPref/setPref available. Next: implement local graph, then UI, tests and screenshots. No release actions.
