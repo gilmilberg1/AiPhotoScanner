@@ -18,3 +18,4 @@ android/app/src/main/assets/models/*.onnx
 tool/tokenizer.json
 tool/text_fp32.onnx
 test_screens/out/
+test_screens/mock/
