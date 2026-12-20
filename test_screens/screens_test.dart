@@ -331,7 +331,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.byTooltip('סיום'));
   await settle(4);
   // A memory card plays as a story.
-  await tester.tap(find.textContaining('לפני שנה'));
+  await tester.tap(find.textContaining('לפני שנה').first);
   await settle(6);
   await shot('03-story');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();

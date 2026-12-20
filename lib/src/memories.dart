@@ -1,6 +1,5 @@
-// Memories on top of the photos: a colourful card for each year back, with
-// a photo cut into the number of years, and a card for each named person
-// "over the years". A tap plays it as a story.
+// Memories on top of the photos: small pebbles for this day and this week in
+// earlier years. A tap plays it as a story.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -30,164 +29,151 @@ class MemoriesStrip extends StatelessWidget {
   Widget _build(BuildContext context) {
     final m = model;
     final now = DateTime.now();
-    final byYear = <int, List<int>>{};
+    // Photos from this day and from this week in earlier years, by years back.
+    final day = <int, List<int>>{}, week = <int, List<int>>{};
     for (final id in m.memories) {
       final d = m.dateOf(id);
       if (d == null) continue;
       final ago = now.year - d.year;
       if (ago <= 0) continue;
-      byYear.putIfAbsent(ago, () => []).add(id);
+      week.putIfAbsent(ago, () => []).add(id);
+      if (d.month == now.month && d.day == now.day) day.putIfAbsent(ago, () => []).add(id);
     }
-    final years = byYear.keys.toList()..sort();
-    // People with photos from at least two years.
-    final growing = <(PersonInfo, List<int>)>[];
-    for (final p in m.people.people) {
-      if (p.photos.length < 4) continue;
-      final dated = [
-        for (final id in p.photos)
-          if (m.dateOf(id) != null) id,
-      ]..sort((a, b) => m.dateOf(a)!.compareTo(m.dateOf(b)!));
-      if (dated.isEmpty) continue;
-      if (m.dateOf(dated.last)!.year - m.dateOf(dated.first)!.year < 1) continue;
-      growing.add((p, dated));
-    }
-    growing.sort((a, b) => b.$1.count.compareTo(a.$1.count));
+    int byDate(int a, int b) => m.dateOf(a)!.compareTo(m.dateOf(b)!);
     final items = <_Memory>[];
-    for (final (p, ids) in growing.take(2)) {
-      items.add(
-        _Memory(
-          cover: p.cover.photo,
-          focus: p.cover.focus,
-          title: p.name,
-          pill: '${count(p.count)} רגעים · לאורך השנים',
-          onTap: () => openStory(
-            context,
-            byYears(ids),
-            title: '${p.name} לאורך השנים',
-            subtitle: '${m.dateOf(ids.first)!.year}–${m.dateOf(ids.last)!.year}',
-          ),
-        ),
-      );
-    }
-    for (final y in years) {
-      final ids = byYear[y]!..sort((a, b) => m.dateOf(a)!.compareTo(m.dateOf(b)!));
+    for (final y in day.keys.toList()..sort()) {
+      final ids = day[y]!..sort(byDate);
       final d = m.dateOf(ids.first)!;
       items.add(
         _Memory(
           cover: ids[ids.length ~/ 2],
-          title: '${yearsAgo(y)} · ${count(ids.length)} תמונות',
+          when: 'היום',
+          title: yearsAgo(y),
+          today: true,
           onTap: () => openStory(
             context,
             spread(ids, 30),
-            title: yearsAgo(y),
+            title: 'היום ${yearsAgo(y)}',
             subtitle: '${d.day} ב${hebrewMonths[d.month - 1]} ${d.year}',
           ),
         ),
       );
     }
+    for (final y in week.keys.toList()..sort()) {
+      final ids = week[y]!..sort(byDate);
+      // A week that adds nothing to its own day gets no bubble of its own.
+      if (ids.length <= (day[y]?.length ?? 0)) continue;
+      final a = m.dateOf(ids.first)!, b = m.dateOf(ids.last)!;
+      items.add(
+        _Memory(
+          cover: ids[ids.length ~/ 2],
+          when: 'השבוע',
+          title: yearsAgo(y),
+          today: false,
+          onTap: () => openStory(
+            context,
+            spread(ids, 30),
+            title: 'השבוע ${yearsAgo(y)}',
+            subtitle: a.day == b.day
+                ? '${a.day} ב${hebrewMonths[a.month - 1]} ${a.year}'
+                : '${a.day}–${b.day} ב${hebrewMonths[b.month - 1]} ${b.year}',
+          ),
+        ),
+      );
+    }
     if (items.isEmpty) return const SizedBox.shrink();
-    // Two, placed and shaped as in gil's design (measured on a phone 360
-    // wide): the person big on the right, the year smaller on the left.
-    if (items.length > 2) items.removeRange(2, items.length);
+    // Small pebbles in one row from the right, a few on screen at once, each
+    // a little higher or lower than the one beside it.
     final k = MediaQuery.sizeOf(context).width / 360;
+    final w = bubble * k, gap = 12 * k, drop = 8 * k;
     return SizedBox(
       height: height * k,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          const Positioned(left: -60, right: -60, top: -90, bottom: -90, child: Ambience(radius: 0.5)),
-          if (items.length > 1)
-            Positioned(
-              left: 19.4 * k,
-              top: 54.1 * k,
-              width: 143.2 * k,
-              height: 146.8 * k,
-              child: _MemoryBlob(item: items[1], pebble: Pebble.tracedSecondary, big: false),
+          const Positioned(left: -60, right: -60, top: -60, bottom: -60, child: Ambience(radius: 0.5)),
+          ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: EdgeInsetsDirectional.fromSTEB(18 * k, 6 * k, 18 * k, 0),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => SizedBox(width: gap),
+            itemBuilder: (context, i) => Padding(
+              padding: EdgeInsets.only(top: i.isOdd ? drop : 0, bottom: i.isOdd ? 0 : drop),
+              child: SizedBox(
+                width: w,
+                child: _MemoryBlob(item: items[i], pebble: i.isEven ? Pebble.tracedHero : Pebble.tracedSecondary),
+              ),
             ),
-          Positioned(
-            left: 144.7 * k,
-            top: 5.2 * k,
-            width: 196.1 * k,
-            height: 194.5 * k,
-            child: _MemoryBlob(item: items[0], pebble: Pebble.tracedHero, big: true),
           ),
         ],
       ),
     );
   }
 
-  /// The strip's height on a phone 360 wide.
-  static const height = 207.0;
+  /// A bubble's width, and the strip's height, on a phone 360 wide.
+  static const bubble = 70.0, height = 120.0;
 }
 
 class _Memory {
-  const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill});
+  const _Memory({
+    required this.cover,
+    required this.when,
+    required this.title,
+    required this.today,
+    required this.onTap,
+  });
   final int cover;
-  final Offset? focus;
-  final String title;
-  final String? pill;
+  final String when, title;
+
+  /// From this very day (a lavender glow) rather than from this week (clear glass).
+  final bool today;
   final VoidCallback onTap;
 }
 
-/// A memory as a pebble of glass with the photo inside.
+/// A memory as a small pebble of glass with the photo inside.
 class _MemoryBlob extends StatelessWidget {
-  const _MemoryBlob({required this.item, required this.pebble, required this.big});
+  const _MemoryBlob({required this.item, required this.pebble});
   final _Memory item;
   final Pebble pebble;
-  final bool big;
 
   @override
-  Widget build(BuildContext context) => PebbleGlass(
-    pebble: pebble,
-    glow: big ? 0.41 : 0.28,
-    halo: big ? 18 : 13,
-    clear: !big,
-    onTap: item.onTap,
-    image: BigPhoto(item.cover, focus: item.focus, max: 640),
-    child: Align(
-      alignment: Alignment.bottomCenter,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 30 : 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Heebo',
-                fontSize: big ? 21 : 9,
-                fontWeight: big ? FontWeight.w600 : FontWeight.w400,
-                color: Obsidian.text,
-                height: 1.15,
-                shadows: const [Shadow(color: Color(0xCC07070A), blurRadius: 12)],
-              ),
-            ),
-            if (item.pill != null) ...[
-              const SizedBox(height: 4),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xD9E4DAF3),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [BoxShadow(color: Color(0x55A890D8), blurRadius: 10)],
-                ),
-                child: Text(
-                  item.pill!,
-                  style: const TextStyle(
-                    fontFamily: 'Heebo',
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF231A33),
-                  ),
-                ),
-              ),
-            ],
-          ],
+  Widget build(BuildContext context) => Column(
+    children: [
+      AspectRatio(
+        aspectRatio: 0.95,
+        child: PebbleGlass(
+          pebble: pebble,
+          glow: item.today ? 0.36 : 0.22,
+          halo: item.today ? 12 : 9,
+          clear: !item.today,
+          onTap: item.onTap,
+          image: BigPhoto(item.cover, max: 320),
+          child: const SizedBox.expand(),
         ),
       ),
-    ),
+      const SizedBox(height: 5),
+      GestureDetector(
+        onTap: item.onTap,
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: item.title,
+                style: const TextStyle(fontWeight: FontWeight.w600, color: Obsidian.text),
+              ),
+              TextSpan(
+                text: '\n${item.when}',
+                style: const TextStyle(fontSize: 9.5, color: Obsidian.lavender),
+              ),
+            ],
+          ),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          style: const TextStyle(fontFamily: 'Heebo', fontSize: 11, height: 1.25),
+        ),
+      ),
+    ],
   );
 }
 
