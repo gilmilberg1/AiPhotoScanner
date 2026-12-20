@@ -154,12 +154,18 @@ class GlassNavBar extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
 
-  static const height = 84.0;
-  static const _side = 22.0;
+  /// The bar's height above the phone's own bottom strip, as in gil's design.
+  static const height = 72.0;
+
+  /// From the screen edge to the middle of the outer tab, and from one tab to
+  /// the next, on a phone 360 wide.
+  static const _first = 73.3, _slot = 71.1;
+
+  /// The bar's whole height: the design keeps at least 24 below the names.
+  static double total(BuildContext context) => height + math.max(MediaQuery.paddingOf(context).bottom, 24);
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
     final items = <(Widget Function(Color, double), String)>[
       ((c, s) => LineIconView(LineIcon.photos, color: c, size: s), 'תמונות'),
       ((c, s) => LineIconView(LineIcon.search, color: c, size: s), 'חיפוש'),
@@ -167,7 +173,7 @@ class GlassNavBar extends StatelessWidget {
       ((c, s) => LineIconView(LineIcon.clean, color: c, size: s), 'ניקוי'),
     ];
     return SizedBox(
-      height: height + bottom,
+      height: total(context),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: index.toDouble()),
         duration: const Duration(milliseconds: 420),
@@ -175,9 +181,10 @@ class GlassNavBar extends StatelessWidget {
         builder: (context, at, _) => LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth;
-            final slot = (w - _side * 2) / items.length;
-            // From the right, as Hebrew reads.
-            double xOf(double i) => w - _side - slot * (i + 0.5);
+            final k = w / 360;
+            final slot = _slot * k;
+            // From the right, as Hebrew reads: tab centres measured from the design.
+            double xOf(double i) => w - (_first + _slot * i) * k;
             final sx = xOf(at);
             return Stack(
               clipBehavior: Clip.none,
@@ -200,13 +207,12 @@ class GlassNavBar extends StatelessWidget {
                     left: xOf(i.toDouble()) - slot / 2,
                     width: slot,
                     top: 0,
-                    height: height,
+                    height: height + 24,
                     child: _NavItem(
                       near: (1 - (at - i).abs()).clamp(0.0, 1.0),
                       icon: items[i].$1,
                       label: items[i].$2,
-                      activeTop: _BarPainter.bubbleCenterY(xOf(i.toDouble()), w) - 11.5,
-                      restTop: _BarPainter.archY(xOf(i.toDouble()), w) + 11,
+                      arc: _BarPainter.archY(xOf(i.toDouble()), w),
                       onTap: () => onTap(i),
                     ),
                   ),
@@ -250,19 +256,19 @@ class _BarPainter extends CustomPainter {
   /// Where the orb is, across.
   final double sx;
 
-  static const _r = 23.0, _bump = 14.0;
+  static const _r = 22.0, _bump = 6.0;
 
-  /// The height of the arc at [x] (without the orb).
+  /// The height of the arc at [x] (without the orb), measured from the design.
   static double archY(double x, double w) {
     final t = (x / w) * 2 - 1;
-    return 12 + 22 * t * t;
+    return 1 + 23.7 * t * t;
   }
 
-  static double bubbleCenterY(double x, double w) => archY(x, w) + _r - _bump + 3;
+  static double bubbleCenterY(double x, double w) => archY(x, w) + 21;
 
-  /// The rim: the arc, rising smoothly around the orb.
+  /// The rim: the arc, rising smoothly around the orb so it holds the orb's top.
   static double rimY(double x, double w, double sx) {
-    final d = (x - sx) / (_r * 1.2);
+    final d = (x - sx) / (_r * 1.05);
     return archY(x, w) - _bump * math.exp(-d * d);
   }
 
@@ -306,7 +312,7 @@ class _BarPainter extends CustomPainter {
     );
     // The orb of glass: a soft pebble, turned a little, with light on its top rim.
     final c = Offset(sx, bubbleCenterY(sx, w));
-    final orb = Pebble.secondary.path(const Size(_r * 2 + 2, _r * 2 - 1)).shift(Offset(-_r - 1, -_r + 0.5));
+    final orb = Pebble.tracedSecondary.path(const Size(43, 46)).shift(const Offset(-21.5, -23));
     canvas.drawCircle(
       c,
       _r + 4,
@@ -401,7 +407,7 @@ class _BarPainter extends CustomPainter {
             .createShader(Rect.fromCircle(center: c, radius: _r * 1.6)),
     );
     // The small glowing dot under the open tab's name.
-    final dot = Offset(sx, 80);
+    final dot = Offset(sx, archY(sx, w) + 66.5);
     canvas.drawCircle(
       dot,
       4,
@@ -417,26 +423,26 @@ class _BarPainter extends CustomPainter {
 }
 
 class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.near,
-    required this.icon,
-    required this.label,
-    required this.activeTop,
-    required this.restTop,
-    required this.onTap,
-  });
+  const _NavItem({required this.near, required this.icon, required this.label, required this.arc, required this.onTap});
 
   /// 1 when the orb is on this place, 0 when it is a place away or more.
   final double near;
   final Widget Function(Color, double) icon;
   final String label;
-  final double activeTop, restTop;
+
+  /// The height of the bar's arc over this tab.
+  final double arc;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = Color.lerp(Obsidian.muted, Colors.white, near)!;
     final t = Curves.easeOut.transform(near);
+    final size = 26 - 2 * t;
+    // Measured from the design: icons 30.7 under the arc (21 in the orb),
+    // names 51.6 under it (54.4 for the open tab).
+    final iconMid = arc + 30.7 + (21 - 30.7) * t;
+    final nameMid = arc + 51.6 + 2.8 * t;
     return Semantics(
       button: true,
       selected: near > 0.5,
@@ -448,14 +454,15 @@ class _NavItem extends StatelessWidget {
           alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
           children: [
-            Positioned(top: restTop + (activeTop - restTop) * t, child: icon(c, 23)),
+            Positioned(top: iconMid - size / 2, child: icon(c, size)),
             Positioned(
-              top: 60,
+              top: nameMid - 9,
               child: Text(
                 label,
                 style: TextStyle(
                   fontFamily: 'Heebo',
-                  fontSize: 11.5,
+                  fontSize: 13,
+                  height: 1.35,
                   fontWeight: near > 0.5 ? FontWeight.w700 : FontWeight.w400,
                   color: Color.lerp(Obsidian.muted, Obsidian.text, near),
                 ),

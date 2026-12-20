@@ -7,6 +7,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'pebble_shapes.dart';
+
 class Obsidian {
   static const black = Color(0xFF07070A);
   static const ambience = Color(0xFF1A132B);
@@ -23,7 +25,7 @@ class Obsidian {
   static const line = 1.5;
 
   /// Distance of the flow line from the right edge of the screen.
-  static const river = 20.0;
+  static const river = 18.0;
 }
 
 /// A soft dark backlight in the muted purple of the design, for behind the
@@ -57,6 +59,12 @@ class Ambience extends StatelessWidget {
 abstract class Pebble {
   const Pebble();
   Path path(Size s);
+
+  /// The big memory's outline, traced from gil's design.
+  static const tracedHero = SvgPebble(heroOutline);
+
+  /// The small memory's outline, traced from gil's design.
+  static const tracedSecondary = SvgPebble(secondaryOutline);
 
   /// gil's shape for the big memory ("blobHero").
   static const hero = SvgPebble([
@@ -312,23 +320,28 @@ void paintFlow(
   );
 }
 
-/// A day's name on the flow line, in an album-note hand. The line runs
-/// down the right side; at each day a branch leaves it in one smooth curve,
-/// runs to the name, and from the other side of the name a tail goes on to
-/// the left and fades. On the first day the line instead comes down from the
-/// memories at [fromX] (a fraction of the width), runs under the name, and
-/// curves down into the right side.
+/// A day's name on the flow line, in an album-note hand. Sizes are those of
+/// gil's design on a phone 360 wide, scaled to the screen.
+///
+/// On the first day the line comes down from between the two memories, runs
+/// in to the name, and from the other side of the name hooks out and down the
+/// right side. On later days the line comes down the right side and curves in
+/// to the name, and from the other side of the name a tail sweeps left and
+/// fades.
 class FlowDayHeading extends StatelessWidget {
-  const FlowDayHeading(this.text, {super.key, this.first = false, this.fromX});
+  const FlowDayHeading(this.text, {super.key, this.first = false, this.fromMemories = false});
   final String text;
-  final bool first;
-  final double? fromX;
+  final bool first, fromMemories;
 
-  static const height = 62.0;
+  static const height = 46.0;
+
+  /// The name's right edge from the screen's right, and its middle from the top.
+  static const nameRight = 42.5, nameMid = 33.4;
+
   static const style = TextStyle(
     fontFamily: 'Hand',
     fontFamilyFallback: ['Heebo'],
-    fontSize: 27,
+    fontSize: 25,
     fontWeight: FontWeight.w400,
     color: Obsidian.text,
     height: 1.0,
@@ -338,7 +351,7 @@ class FlowDayHeading extends StatelessWidget {
 
   /// The hand font draws its numbers like Hebrew letters (17 reads as דו),
   /// so numbers are set in Heebo.
-  static const _digits = TextStyle(fontFamily: 'Heebo', fontSize: 23, fontWeight: FontWeight.w400, height: 1.0);
+  static const _digits = TextStyle(fontFamily: 'Heebo', fontSize: 21, fontWeight: FontWeight.w400, height: 1.0);
 
   TextSpan _span() => TextSpan(
     style: style,
@@ -355,17 +368,20 @@ class FlowDayHeading extends StatelessWidget {
     return SizedBox(
       height: height,
       child: CustomPaint(
-        painter: _HeadingFlow(labelWidth: tp.width + 6, first: first, fromX: fromX),
-        child: Padding(
-          padding: const EdgeInsets.only(right: _HeadingFlow.labelRight, top: _HeadingFlow.labelTop),
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Transform(
-              transform: Matrix4.skewX(-0.06),
-              alignment: Alignment.center,
-              child: Text.rich(span, textDirection: TextDirection.rtl),
+        painter: _HeadingFlow(nameWidth: tp.width, first: first, fromMemories: fromMemories),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              right: nameRight,
+              top: nameMid - tp.height / 2 - 1,
+              child: Transform(
+                transform: Matrix4.skewX(-0.06),
+                alignment: Alignment.center,
+                child: Text.rich(span, textDirection: TextDirection.rtl),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -373,79 +389,94 @@ class FlowDayHeading extends StatelessWidget {
 }
 
 class _HeadingFlow extends CustomPainter {
-  _HeadingFlow({required this.labelWidth, required this.first, this.fromX});
-  final double labelWidth;
-  final bool first;
-  final double? fromX;
+  _HeadingFlow({required this.nameWidth, required this.first, required this.fromMemories});
+  final double nameWidth;
+  final bool first, fromMemories;
 
-  static const labelRight = 44.0, labelTop = 10.0;
+  /// A smooth curve through [pts] (Catmull-Rom).
+  static Path through(List<Offset> pts) {
+    final p = Path()..moveTo(pts[0].dx, pts[0].dy);
+    for (var i = 0; i < pts.length - 1; i++) {
+      final p0 = pts[i == 0 ? 0 : i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+      final c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
+      p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+    }
+    return p;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
+    final k = w / 360;
+    final y = FlowDayHeading.nameMid;
+    final right = w - FlowDayHeading.nameRight + 9;
+    final left = w - FlowDayHeading.nameRight - nameWidth - 12;
     final xr = w - Obsidian.river;
-    final y = labelTop + 31; // the name's foot
-    final right = w - labelRight + 5;
-    final left = w - labelRight - labelWidth - 3;
-    final area = Offset.zero & size;
+    final area = Rect.fromLTRB(0, -20, w, h + 20);
     if (first) {
-      // From the memories, in under the name, out and down the right side.
-      if (fromX != null) {
-        final sx = fromX! * w;
-        final into = Path()
-          ..moveTo(sx, 0)
-          ..cubicTo(sx + 24, 24, left - 70, y, left, y);
-        paintFlow(canvas, into, area);
+      if (fromMemories) {
+        // Down from between the memories, in to the name (traced from the design).
+        paintFlow(
+          canvas,
+          through([
+            Offset(161.9 * k, -4),
+            Offset(181.4 * k, 13.9),
+            Offset(209.3 * k, 27.9),
+            Offset(math.max(230.2 * k, left - 40), 31.3),
+            Offset(left, y - 0.7),
+          ]),
+          area,
+        );
       }
-      final down = Path()
-        ..moveTo(right, y)
-        ..cubicTo(xr - 2, y, xr, y + 8, xr, h);
-      paintFlow(canvas, down, area);
+      // From the other side of the name, a hook out and down the right side.
+      paintFlow(
+        canvas,
+        through([Offset(right, y + 2.8), Offset(right + 5.6, y + 5.2), Offset(xr - 2, y + 12.9), Offset(xr, h)]),
+        area,
+      );
       return;
     }
-    // The right side goes straight on.
-    paintFlow(
-      canvas,
-      Path()
-        ..moveTo(xr, 0)
-        ..cubicTo(xr, h * 0.33, xr, h * 0.66, xr, h),
-      area,
-    );
-    // A branch leaves it smoothly and runs to the name.
-    final branch = Path()
-      ..moveTo(xr, 0)
-      ..cubicTo(xr, y * 0.75, xr - 4, y, right, y);
-    paintFlow(canvas, branch, area);
-    // The tail from the other side of the name, fading to the left.
-    final sx = math.max(w * 0.14, left - w * 0.5);
-    final tail = Path()
-      ..moveTo(left, y)
-      ..cubicTo(left - 60, y + 2, sx + 50, y - 2, sx, y - 20);
+    // In from the right side to the name.
+    paintFlow(canvas, through([Offset(xr - 4, -6), Offset(xr - 5, 14), Offset(right + 2, y)]), area);
+    // The tail: from the name, rising a little, then sweeping down to the left and fading.
+    final tail = through([
+      for (final (dx, dy) in const [
+        (0.0, 3.5),
+        (-31.0, -3.5),
+        (-63.0, -16.0),
+        (-94.0, -22.4),
+        (-115.0, -19.6),
+        (-136.0, -10.5),
+      ])
+        Offset(left + dx * k, y + dy),
+    ]);
     paintFlow(canvas, tail, area, fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
   }
 
   @override
-  bool shouldRepaint(_HeadingFlow old) => old.labelWidth != labelWidth || old.first != first || old.fromX != fromX;
+  bool shouldRepaint(_HeadingFlow old) =>
+      old.nameWidth != nameWidth || old.first != first || old.fromMemories != fromMemories;
 }
 
-/// The flow line down the right side of a group of photos.
+/// The flow line down the right side of a group of photos. Where the line
+/// ended at a day's name above, it comes in softly ([fadeIn]).
 class RiverSide extends CustomPainter {
-  RiverSide({required this.last, this.seed = 0});
-  final bool last;
+  RiverSide({required this.last, this.fadeIn = false, this.seed = 0});
+  final bool last, fadeIn;
   final int seed;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final x = size.width - Obsidian.river, h = size.height;
+    final xr = size.width - Obsidian.river, h = size.height;
     final s = seed.isEven ? 1.0 : -1.0;
     final p = Path()
-      ..moveTo(x, 0)
-      ..cubicTo(x + 6 * s, h * 0.33, x - 6 * s, h * 0.66, x, h);
-    paintFlow(canvas, p, Offset.zero & size, fadeEnd: last);
+      ..moveTo(xr, 0)
+      ..cubicTo(xr + 3 * s, h * 0.35, xr - 7 * s, h * 0.7, xr - 4, h);
+    paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
   }
 
   @override
-  bool shouldRepaint(RiverSide old) => old.last != last || old.seed != seed;
+  bool shouldRepaint(RiverSide old) => old.last != last || old.seed != seed || old.fadeIn != fadeIn;
 }
 
 // ---------------------------------------------------------------- icons

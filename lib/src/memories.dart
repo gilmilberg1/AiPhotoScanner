@@ -86,71 +86,39 @@ class MemoriesStrip extends StatelessWidget {
       );
     }
     if (items.isEmpty) return const SizedBox.shrink();
-    // Two, as in the design: the person big on the right, the year smaller
-    // on the left and a little lower, the two pebbles just touching.
+    // Two, placed and shaped as in gil's design (measured on a phone 360
+    // wide): the person big on the right, the year smaller on the left.
     if (items.length > 2) items.removeRange(2, items.length);
-    final w = MediaQuery.sizeOf(context).width;
-    final big = (w * 0.53).clamp(150.0, 215.0), small = (w * 0.41).clamp(120.0, 170.0);
-    final height = big + 28;
+    final k = MediaQuery.sizeOf(context).width / 360;
     return SizedBox(
-      height: height,
+      height: height * k,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           const Positioned(left: -60, right: -60, top: -90, bottom: -90, child: Ambience(radius: 0.5)),
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _MemoryFlow(hasSmall: items.length > 1, small: small),
-            ),
-          ),
           if (items.length > 1)
             Positioned(
-              left: w * 0.055,
-              top: 8 + big - small + 2,
-              width: small,
-              height: small,
-              child: _MemoryBlob(item: items[1], pebble: Pebble.secondary, big: false),
+              left: 19.4 * k,
+              top: 54.1 * k,
+              width: 143.2 * k,
+              height: 146.8 * k,
+              child: _MemoryBlob(item: items[1], pebble: Pebble.tracedSecondary, big: false),
             ),
           Positioned(
-            right: w * 0.06,
-            top: 8,
-            width: big,
-            height: big,
-            child: _MemoryBlob(item: items[0], pebble: Pebble.hero, big: true),
+            left: 144.7 * k,
+            top: 5.2 * k,
+            width: 196.1 * k,
+            height: 194.5 * k,
+            child: _MemoryBlob(item: items[0], pebble: Pebble.tracedHero, big: true),
           ),
         ],
       ),
     );
   }
+
+  /// The strip's height on a phone 360 wide.
+  static const height = 207.0;
 }
-
-/// The start of the flow line: from under the memories, down toward the
-/// first day.
-class _MemoryFlow extends CustomPainter {
-  _MemoryFlow({required this.hasSmall, required this.small});
-  final bool hasSmall;
-  final double small;
-
-  /// Where the line leaves the bottom, as a fraction of the width.
-  static const exitX = 0.42;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final sx = hasSmall ? w * 0.055 + small * 0.72 : w * 0.3;
-    final sy = h - 24;
-    final p = Path()
-      ..moveTo(sx, sy)
-      ..cubicTo(sx + 6, sy + 10, w * exitX - 12, h - 12, w * exitX, h);
-    paintFlow(canvas, p, Rect.fromLTRB(sx, sy, w * exitX, h), fadeStart: true);
-  }
-
-  @override
-  bool shouldRepaint(_MemoryFlow old) => old.hasSmall != hasSmall || old.small != small;
-}
-
-/// Where the flow line leaves the memories, for the first day to pick it up.
-const memoryFlowExit = _MemoryFlow.exitX;
 
 class _Memory {
   const _Memory({required this.cover, required this.title, required this.onTap, this.focus, this.pill});
@@ -178,7 +146,7 @@ class _MemoryBlob extends StatelessWidget {
     child: Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 22 : 18),
+        padding: EdgeInsets.fromLTRB(14, 0, 14, big ? 27 : 23),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -188,7 +156,7 @@ class _MemoryBlob extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: 'Heebo',
-                fontSize: big ? 22 : 11.5,
+                fontSize: big ? 22 : 9.5,
                 fontWeight: big ? FontWeight.w800 : FontWeight.w500,
                 color: Obsidian.text,
                 height: 1.15,
@@ -198,7 +166,7 @@ class _MemoryBlob extends StatelessWidget {
             if (item.pill != null) ...[
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: const Color(0xD9E4DAF3),
                   borderRadius: BorderRadius.circular(20),
@@ -208,7 +176,7 @@ class _MemoryBlob extends StatelessWidget {
                   item.pill!,
                   style: const TextStyle(
                     fontFamily: 'Heebo',
-                    fontSize: 10.5,
+                    fontSize: 9,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF231A33),
                   ),

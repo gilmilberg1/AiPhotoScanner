@@ -104,7 +104,7 @@ class _PhotosTabState extends State<PhotosTab> {
                   child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
                 ),
               if (gridColumns(context) <= 4)
-                ...dayCollage(context, ids, m.galleryDates, flowFrom: m.selecting ? null : memoryFlowExit)
+                ...dayCollage(context, ids, m.galleryDates, fromMemories: !m.selecting && m.memories.isNotEmpty)
               else
                 ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),
               bottomSpace,
@@ -320,20 +320,56 @@ class ScanBanner extends StatelessWidget {
 /// Opens the search tab from anywhere with [text].
 void searchFromAnywhere(BuildContext context, String text) => AppShellState.of(context)?.searchFor(text);
 
+// The header as measured from gil's design, in dp on a phone 360 wide
+// (x is scaled to the screen; y is from the top of the header).
+const _wavePts = [
+  (33.5, 45.8),
+  (62.8, 56.3),
+  (90.7, 60.5),
+  (111.6, 59.8),
+  (132.6, 56.3),
+  (153.5, 51.4),
+  (181.4, 43.7),
+  (209.3, 34.0),
+  (237.2, 30.5),
+  (258.1, 31.9),
+];
+
+/// Where the dots sit across: now, today, this month, years.
+const _nodeX = [33.5, 73.3, 117.9, 161.9];
+
 /// The lavender ribbon under the title: low on the left at "now", a gentle
 /// dip, then rising to the title on the right.
-Path _wave(double w) => Path()
-  ..moveTo(w * 0.07, 47)
-  ..cubicTo(w * 0.2, 63, w * 0.36, 63, w * 0.49, 53)
-  ..cubicTo(w * 0.59, 45, w * 0.66, 33, w * 0.76, 30);
+Path _wave(double w) {
+  final k = w / 360;
+  final pts = [for (final (x, y) in _wavePts) Offset(x * k, y)];
+  final p = Path()..moveTo(pts[0].dx, pts[0].dy);
+  for (var i = 0; i < pts.length - 1; i++) {
+    final p0 = pts[i == 0 ? 0 : i - 1], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+    final c1 = p1 + (p2 - p0) / 6, c2 = p2 - (p3 - p1) / 6;
+    p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  return p;
+}
 
-/// The dots on the ribbon (now, today, this month, years), evenly spaced
-/// along it.
+/// The dots on the ribbon, where it crosses each dot's place across.
 List<Offset> _nodes(double w) {
   final m = _wave(w).computeMetrics().first;
-  return [
-    for (final f in const [0.0, 0.2, 0.37, 0.54]) m.getTangentForOffset(m.length * f)!.position,
-  ];
+  final k = w / 360;
+  final out = <Offset>[];
+  for (final x in _nodeX) {
+    var lo = 0.0, hi = m.length;
+    for (var i = 0; i < 30; i++) {
+      final mid = (lo + hi) / 2;
+      if (m.getTangentForOffset(mid)!.position.dx < x * k) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    out.add(m.getTangentForOffset(lo)!.position);
+  }
+  return out;
 }
 
 /// The top of the photos tab: the title with a glowing lavender ribbon under
@@ -355,9 +391,9 @@ class _Header extends StatelessWidget {
       _ => 1,
     };
     return SizedBox(
-      height: top + 88,
+      height: top + 74,
       child: Padding(
-        padding: EdgeInsets.only(top: top + 6),
+        padding: EdgeInsets.only(top: top),
         child: LayoutBuilder(
           builder: (context, box) {
             final w = box.maxWidth;
@@ -368,13 +404,13 @@ class _Header extends StatelessWidget {
               return Positioned(
                 left: c.dx - 34,
                 width: 68,
-                top: above ? c.dy - 27 : c.dy + 8,
+                top: above ? c.dy - 23 : c.dy + 8.5,
                 child: Text(
                   text,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Heebo',
-                    fontSize: 11.5,
+                    fontSize: 12.5,
                     fontWeight: on ? FontWeight.w600 : FontWeight.w400,
                     color: on ? Obsidian.text : Obsidian.muted,
                   ),
@@ -403,13 +439,14 @@ class _Header extends StatelessWidget {
                     child: CustomPaint(painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
                   const Positioned(
-                    right: 22,
-                    top: 6,
+                    right: 21.7,
+                    top: 17,
                     child: Text(
                       'תמונות',
                       style: TextStyle(
                         fontFamily: 'Heebo',
-                        fontSize: 28,
+                        fontSize: 26,
+                        height: 1.15,
                         fontWeight: FontWeight.w800,
                         color: Obsidian.text,
                         letterSpacing: 0.2,
@@ -427,7 +464,7 @@ class _Header extends StatelessWidget {
                     tap(2, () => onLevel(1)),
                     tap(3, () => onLevel(0)),
                   ],
-                  const Positioned(right: 2, top: 50, child: Opacity(opacity: 0.35, child: _Menu())),
+                  const Positioned(right: 2, top: 40, child: Opacity(opacity: 0.35, child: _Menu())),
                 ],
               ),
             );
@@ -447,7 +484,7 @@ class _TimeLine extends CustomPainter {
     final w = size.width;
     final p = _wave(w);
     final nodes = _nodes(w);
-    final r = Rect.fromLTRB(w * 0.07, 0, w * 0.76, size.height);
+    final r = Rect.fromLTRB(w * 0.093, 0, w * 0.717, size.height);
     // The glow layer: blurred, wide, at 60%, fading out to the left.
     canvas.drawPath(
       p,
@@ -483,7 +520,7 @@ class _TimeLine extends CustomPainter {
         ).createShader(r),
     );
     // Where the ribbon meets the title, the light opens up, soft and wide.
-    final end = Offset(w * 0.76, 30);
+    final end = Offset(w * 0.69, 31);
     final flare = Rect.fromCenter(center: end.translate(-10, 2), width: w * 0.34, height: 26);
     canvas.save();
     canvas.translate(end.dx, end.dy);

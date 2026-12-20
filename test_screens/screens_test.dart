@@ -53,7 +53,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   await tester.runAsync(loadFonts);
-  tester.view.physicalSize = const Size(720, 1600);
+  // For comparing with gil's design: the design's screen is 360 by 816.
+  tester.view.physicalSize = mockup ? const Size(720, 1632) : const Size(720, 1600);
   tester.view.devicePixelRatio = 2;
   tester.view.padding = const FakeViewPadding(top: 80);
   addTearDown(tester.view.reset);

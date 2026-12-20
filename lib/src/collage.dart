@@ -11,12 +11,13 @@ import 'grid.dart';
 import 'model.dart';
 import 'obsidian.dart';
 
-/// Where one photo goes in a group: left, top, width, height (fractions of
-/// the width), its turn, and where its caption goes (if any).
+/// Where one photo goes in a group, in dp on a phone 360 wide (scaled to the
+/// screen): left, top, width, height, its turn, and where its caption goes
+/// (its right edge and top), if it has one.
 class _Spot {
-  const _Spot(this.x, this.y, this.w, this.h, this.turn, {this.caption});
+  const _Spot(this.x, this.y, this.w, this.h, this.turn, {this.captionRight, this.captionTop});
   final double x, y, w, h, turn;
-  final Offset? caption;
+  final double? captionRight, captionTop;
 }
 
 class _Template {
@@ -25,24 +26,24 @@ class _Template {
   final List<_Spot> spots;
 }
 
-// Sizes follow gil's design: a big photo with two small ones over its
+// Measured from gil's design: a big photo with two small ones over its
 // corner, then a big one with three around it and captions beside them.
-const _three = _Template(0.56, [
-  _Spot(0.03, 0.02, 0.66, 0.44, -0.008),
-  _Spot(0.64, 0.05, 0.32, 0.23, 0.05),
-  _Spot(0.56, 0.32, 0.28, 0.18, -0.045),
+const _three = _Template(150.8, [
+  _Spot(23.7, 2.8, 207.9, 139.5, 0),
+  _Spot(217.3, 22.6, 92.8, 66.3, 0.055),
+  _Spot(196.8, 96.3, 82.3, 57.2, -0.035),
 ]);
-const _four = _Template(0.62, [
-  _Spot(0.03, 0.02, 0.47, 0.32, -0.006),
-  _Spot(0.75, 0.075, 0.23, 0.195, 0.035, caption: Offset(0.68, 0.29)),
-  _Spot(0.535, 0.16, 0.235, 0.3, -0.025, caption: Offset(0.47, 0.04)),
-  _Spot(0.25, 0.375, 0.26, 0.17, 0.012, caption: Offset(0.02, 0.38)),
+const _four = _Template(182, [
+  _Spot(23.7, 2, 150, 100.5, 0),
+  _Spot(252.6, 19.5, 83.7, 60.7, 0, captionRight: 310.5, captionTop: 87.2),
+  _Spot(183.5, 45.3, 75.4, 94.9, 0, captionRight: 226.1, captionTop: 14.6),
+  _Spot(90.7, 113, 83, 56, 0, captionRight: 80.2, captionTop: 111.6),
 ]);
-const _two = _Template(0.46, [
-  _Spot(0.03, 0.02, 0.56, 0.37, -0.012),
-  _Spot(0.63, 0.1, 0.32, 0.23, 0.035, caption: Offset(0.6, 0.36)),
+const _two = _Template(138, [
+  _Spot(23.7, 2.8, 180, 120, -0.01),
+  _Spot(218, 26, 100, 72, 0.045, captionRight: 318, captionTop: 104),
 ]);
-const _one = _Template(0.44, [_Spot(0.03, 0.02, 0.62, 0.4, -0.012, caption: Offset(0.7, 0.05))]);
+const _one = _Template(130, [_Spot(23.7, 2.8, 190, 122, 0, captionRight: 300, captionTop: 12)]);
 
 /// The groups a day's photos are cut into.
 List<(int, _Template)> _groups(int n) {
@@ -50,22 +51,24 @@ List<(int, _Template)> _groups(int n) {
   var i = 0, k = 0;
   while (i < n) {
     final left = n - i;
-    final t = left == 1
-        ? _one
-        : left == 2
-        ? _two
-        : (left == 5 || k.isEven ? _three : _four);
-    final take = math.min(t.spots.length, left);
+    final t = switch (left) {
+      1 => _one,
+      2 => _two,
+      3 => _three,
+      4 => _four,
+      5 => _three,
+      _ => k.isEven ? _three : _four,
+    };
     out.add((i, t));
-    i += take;
+    i += math.min(t.spots.length, left);
     k++;
   }
   return out;
 }
 
-/// Slivers for [ids] by day ([dates] in the same order, milliseconds). The
-/// flow line comes in at [flowFrom] (a fraction of the width) from above.
-List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {double? flowFrom}) {
+/// Slivers for [ids] by day ([dates] in the same order, milliseconds). With
+/// [fromMemories] the flow line comes down from the memories above.
+List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {bool fromMemories = false}) {
   if (ids.isEmpty || dates.length != ids.length) return const [];
   final now = DateTime.now();
   final out = <Widget>[];
@@ -81,7 +84,7 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {d
     }
     out.add(
       SliverToBoxAdapter(
-        child: FlowDayHeading(shortDayLabel(d, now), first: start == 0, fromX: flowFrom),
+        child: FlowDayHeading(shortDayLabel(d, now), first: start == 0, fromMemories: fromMemories),
       ),
     );
     final from = start;
@@ -97,6 +100,7 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {d
           template: groups[g].$2,
           names: names,
           last: end == ids.length && g == groups.length - 1,
+          fadeIn: from != 0 && g == 0,
           seed: g,
         ),
       ),
@@ -133,108 +137,92 @@ class _Block extends StatelessWidget {
     required this.template,
     required this.names,
     required this.last,
+    required this.fadeIn,
     required this.seed,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
-  final bool last;
+  final bool last, fadeIn;
   final int seed;
+
+  static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 11, color: Obsidian.muted, height: 1.35);
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: RiverSide(last: last, seed: seed),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 2, 32, 0),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final w = box.maxWidth;
-            final n = math.min(template.spots.length, to - from);
-            final children = <Widget>[];
-            final captions = <Widget>[];
-            for (var k = 0; k < n; k++) {
-              final s = template.spots[k];
-              final index = from + k;
-              children.add(
+      painter: RiverSide(last: last, fadeIn: fadeIn, seed: seed),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          final k = w / 360;
+          final n = math.min(template.spots.length, to - from);
+          final children = <Widget>[];
+          final captions = <Widget>[];
+          for (var i = 0; i < n; i++) {
+            final s = template.spots[i];
+            final index = from + i;
+            children.add(
+              Positioned(
+                left: s.x * k,
+                top: s.y * k,
+                width: s.w * k,
+                height: s.h * k,
+                child: Transform.rotate(
+                  angle: s.turn,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(9),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0xCC000000), blurRadius: 16, offset: Offset(0, 7)),
+                        BoxShadow(color: Color(0x1AA890D8), blurRadius: 14),
+                      ],
+                    ),
+                    foregroundDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(color: const Color(0x1FF4F1EC), width: 0.6),
+                    ),
+                    child: PhotoTile(ids: ids, index: index, radius: 9, sharp: s.w > 160),
+                  ),
+                ),
+              ),
+            );
+            final right = s.captionRight;
+            if (right != null) {
+              final t = DateTime.fromMillisecondsSinceEpoch(dates[index]);
+              final who = names[ids[index]];
+              captions.add(
                 Positioned(
-                  left: s.x * w,
-                  top: s.y * w,
-                  width: s.w * w,
-                  height: s.h * w,
-                  child: Transform.rotate(
-                    angle: s.turn,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(11),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0xCC000000), blurRadius: 18, offset: Offset(0, 8)),
-                          BoxShadow(color: Color(0x1FA890D8), blurRadius: 16),
-                        ],
-                      ),
-                      foregroundDecoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: const Color(0x26F4F1EC), width: 0.6),
-                      ),
-                      child: PhotoTile(ids: ids, index: index, radius: 11, sharp: s.w > 0.45),
+                  right: w - right * k,
+                  top: s.captionTop! * k,
+                  width: 84 * k,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${t.hour}:${t.minute.toString().padLeft(2, '0')}',
+                          textDirection: TextDirection.ltr,
+                          style: _caption,
+                        ),
+                        if (who != null) Text(who, maxLines: 2, overflow: TextOverflow.ellipsis, style: _caption),
+                      ],
                     ),
                   ),
                 ),
               );
-              final c = s.caption;
-              if (c != null) {
-                final t = DateTime.fromMillisecondsSinceEpoch(dates[index]);
-                final who = names[ids[index]];
-                captions.add(
-                  Positioned(
-                    left: c.dx * w,
-                    top: c.dy * w,
-                    width: 0.2 * w,
-                    child: Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${t.hour}:${t.minute.toString().padLeft(2, '0')}',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              fontFamily: 'Heebo',
-                              fontSize: 11.5,
-                              color: Obsidian.muted,
-                              height: 1.3,
-                            ),
-                          ),
-                          if (who != null)
-                            Text(
-                              who,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Heebo',
-                                fontSize: 11.5,
-                                color: Obsidian.muted,
-                                height: 1.3,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
             }
-            final h = template.height * w;
-            return SizedBox(
-              height: h,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Stack(clipBehavior: Clip.none, children: [...captions, ...children]),
-              ),
-            );
-          },
-        ),
+          }
+          return SizedBox(
+            height: template.height * k,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Stack(clipBehavior: Clip.none, children: [...captions, ...children]),
+            ),
+          );
+        },
       ),
     );
   }
