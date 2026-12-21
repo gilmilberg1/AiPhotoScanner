@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'cleanup_logic.dart';
+import 'cloud_translate.dart';
 import 'native.dart';
 import 'people.dart';
 import 'search.dart';
@@ -515,7 +516,7 @@ class AppModel extends ChangeNotifier {
       var tokens = <Int32List>[];
       var shown = '';
       if (ww.rest.isNotEmpty) {
-        final built = await buildQuery(ww.rest, Native.translate);
+        final built = await _queryFor(ww.rest, q, seq);
         final tok = await _loadTokenizer();
         tokens = [for (final p in promptsFor(built)) tok.tokens(p)];
         shown = built.shown;
@@ -551,8 +552,8 @@ class AppModel extends ChangeNotifier {
     } on TranslatorNotReady {
       if (seq != _seq) return;
       message =
-          'חבילת התרגום לעברית עדיין יורדת (פעם אחת, צריך אינטרנט). '
-          'בינתיים אפשר לחפש באנגלית או במילים מהמילון, כמו "פרלינים" או "ים".';
+          'לא הכרתי את המילים האלה, ובלי אינטרנט אפשר לחפש רק במילים מהמילון שבטלפון, '
+          'כמו "ים", "עוגה" או "קלפים". אפשר גם לחפש באנגלית.';
     } catch (e) {
       if (seq != _seq) return;
       message = 'החיפוש נכשל: $e';
@@ -562,6 +563,41 @@ class AppModel extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// The English for [words]. Known on the phone (dictionary or kept
+  /// translations): at once. Otherwise, when the dictionary knows some of the
+  /// words, searches with those now and asks the server in the background,
+  /// searching again when its better translation comes; when it knows none,
+  /// waits for the server.
+  Future<Query> _queryFor(String words, String q, int seq) async {
+    if (!needsTranslation(words)) return buildQuery(words, CloudTranslate.onPhone);
+    try {
+      await CloudTranslate.onPhone(words);
+      return await buildQuery(words, CloudTranslate.onPhone);
+    } on NotOnPhone {
+      // not kept yet
+    }
+    Query? now;
+    try {
+      now = await buildQuery(words, CloudTranslate.onPhone);
+    } on TranslatorNotReady {
+      now = null;
+    }
+    if (now == null || now.phrases.isEmpty) {
+      return buildQuery(words, CloudTranslate.translate, word: CloudTranslate.onPhone);
+    }
+    if (CloudTranslate.endpoint.isNotEmpty) {
+      unawaited(() async {
+        try {
+          await CloudTranslate.translate(words);
+        } catch (_) {
+          return;
+        }
+        if (seq == _seq && query == q) await search(q, quiet: true);
+      }());
+    }
+    return now;
   }
 
   /// The words searched by picture now (without time, place or a name).
@@ -580,7 +616,8 @@ class AppModel extends ChangeNotifier {
     if (words.isEmpty) return;
     final tok = await _loadTokenizer();
     Future<List<Int32List>> tokensFor(String text) async => [
-      for (final p in promptsFor(await buildQuery(text, Native.translate))) tok.tokens(p),
+      for (final p in promptsFor(await buildQuery(text, CloudTranslate.translate, word: CloudTranslate.onPhone)))
+        tok.tokens(p),
     ];
     final qt = await tokensFor(words);
     final clean = label.trim();

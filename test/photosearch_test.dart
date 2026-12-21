@@ -97,6 +97,21 @@ void main() {
       expect(q.phrases, contains('Klafim next to a nozzle'));
       expect(q.phrases.last, 'playing cards');
     });
+    test('server asked once for the whole text; single words only from the phone', () async {
+      final asked = <String>[];
+      final q = await buildQuery(
+        'קלפים ליד זרבובית',
+        (t) async {
+          asked.add(t);
+          return 'playing cards next to a faucet';
+        },
+        word: (t) async => throw Exception('not kept'),
+      );
+      expect(asked, ['קלפים ליד זרבובית']);
+      expect(q.phrases, contains('playing cards next to a faucet'));
+      expect(needsTranslation('קלפים ליד זרבובית'), isTrue);
+      expect(needsTranslation('קלפים'), isFalse);
+    });
     test('nothing to search with', () async {
       expect(() => buildQuery('זרבובית', (_) async => throw Exception('offline')), throwsA(isA<TranslatorNotReady>()));
     });

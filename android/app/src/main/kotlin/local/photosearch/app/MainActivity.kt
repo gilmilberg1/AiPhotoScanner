@@ -60,7 +60,6 @@ class MainActivity : FlutterActivity() {
             }
             override fun onCancel(arguments: Any?) { Scanner.listener = null }
         })
-        Translator.prepare()
         try { Memories.schedule(applicationContext) } catch (_: Throwable) {}
         try { Learning.schedule(applicationContext) } catch (_: Throwable) {}
     }
@@ -188,8 +187,6 @@ class MainActivity : FlutterActivity() {
                 result.success(true)
             }
             "stopScan" -> { Scanner.requestStop(); result.success(true) }
-            "translatorReady" -> bg(result) { Translator.ready() }
-            "translate" -> bg(result) { Translator.translate(call.argument<String>("text") ?: "") }
             "searchText" -> bg(result, searchPool) {
                 @Suppress("UNCHECKED_CAST")
                 val prompts = call.argument<List<Any>>("tokens") ?: emptyList()

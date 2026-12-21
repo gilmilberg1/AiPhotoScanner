@@ -50,8 +50,10 @@ android {
         release {
             signingConfig = if (keyFile.exists()) signingConfigs.getByName("release")
                 else signingConfigs.getByName("debug")
-            isMinifyEnabled = false
+            // Removes Java code nothing uses (names are kept, see proguard-rules.pro).
+            isMinifyEnabled = true
             isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -81,7 +83,6 @@ flutter {
 
 dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
-    implementation("com.google.mlkit:translate:17.0.3")
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
     testImplementation("junit:junit:4.13.2")

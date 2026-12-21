@@ -13,14 +13,35 @@ class Query {
   String get shown => phrases.join(' · ');
 }
 
-/// [translate] turns Hebrew into English (the on-device translator). It may
-/// throw when the language pack is not downloaded yet.
-Future<Query> buildQuery(String text, Future<String> Function(String) translate) async {
+/// [translate] turns the whole Hebrew text into English (kept translations,
+/// then the server). [word] does the same for one unknown word, from what is
+/// kept on the phone only, so one search asks the server once at most. Both
+/// may throw when the words aren't known.
+Future<Query> buildQuery(
+  String text,
+  Future<String> Function(String) translate, {
+  Future<String> Function(String)? word,
+}) async {
   final q = text.trim();
   if (q.isEmpty) return const Query([]);
   if (!hasHebrew(q)) return Query([q]);
   final g = glossary(q);
   if (g.complete) return Query([g.english]);
+  return _withTranslation(q, g, translate, word);
+}
+
+/// Whether [text] needs a translation the dictionary can't give.
+bool needsTranslation(String text) {
+  final q = text.trim();
+  return q.isNotEmpty && hasHebrew(q) && !glossary(q).complete;
+}
+
+Future<Query> _withTranslation(
+  String q,
+  GlossaryMatch g,
+  Future<String> Function(String) translate,
+  Future<String> Function(String)? word,
+) async {
   String translated = '';
   try {
     translated = (await translate(q)).trim();
@@ -39,7 +60,7 @@ Future<Query> buildQuery(String text, Future<String> Function(String) translate)
       }
       String t = '';
       try {
-        t = (await translate(heb)).trim();
+        t = (await (word ?? translate)(heb)).trim();
       } catch (_) {}
       if (t.isNotEmpty && !hasHebrew(t)) words.add(t);
     }

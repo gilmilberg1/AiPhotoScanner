@@ -133,10 +133,6 @@ class Native {
   static Future<ScanState> scanState() async => ScanState.from(await _ch.invokeMethod<Map>('scanState') ?? const {});
   static Stream<ScanState> scanUpdates() => _scan.receiveBroadcastStream().map((e) => ScanState.from(e as Map));
 
-  static Future<bool> translatorReady() async => await _ch.invokeMethod<bool>('translatorReady') ?? false;
-  static Future<String> translate(String text) async =>
-      await _ch.invokeMethod<String>('translate', {'text': text}) ?? '';
-
   static Future<Ranked> searchText(List<Int32List> tokens, {Map<String, Object>? filter, String text = ''}) async =>
       _ranked(
         await _ch.invokeMethod('searchText', {

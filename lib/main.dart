@@ -28,9 +28,6 @@ Stream<LicenseEntry> _licenses() async* {
       yield LicenseEntryWithLineBreaks([e.key], text);
     } catch (_) {}
   }
-  yield const LicenseEntryWithLineBreaks([
-    'Google ML Kit Translation',
-  ], 'Used under the ML Kit Terms of Service: https://developers.google.com/ml-kit/terms');
 }
 
 class PhotoSearchApp extends StatelessWidget {

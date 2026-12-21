@@ -33,10 +33,10 @@ class AboutPage extends StatelessWidget {
             const ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.translate_rounded),
-              title: Text('תרגום: Google ML Kit'),
+              title: Text('תרגום: מילון בטלפון, ובינה כשיש אינטרנט'),
               subtitle: Text(
-                'חבילת עברית-אנגלית יורדת פעם אחת, ואז התרגום רץ בטלפון. '
-                'מילים כמו פרלינים, טראפלים ומארז מתנה מתורגמות ממילון מובנה.',
+                'מילים נפוצות מתורגמות ממילון שבטלפון, בלי אינטרנט. מילה שאינה במילון נשלחת לבדה '
+                'לשרת תרגום (Cloudflare Workers AI), והתרגום נשמר בטלפון. התמונות לא יוצאות מהטלפון.',
               ),
             ),
             const SizedBox(height: 8),
