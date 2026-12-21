@@ -521,6 +521,36 @@ class SearchTabState extends State<SearchTab> {
           ),
         ),
       ),
+      if (m.senses.isNotEmpty)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 48,
+            child: ListView(
+              key: const ValueKey('senses'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(Gap.l, 2, Gap.l, 6),
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: Gap.s, top: 10),
+                  child: Text('התכוונת ל:', style: t.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+                ),
+                for (final (label, english) in m.senses)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Gap.s),
+                    child: ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(label),
+                      selected: m.meaning == english,
+                      onSelected: (_) {
+                        m.chooseMeaning(english);
+                        _toTop();
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       if (refine.isNotEmpty || m.results.length >= 6)
         SliverToBoxAdapter(
           child: SizedBox(

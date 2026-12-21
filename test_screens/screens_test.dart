@@ -510,6 +510,16 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.enterText(find.byType(TextField).hitTestable(), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await shot('12-results');
+  await tester.enterText(find.byType(TextField).hitTestable(), 'עכבר');
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await settle(6);
+  await shot('12b-senses');
+  await tester.tap(find.text('עכבר מחשב').hitTestable().first);
+  await settle(6);
+  await shot('12c-sense-chosen');
+  await tester.enterText(find.byType(TextField).hitTestable(), 'ים');
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await settle(6);
   await tester.tap(find.text('לפי אירוע').hitTestable().first);
   await shot('13-events');
   await tester.tap(find.text('לפי אירוע').hitTestable().first);

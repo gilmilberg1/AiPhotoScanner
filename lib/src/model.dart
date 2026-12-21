@@ -11,6 +11,7 @@ import 'cloud_translate.dart';
 import 'native.dart';
 import 'people.dart';
 import 'search.dart';
+import 'senses.dart';
 import 'tokenizer.dart';
 import 'when_where.dart';
 
@@ -588,6 +589,8 @@ class AppModel extends ChangeNotifier {
   /// searching again when its better translation comes; when it knows none,
   /// waits for the server.
   Future<Query> _queryFor(String words, String q, int seq) async {
+    final chosen = _meanings[words.trim()];
+    if (chosen != null) return Query([chosen]);
     if (!needsTranslation(words)) return buildQuery(words, CloudTranslate.onPhone);
     try {
       await CloudTranslate.onPhone(words);
@@ -615,6 +618,27 @@ class AppModel extends ChangeNotifier {
       }());
     }
     return now;
+  }
+
+  /// The meaning the user chose for a word with several (see senses.dart),
+  /// by the words searched.
+  final _meanings = <String, String>{};
+
+  /// The meanings offered for what was searched now, and which is chosen.
+  List<Sense> get senses => mode == Mode.search ? sensesOf(searchWords) : const [];
+  String? get meaning => _meanings[searchWords.trim()];
+
+  /// Searches again with [english] as the meaning of the words, or with the
+  /// dictionary's meaning when [english] is null.
+  Future<void> chooseMeaning(String? english) async {
+    final w = searchWords.trim();
+    if (w.isEmpty) return;
+    if (english == null || _meanings[w] == english) {
+      _meanings.remove(w);
+    } else {
+      _meanings[w] = english;
+    }
+    await search(query);
   }
 
   /// The words searched by picture now (without time, place or a name).

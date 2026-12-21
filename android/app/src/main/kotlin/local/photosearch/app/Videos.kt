@@ -11,6 +11,8 @@ import android.os.Build
 import android.provider.MediaStore
 import java.io.File
 import kotlin.math.ceil
+import kotlin.math.ln
+import kotlin.math.sqrt
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -145,10 +147,18 @@ object Videos {
             if (!best.containsKey(v)) best[v] = Pair(r.scores[i], k)
             if (best.size >= limit) break
         }
-        val ids = best.keys.toLongArray()
+        // A video is judged by its best moment out of many; a photo has one
+        // chance. Each video gives back what that many tries win by luck alone,
+        // so it comes before a photo only when it really is the better match.
+        val fair = HashMap<Long, Float>()
+        for ((v, p) in best) {
+            val n = frameTimes(get(v)?.duration ?: 0).size
+            fair[v] = p.first - VideoFrames.handicap(n)
+        }
+        val ids = best.keys.sortedByDescending { fair[it]!! }.toLongArray()
         return Hits(
             ids,
-            FloatArray(ids.size) { best[ids[it]]!!.first },
+            FloatArray(ids.size) { fair[ids[it]]!! },
             LongArray(ids.size) { val v = get(ids[it]); val t = frameTimes(v?.duration ?: 0); t[min(best[ids[it]]!!.second, t.size - 1)] },
         )
     }
@@ -176,6 +186,11 @@ object VideoFrames {
 
     /** Marks a video as read (written after its frames). */
     const val DONE = 0xFFF
+
+    /** How much a video's best score over [frames] moments is lowered (see [Videos.rank]). */
+    const val LUCK = 0.012f
+
+    fun handicap(frames: Int): Float = if (frames <= 1) 0f else LUCK * sqrt(2f * ln(frames.toFloat()))
 
     /** Where to look in a video of [durationMs]: about every 3 seconds, at most [MAX_FRAMES]. */
     fun times(durationMs: Long): LongArray {
