@@ -125,15 +125,21 @@ void main() {
     FamilyMap scene(Set<String> open) =>
         FamilyMap(f, ['a', 'b', 'c', 'd', 'e'], 'a', open, false, const Size(360, 500));
     final m = scene({});
-    expect(m.points.containsKey('e'), isFalse);
-    expect(scene({'d'}).points.containsKey('e'), isTrue);
+    expect(m.points.keys, unorderedEquals(['a', 'b', 'c']));
+    expect(m.branches, contains('a'));
+    expect(scene({'a'}).points.containsKey('d'), isTrue);
+    expect(scene({'a'}).points.containsKey('e'), isFalse);
+    expect(scene({'a', 'd'}).points.containsKey('e'), isTrue);
     final middle = (m.points['a']! + m.points['b']!) / 2;
     expect(m.hearts[middle], rose);
     expect(m.hit(middle), [('a', 'b')]);
     final fork = m.hearts.keys.singleWhere((p) => m.hearts[p] == violet);
     expect(fork.dx, middle.dx);
     expect(m.hit(fork), unorderedEquals([('a', 'c'), ('b', 'c')]));
-    expect(m.sizes['c']!, greaterThan(m.sizes['d']!));
+    expect(m.sizes['c']!, greaterThan(scene({'a'}).sizes['d']!));
+    // No partner or children: folded shows parents and siblings.
+    final single = FamilyMap(f, ['a', 'b', 'c', 'd', 'e'], 'c', {}, false, const Size(360, 500));
+    expect(single.points.keys, unorderedEquals(['c', 'a', 'b']));
   });
   test('reciprocal relations, generation constraints and persistence', () {
     for (final k in Kin.values) {

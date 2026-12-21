@@ -431,7 +431,12 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (mockup) {
     await tester.tap(find.text('משפחה').hitTestable().first);
     await shot('09-family');
-    await tester.tap(find.byTooltip('ענף שיינא חיה').hitTestable().first);
+    {
+      final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
+      final folded = (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
+      expect(folded.points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
+    }
+    await tester.tap(find.text('כולם').hitTestable().first);
     await settle(8);
     await shot('09-family-cousin');
     {
@@ -453,7 +458,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
       expect(map().points['demo8']!.dx, lessThan(map().points['p2']!.dx));
       await shot('09-family-dragged');
     }
-    await tester.tap(find.byTooltip('ענף שיינא חיה').hitTestable().first);
+    await tester.tap(find.text('קיפול').hitTestable().first);
     await settle(8);
     await tester.tap(find.byKey(const ValueKey('nasi-wave')));
     await tester.pump();
@@ -462,7 +467,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
     FamilyMap currentMap() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
     final overview = currentMap().points.keys.toSet();
-    expect(overview, containsAll(['demo4', 'demo6']));
+    expect(overview, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
     await tester.tap(find.text('מיטל').hitTestable().first);
     await shot('09-self-focus');
     expect(currentMap().points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));

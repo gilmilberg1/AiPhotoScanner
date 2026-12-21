@@ -44,19 +44,16 @@ class FamilyMap {
     final known = ids.toSet();
     final f = Family(ties: family.ties.where((t) => known.contains(t.from) && known.contains(t.to)).toList());
     relatives = root == null ? {} : f.relatives(root!);
-    // The overview is already rooted at me. An explicit tap drills down
-    // to my household. Keep the wider view if I have no partner or children.
-    final household =
-        focusSelf &&
-        root != null &&
-        root == family.me &&
-        relatives.values.any((k) => k == Kin.partner || k == Kin.child);
+    // Folded, the tree shows the nuclear family of the person in the middle:
+    // partner and children when there are any, otherwise parents and
+    // siblings. "כולם" and the branch buttons open the rest.
+    final household = relatives.values.any((k) => k == Kin.partner || k == Kin.child);
     final core = <String>{
       ?root,
       for (final e in relatives.entries)
         if (household
             ? e.value == Kin.partner || e.value == Kin.child
-            : ![Kin.grandparent, Kin.grandchild, Kin.aunt, Kin.niece].contains(e.value))
+            : e.value == Kin.parent || e.value == Kin.sibling)
           e.key,
     };
     final visible = {...core};
