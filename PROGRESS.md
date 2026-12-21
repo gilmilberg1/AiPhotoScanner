@@ -1,3 +1,11 @@
+Gold 04 • 53 tests passed, analyzer clean. Checked 210 Flutter frames with synthetic data. Pending physical Redmi smoothness and reduced-motion checks. Claude handles merge and signing.
+
+Gold 03 • Reviewed real Flutter frames. Check value at five seconds and completion status on next tick. Correct an offscreen thumbnail target in screenshot tests.
+
+Gold 02 • Implemented four traveling pulses, soft fade, timed reduced-motion mode and no idle ticker. Next check screen and 4999/5000 ms boundary.
+
+Gold 01 • Inspected release 1.8.38. Remove focus from painter and automatic drift. Next implement portrait-only wave.
+
 Self 03 • 53 tests passed including synthetic self-focus and return, analyzer clean. 09-self-focus captured during previous portrait wave. Pending physical Redmi confirmation.
 
 Self 02 • Implemented household focus and explicit return. Added screen checks for partner → self, repeated taps and return. Next run regression tests.

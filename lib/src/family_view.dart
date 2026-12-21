@@ -387,7 +387,6 @@ class _FamilyViewState extends State<FamilyView> {
                   person: leader,
                   map: map,
                   camera: camera,
-                  focus: focus,
                   height: header,
                   album: () => widget.open(leader),
                   actions: () => actions(leader),
