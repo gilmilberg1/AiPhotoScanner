@@ -38,7 +38,7 @@ Future<void> shortcuts(BuildContext context, String title, List<ShortcutItem> it
   if (context.mounted && picked != null) items[picked].$3();
 }
 
-void openAlbum(BuildContext c, String name, Iterable<int> ids) {
+void openAlbum(BuildContext c, String name, Iterable<int> ids, {String? album, bool preview = false}) {
   final list = ids.toList();
   list.sort(
     (a, b) => (model.dateOf(b)?.millisecondsSinceEpoch ?? 0).compareTo(model.dateOf(a)?.millisecondsSinceEpoch ?? 0),
@@ -46,37 +46,121 @@ void openAlbum(BuildContext c, String name, Iterable<int> ids) {
   Navigator.push(
     c,
     MaterialPageRoute<void>(
-      builder: (_) => AlbumPage(title: name, ids: list),
+      builder: (_) => AlbumPage(title: name, ids: list, album: album, preview: preview),
     ),
   );
 }
 
-void collections(BuildContext c) => shortcuts(c, 'האלבומים שלי', [
-  (Icons.favorite_outline, 'מועדפים · ${model.favorites.length}', () => openAlbum(c, 'מועדפים', model.favorites)),
-  for (final e in model.albums.entries)
-    (Icons.photo_album_outlined, '${e.key} · ${e.value.length}', () => openAlbum(c, e.key, e.value)),
-]);
-Future<void> addAlbum(BuildContext c, List<int> ids) async {
-  void add(String name) {
-    final album = model.albums.putIfAbsent(name, () => {});
-    final added = ids.toSet().difference(album);
-    album.addAll(added);
-    model.saveCollections();
-    toast(
-      c,
-      'נוספו ${added.length} ל־$name',
-      action: SnackBarAction(
-        label: 'ביטול',
-        onPressed: () {
-          album.removeAll(added);
-          if (album.isEmpty) model.albums.remove(name);
-          model.saveCollections();
-        },
-      ),
-    );
-  }
+void removeFromAlbum(BuildContext c, String name, List<int> ids) {
+  final album = model.albums[name];
+  if (album == null) return;
+  final removed = album.intersection(ids.toSet());
+  album.removeAll(removed);
+  model.endSelecting();
+  model.saveCollections();
+  toast(
+    c,
+    'הוסרו מהאלבום בלבד',
+    action: SnackBarAction(
+      label: 'ביטול',
+      onPressed: () {
+        album.addAll(removed);
+        model.saveCollections();
+      },
+    ),
+  );
+}
 
+Future<void> collections(BuildContext c) async {
+  await showModalBottomSheet<void>(
+    context: c,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: ListenableBuilder(
+        listenable: model,
+        builder: (_, _) => ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('האלבומים שלי'), subtitle: Text('החליקו על אלבום לשינוי שם או להסרה')),
+            ListTile(
+              leading: const Icon(Icons.favorite_outline),
+              title: Text('מועדפים · ${model.favorites.length}'),
+              onTap: () {
+                Navigator.pop(sheet);
+                openAlbum(c, 'מועדפים', model.favorites);
+              },
+            ),
+            for (final e in model.albums.entries.toList().reversed)
+              Dismissible(
+                key: ValueKey(e.key),
+                background: const Align(alignment: Alignment.centerRight, child: Icon(Icons.edit)),
+                secondaryBackground: const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Icon(Icons.folder_delete_outlined),
+                ),
+                confirmDismiss: (direction) async {
+                  if (direction == DismissDirection.endToStart) return true;
+                  var value = e.key;
+                  final name = await showDialog<String>(
+                    context: sheet,
+                    builder: (d) => AlertDialog(
+                      title: const Text('שינוי שם'),
+                      content: TextFormField(
+                        initialValue: value,
+                        autofocus: true,
+                        onChanged: (v) => value = v.trim(),
+                        onFieldSubmitted: (v) => Navigator.pop(d, v.trim()),
+                      ),
+                      actions: [TextButton(onPressed: () => Navigator.pop(d, value), child: const Text('שמירה'))],
+                    ),
+                  );
+                  if (name != null && name.isNotEmpty && name != e.key && sheet.mounted) {
+                    if (model.albums.containsKey(name)) {
+                      toast(c, 'השם כבר קיים');
+                      return false;
+                    }
+                    model.albums.remove(e.key);
+                    model.albums[name] = e.value;
+                    model.saveCollections();
+                  }
+                  return false;
+                },
+                onDismissed: (_) {
+                  model.albums.remove(e.key);
+                  model.saveCollections();
+                  Navigator.pop(sheet);
+                  toast(
+                    c,
+                    'האלבום הוסר. התמונות נשמרו',
+                    action: SnackBarAction(
+                      label: 'ביטול',
+                      onPressed: () {
+                        model.albums.putIfAbsent(e.key, () => {}).addAll(e.value);
+                        model.saveCollections();
+                      },
+                    ),
+                  );
+                },
+                child: ListTile(
+                  leading: const Icon(Icons.photo_album_outlined),
+                  title: Text('${e.key} · ${e.value.length}'),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    openAlbum(c, e.key, e.value, album: e.key);
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> addAlbum(BuildContext c, List<int> ids) async {
+  void add(String name) => saveToAlbum(c, ids, name);
   await shortcuts(c, 'הוספה לאלבום', [
+    for (final name in model.albums.keys.toList().reversed) (Icons.photo_album_outlined, name, () => add(name)),
     (
       Icons.folder_outlined,
       'אלבום חדש',
@@ -105,7 +189,6 @@ Future<void> addAlbum(BuildContext c, List<int> ids) async {
         if (name != null && c.mounted) add(name);
       },
     ),
-    for (final name in model.albums.keys) (Icons.photo_album_outlined, name, () => add(name)),
   ]);
 }
 
@@ -262,6 +345,26 @@ void gestureHelp(BuildContext c) {
             ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(detail)),
         ],
       ),
+    ),
+  );
+}
+
+void saveToAlbum(BuildContext c, List<int> ids, String name) {
+  final album = model.albums.remove(name) ?? <int>{};
+  model.albums[name] = album;
+  final added = ids.toSet().difference(album);
+  album.addAll(added);
+  model.saveCollections();
+  toast(
+    c,
+    'נוספו ${added.length} ל־$name',
+    action: SnackBarAction(
+      label: 'ביטול',
+      onPressed: () {
+        album.removeAll(added);
+        if (album.isEmpty) model.albums.remove(name);
+        model.saveCollections();
+      },
     ),
   );
 }

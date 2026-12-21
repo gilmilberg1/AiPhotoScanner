@@ -177,78 +177,6 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
     });
   }
 
-  Widget selectionDock() {
-    Widget tool(IconData icon, String label, String tip, VoidCallback tap, {Key? key}) => Expanded(
-      child: Tooltip(
-        message: tip,
-        child: InkWell(
-          key: key,
-          onTap: tap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon),
-                const SizedBox(height: 3),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final ids = model.selected.toList();
-    final favorite = model.favorites.containsAll(ids);
-    void more() {
-      if (ids.length == 1) {
-        model.endSelecting();
-        showPhotoActions(context, ids.single);
-        return;
-      }
-      shortcuts(context, 'נבחרו ${ids.length}', [
-        if (ids.length == 2) (Icons.compare, 'השוואה', () => compare(context, ids)),
-        if (tab == 1) (Icons.bookmark_border_rounded, 'שמירת התוצאות באלבום', () => addAlbum(context, model.results)),
-        (
-          Icons.delete_outline,
-          'מחיקה',
-          () async {
-            if ((await deletePhotos(context, ids)).isNotEmpty) model.endSelecting();
-          },
-        ),
-      ]);
-    }
-
-    return Material(
-      color: const Color(0xff211b34),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            if (ids.isEmpty)
-              const Padding(padding: EdgeInsets.all(16), child: Text('לבחירה מהירה לחצו וגררו על התמונות'))
-            else ...[
-              tool(Icons.share_outlined, 'שיתוף', 'שיתוף', () => sharePhotos(context, ids)),
-              tool(
-                favorite ? Icons.favorite : Icons.favorite_outline,
-                'מועדפים',
-                favorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים',
-                () => model.toggleFavorites(ids),
-              ),
-              tool(Icons.photo_album_outlined, 'אלבום', 'הוספה לאלבום', () => addAlbum(context, ids)),
-              if (model.people.people.isNotEmpty)
-                tool(Icons.how_to_reg_rounded, 'שיוך', 'לשייך לאדם', () async {
-                  if (await assignPhotos(context, ids)) model.endSelecting();
-                }, key: const ValueKey('assign-person')),
-              tool(Icons.more_horiz, 'עוד', 'עוד פעולות', more),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   void go(int i) {
     if (tab == 2 && i != 2) _people.currentState?.cancelChoice();
     if (tab == i) {
@@ -468,7 +396,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
             bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
                 : m.selecting
-                ? selectionDock()
+                ? SelectionDock(key: ValueKey(m.selected.length))
                 : GlassNavBar(key: const ValueKey('nav'), index: tab, position: _pos, onTap: go),
           ),
         );
@@ -830,6 +758,145 @@ class _NavItem extends StatelessWidget {
 
 /// The top bar while choosing photos, the same on every screen: how many,
 /// this screen's own action (like "not this"), share, delete and select all.
+class SelectionDock extends StatelessWidget {
+  const SelectionDock({super.key, this.transfer, this.remove, this.removeLabel, this.album});
+  final VoidCallback? transfer, remove;
+  final String? removeLabel, album;
+  @override
+  Widget build(BuildContext context) {
+    Widget tool(IconData icon, String label, String tip, VoidCallback tap, {Key? key, VoidCallback? hold}) => Expanded(
+      child: Tooltip(
+        message: tip,
+        child: InkWell(
+          key: key,
+          onTap: tap,
+          onLongPress: hold,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: icon == Icons.delete_outline ? const Color(0xffffa8ae) : null),
+                const SizedBox(height: 3),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final ids = model.selected.toList();
+    final favorite = model.favorites.containsAll(ids);
+
+    final person = transfer != null;
+    void share() => sharePhotos(context, ids);
+    void favoriteTap() => model.toggleFavorites(ids);
+    void save() => addAlbum(context, ids);
+    void similar() {
+      model.endSelecting();
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      model.findSimilar(ids.single);
+    }
+
+    void shareOptions() => shortcuts(context, 'שיתוף', [
+      (Icons.share_outlined, 'שיתוף דרך המכשיר', share),
+      if (ids.length == 1) (Icons.copy, 'העתקה', () => copyPhoto(context, ids.single)),
+      (Icons.photo_album_outlined, 'שמירה באלבום', save),
+    ]);
+    void more() => shortcuts(context, 'נבחרו ${count(ids.length)}', [
+      (Icons.photo_library_outlined, 'צפייה בבחירה', () => openAlbum(context, 'התמונות שנבחרו', ids, preview: true)),
+      if (person || ids.length == 2)
+        (Icons.favorite_outline, favorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים', favoriteTap),
+      if (person || ids.length == 1) (Icons.photo_album_outlined, 'הוספה לאלבום', save),
+      if (person && ids.length == 2) (Icons.compare, 'השוואה', () => compare(context, ids)),
+      if (ids.length == 1) ...[
+        (Icons.info_outline, 'פרטים', () => showInfo(context, ids.single)),
+        (Icons.copy, 'העתקה', () => copyPhoto(context, ids.single)),
+        (Icons.open_in_new, 'פתיחה בגלריה', () => openPhoto(context, ids.single)),
+        if (person) (Icons.auto_awesome_outlined, 'תמונות דומות', similar),
+      ],
+      if (album != null) (Icons.remove_circle_outline, 'הסרה מהאלבום', () => removeFromAlbum(context, album!, ids)),
+    ]);
+    return Material(
+      color: const Color(0xff211b34),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!person && model.albums.isNotEmpty)
+              ValueListenableBuilder(
+                valueListenable: DragSelect.dragging,
+                builder: (_, dragging, _) => !dragging
+                    ? const SizedBox.shrink()
+                    : SizedBox(
+                        height: 48,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final name in model.albums.keys.toList().reversed.take(5))
+                              PhotoDropZone(
+                                onDrop: (id) {
+                                  saveToAlbum(context, [...model.selected, if (!model.selected.contains(id)) id], name);
+                                  model.endSelecting();
+                                },
+                                builder: (_, over) => Container(
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  margin: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: over ? Colors.deepPurple : Colors.white12,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text('אל $name'),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+              ),
+            Row(
+              children: [
+                if (ids.isEmpty)
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('לבחירה מהירה לחצו וגררו על התמונות', textAlign: TextAlign.center),
+                    ),
+                  )
+                else ...[
+                  tool(Icons.delete_outline, 'מחיקה', 'מחיקה מהמכשיר', () => deletePhotos(context, ids)),
+                  if (person) ...[
+                    tool(Icons.drive_file_move_outline, 'העברה', 'העברה לאדם אחר', transfer!),
+                    tool(Icons.person_remove_outlined, 'לא שייך', removeLabel!, remove!),
+                  ],
+                  tool(Icons.share_outlined, 'שיתוף', 'שיתוף', share, hold: shareOptions),
+                  if (!person) ...[
+                    if (ids.length == 2)
+                      tool(Icons.compare, 'השוואה', 'השוואת תמונות', () => compare(context, ids))
+                    else
+                      tool(
+                        favorite ? Icons.favorite : Icons.favorite_outline,
+                        'מועדפים',
+                        favorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים',
+                        favoriteTap,
+                      ),
+                    if (ids.length == 1)
+                      tool(Icons.auto_awesome_outlined, 'דומות', 'חיפוש תמונות דומות', similar)
+                    else
+                      tool(Icons.photo_album_outlined, 'אלבום', 'הוספה לאלבום', save),
+                  ],
+                  tool(Icons.more_horiz, 'עוד', 'עוד פעולות', more),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class SelectionBar extends StatelessWidget {
   const SelectionBar({super.key, required this.ids});
   final List<int> ids;
@@ -850,74 +917,43 @@ class SelectionBar extends StatelessWidget {
       ),
       leading: IconButton(icon: const Icon(Icons.arrow_back_rounded), onPressed: m.endSelecting, tooltip: 'סיום'),
       titleSpacing: 0,
-      title: Text(n == 0 ? 'בחר' : 'נבחרו ${count(n)}', style: const TextStyle(fontSize: 18)),
+      title: InkWell(
+        onTap: n == 0 ? null : () => openAlbum(context, 'התמונות שנבחרו', m.selected, preview: true),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(n == 0 ? 'בחר' : 'נבחרו ${count(n)}', style: const TextStyle(fontSize: 18)),
+        ),
+      ),
       actions: [
         if (single != null && n == 1)
           IconButton(
             tooltip: single.label,
-            icon: Icon(single.icon, color: Aurora.lilac),
+            icon: Icon(single.icon),
             onPressed: () async {
               if (await single.run(context, m.selected.toList())) m.endSelecting();
             },
           ),
-        if (action != null && single != null && n == 1)
-          IconButton(
-            tooltip: action.label,
-            icon: Icon(action.icon, color: Aurora.lilac),
+        if (action != null && single == null && n > 0)
+          TextButton.icon(
+            icon: Icon(action.icon, size: 18),
+            label: Text(action.label),
             onPressed: () async {
               if (await action.run(context, m.selected.toList())) m.endSelecting();
             },
-          )
-        else if (action != null)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 2),
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: Aurora.lilac,
-                backgroundColor: const Color(0x22CDBDFF),
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              icon: Icon(action.icon, size: 18),
-              label: Text(action.label),
-              onPressed: n == 0
-                  ? null
-                  : () async {
-                      final picked = m.selected.toList();
-                      if (await action.run(context, picked)) m.endSelecting();
-                    },
-            ),
           ),
-        if (AppShellState.of(context) == null && n > 0)
+        if (n > 0 && m.people.people.isNotEmpty && single == null)
           IconButton(
-            tooltip: 'עוד פעולות',
-            icon: const Icon(Icons.more_horiz),
-            onPressed: () {
-              final picked = m.selected.toList();
-              shortcuts(context, 'נבחרו $n', [
-                (Icons.share_outlined, 'שיתוף', () => sharePhotos(context, picked)),
-                (Icons.favorite_outline, 'מועדפים', () => m.toggleFavorites(picked)),
-                (Icons.photo_album, 'הוספה לאלבום', () => addAlbum(context, picked)),
-                if (n == 2) (Icons.compare, 'השוואה', () => compare(context, picked)),
-                (
-                  Icons.delete_outline,
-                  'מחיקה',
-                  () async {
-                    if ((await deletePhotos(context, picked)).isNotEmpty) m.endSelecting();
-                  },
-                ),
-              ]);
+            key: const ValueKey('assign-person'),
+            tooltip: 'לשייך לאדם',
+            icon: const Icon(Icons.how_to_reg_rounded),
+            onPressed: () async {
+              if (await assignPhotos(context, m.selected.toList())) m.endSelecting();
             },
           ),
-        if (single == null || n != 1)
-          IconButton(
-            tooltip: 'בחר הכל',
-            icon: const Icon(Icons.select_all_rounded),
-            onPressed: () {
-              if (ids.length > 500) toast(context, 'אפשר לבחור עד 500 תמונות בכל פעם');
-              m.setSelected({...m.selected, ...ids.take(500)});
-            },
-          ),
+        TextButton(
+          onPressed: ids.isEmpty ? null : () => m.toggleGroup(ids),
+          child: Text(ids.isNotEmpty && m.selected.containsAll(ids) ? 'בטל הכל' : 'בחר הכל'),
+        ),
       ],
     );
   }

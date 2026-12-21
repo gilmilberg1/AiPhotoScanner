@@ -66,6 +66,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
   }
 
   void _unmarkAll() {
+    _rememberMarks();
     HapticFeedback.selectionClick();
     setState(() => _selected.clear());
   }
@@ -84,7 +85,47 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
     return ids.fold(0, (sum, id) => sum + a.size(id));
   }
 
+  Set<int>? _before;
+  int _beforeTab = -1;
+  void _rememberMarks() {
+    _beforeTab = _tabs.index;
+    _before = {..._selected};
+  }
+
+  void _undoMarks() {
+    final old = _before;
+    if (old == null || _beforeTab != _tabs.index) return;
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(old);
+      _before = null;
+    });
+  }
+
+  void _best(DupGroup group) {
+    final safe = group.extra
+        .where((id) => !model.favorites.contains(id) && model.analysis?.mayShowPeople(id) == false)
+        .toList();
+    _rememberMarks();
+    setState(() {
+      _selected
+        ..removeAll(group.ids)
+        ..addAll(safe);
+    });
+    toast(
+      context,
+      safe.isEmpty ? 'אין עותקים לסימון אוטומטי' : 'סומנו ${safe.length} עותקים לבדיקה',
+      action: SnackBarAction(label: 'ביטול', onPressed: _undoMarks),
+    );
+  }
+
   void _toggle(int id) {
+    if (model.favorites.contains(id)) {
+      toast(context, 'המועדפים מוגנים מניקוי');
+      return;
+    }
+    _rememberMarks();
     HapticFeedback.selectionClick();
     setState(() {
       if (!_selected.remove(id)) _selected.add(id);
@@ -114,6 +155,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
         onLongPressStart: (_) {
           HapticFeedback.mediumImpact();
           setState(() {
+            _rememberMarks();
             _dragIds = ids;
             _dragFrom = i;
             _dragBase = Set.of(_selected);
@@ -135,7 +177,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
     final a = to < _dragFrom ? to : _dragFrom;
     final b = to < _dragFrom ? _dragFrom : to;
     for (var k = a; k <= b; k++) {
-      if (_dragTo) {
+      if (_dragTo && !model.favorites.contains(ids[k])) {
         _selected.add(ids[k]);
       } else {
         _selected.remove(ids[k]);
@@ -233,6 +275,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
     setState(() => _deleting = true);
     try {
       final d = await model.deletePhotos(ids);
+      if (d.ids.isNotEmpty) _before = null;
       if (!mounted) return;
       if (d.ids.isEmpty) {
         toast(context, 'לא נמחקה אף תמונה');
@@ -305,6 +348,8 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           appBar: AppBar(
             title: Text(const ['כפולות ודומות', 'לא מוצלחות', 'צילומי מסך', 'התקבלו בוואטסאפ'][_tabs.index]),
             actions: [
+              if (_before != null && _beforeTab == _tabs.index)
+                IconButton(tooltip: 'ביטול סימון אחרון', icon: const Icon(Icons.undo), onPressed: _undoMarks),
               IconButton(tooltip: 'איך זה עובד', icon: const Icon(Icons.help_outline_rounded), onPressed: _help),
               IconButton(
                 tooltip: 'בדוק שוב',
@@ -582,14 +627,29 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       padding: const EdgeInsets.only(bottom: Gap.l),
       itemCount: groups.length + 1,
       itemBuilder: (context, i) {
-        if (i == 0) return _summary(all, 'בכל קבוצה הכי טובה נשארת, והשאר מסומנות בפח אדום');
+        if (i == 0) return _summary(all, 'הכוכב מסמן את המומלצת לשמירה. תמונות עם פנים ומועדפים לא יסומנו אוטומטית');
         return _GroupCard(
           group: groups[i - 1],
           bytes: _bytes(groups[i - 1].extra),
           marked: groups[i - 1].ids.where(_selected.contains).length,
           deleting: _deleting,
           tile: _tile,
-          onKeep: _keepGroup,
+          onBest: () {
+            _best(groups[i - 1]);
+            if (i < groups.length) {
+              final position = Scrollable.of(context).position;
+              final height = context.size?.height ?? 0;
+              position.animateTo(
+                (position.pixels + height).clamp(0, position.maxScrollExtent),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOut,
+              );
+            }
+          },
+          onKeep: (ids) {
+            _before = null;
+            _keepGroup(ids);
+          },
           onDelete: (ids) => _delete([
             for (final id in ids)
               if (_selected.contains(id)) id,
@@ -669,7 +729,13 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           ),
           IconButton(
             tooltip: all ? 'בטל סימון' : 'סמן הכל',
-            onPressed: () => setState(() => all ? _selected.removeAll(ids) : _selected.addAll(ids)),
+            onPressed: () {
+              _rememberMarks();
+              setState(
+                () =>
+                    all ? _selected.removeAll(ids) : _selected.addAll(ids.where((id) => !model.favorites.contains(id))),
+              );
+            },
             icon: Icon(all ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded),
           ),
           _DeleteChip(count: marked.length, onPressed: marked.isEmpty || _deleting ? null : () => _delete(marked)),
@@ -715,6 +781,7 @@ class _GroupCard extends StatelessWidget {
     required this.marked,
     required this.deleting,
     required this.tile,
+    required this.onBest,
     required this.onKeep,
     required this.onDelete,
   });
@@ -723,6 +790,7 @@ class _GroupCard extends StatelessWidget {
   final int bytes, marked;
   final bool deleting;
   final Widget Function(List<int> ids, int i, {bool best}) tile;
+  final VoidCallback onBest;
   final void Function(List<int> ids) onKeep;
   final void Function(List<int> ids) onDelete;
 
@@ -773,7 +841,11 @@ class _GroupCard extends StatelessWidget {
                   _DeleteChip(count: marked, onPressed: marked == 0 || deleting ? null : () => onDelete(g.ids)),
                 ],
               ),
-              const SizedBox(height: Gap.s),
+              TextButton.icon(
+                onPressed: deleting ? null : onBest,
+                icon: const Icon(Icons.star_outline),
+                label: const Text('שמור את הטובה ביותר'),
+              ),
               SizedBox(
                 height: 112,
                 child: ListView.separated(

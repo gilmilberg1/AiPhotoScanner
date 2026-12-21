@@ -238,6 +238,7 @@ void main() {
 
     // Viewer: a swipe down closes it.
     await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoThumb)).last);
+    await tester.pump(const Duration(milliseconds: 320)); // Allow the double-tap window to close.
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.textContaining('1 מתוך 1'), findsOneWidget);
     await tester.dragFrom(const Offset(210, 400), const Offset(0, 260));

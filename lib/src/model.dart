@@ -324,7 +324,7 @@ class AppModel extends ChangeNotifier {
     selected
       ..clear()
       ..addAll(ids);
-    selecting = selected.isNotEmpty || selecting;
+    selecting = selected.isNotEmpty;
     notifyListeners();
   }
 
@@ -398,14 +398,41 @@ class AppModel extends ChangeNotifier {
     return (a, a.suggest(kept: kept));
   }
 
+  final removedIds = <int>{};
+  bool _deleting = false;
+  static const deleteBatch = 2000;
+
   /// Asks Android to delete [ids] (it shows its own confirmation). Returns
   /// what was really deleted and adds the space to the counter.
   Future<Deleted> deletePhotos(List<int> ids) async {
-    final d = await Native.delete(ids);
+    if (_deleting || ids.isEmpty) return const Deleted([], 0);
+    _deleting = true;
+    final unique = ids.toSet().toList();
+    final removed = <int>[];
+    var bytes = 0;
+    try {
+      for (int i = 0; i < unique.length; i += deleteBatch) {
+        final batch = unique.skip(i).take(deleteBatch).toList();
+        final result = await Native.delete(batch);
+        removed.addAll(result.ids);
+        bytes += result.bytes;
+        // A cancellation or incomplete request must stop the following prompts.
+        if (result.ids.length != batch.length) break;
+      }
+    } catch (_) {
+      if (removed.isEmpty) rethrow;
+    } finally {
+      _deleting = false;
+    }
+    final d = Deleted(removed, bytes);
     if (d.ids.isEmpty) return d;
     freedBytes += d.bytes;
     await Native.setPref('freed', '$freedBytes');
     final gone = d.ids.toSet();
+    removedIds.addAll(gone);
+    selected.removeAll(gone);
+    if (selected.isEmpty) selecting = false;
+    if (people.people.isNotEmpty || people.groups.isNotEmpty) unawaited(loadPeople());
     final a = analysis;
     if (a != null) {
       analysis = a.without(gone);

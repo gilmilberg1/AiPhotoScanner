@@ -61,4 +61,26 @@ void main() {
     m.forgetSearch('ים');
     expect(m.pins, isEmpty);
   });
+
+  test('full selection and cancelled deletion keep unconfirmed photos selected', () async {
+    final calls = <int>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'delete') return null;
+      final ids = List<int>.from(call.arguments['ids']);
+      calls.add(ids.length);
+      return {'deleted': calls.length == 1 ? ids : <int>[], 'bytes': 0};
+    });
+    final all = List.generate(4501, (i) => i);
+    final m = AppModel()
+      ..gallery = all
+      ..toggleGroup(all);
+    expect(m.selected.length, 4501);
+    final result = await m.deletePhotos(m.selected.toList());
+    expect(calls, [2000, 2000]);
+    expect(result.ids.length, 2000);
+    expect(m.selected, all.skip(2000).toSet());
+    expect(m.gallery, all.skip(2000).toList());
+    m.toggleGroup(m.gallery);
+    expect(m.selecting, isFalse);
+  });
 }

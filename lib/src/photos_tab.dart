@@ -534,6 +534,15 @@ class _Header extends StatelessWidget {
                   Positioned.fill(
                     child: BakedPaint(margin: 24, painter: _TimeLine(active: zoomable ? active : -1)),
                   ),
+                  Positioned(
+                    left: w * .61 - 24,
+                    top: 0,
+                    child: IconButton(
+                      tooltip: 'תמונות מועדפות',
+                      onPressed: () => openAlbum(context, 'מועדפים', model.favorites),
+                      icon: const Icon(Icons.favorite_outline, color: Color(0xffcdbdff)),
+                    ),
+                  ),
                   Positioned(right: w * .045, top: 8, width: w * .25, child: const _Menu()),
                   if (zoomable) ...[
                     label(0, 'עכשיו', onNow),

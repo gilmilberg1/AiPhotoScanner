@@ -223,6 +223,7 @@ mixin _PeopleTools on State<PeoplePage> {
   }
 
   void _toggle(PersonInfo x) => setState(() {
+    if (chosen.isEmpty) _match = MatchPeople.all;
     if (!chosen.add(x.id)) chosen.remove(x.id);
   });
 
@@ -349,6 +350,75 @@ mixin _PeopleTools on State<PeoplePage> {
     ),
   );
 
+  MatchPeople _match = MatchPeople.all;
+
+  Future<void> _relation() async {
+    final pair = chosen.map(model.people.byId).whereType<PersonInfo>().toList();
+    if (pair.length != 2) return;
+    final a = pair.first, b = pair.last;
+    await shortcuts(context, 'מה הקשר בין ${a.name} ל${b.name}?', [
+      for (final k in Kin.values)
+        (
+          Icons.people_outline,
+          k.delta == 0 ? k.label : '${a.name} — ${k.label} של ${b.name}',
+          () async {
+            try {
+              final family = Family.decode(await Native.getPref(Family.key));
+              final next = family.edit(a.id, b.id, k);
+              await Native.setPref(Family.key, next.encode());
+              if (mounted) {
+                setState(chosen.clear);
+                toast(context, 'הקשר נשמר');
+                await _loadTools();
+              }
+            } on FormatException {
+              if (mounted) toast(context, 'הקשר סותר את סדר הדורות');
+            }
+          },
+        ),
+    ]);
+  }
+
+  Widget _matches() {
+    final ids = PeopleQuery({...chosen}, _match, '').matches(model.people);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final mode in MatchPeople.values)
+              ChoiceChip(
+                showCheckmark: false,
+                label: Text(mode.label),
+                selected: mode == _match,
+                onSelected: (_) => setState(() => _match = mode),
+              ),
+          ],
+        ),
+        if (ids.isEmpty)
+          const Text('אין תמונות מתאימות')
+        else
+          SizedBox(
+            height: 62,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: ids.length + 1,
+              itemBuilder: (_, i) => i == 0
+                  ? TextButton(
+                      onPressed: () => openAlbum(context, _match.label, ids),
+                      child: Text('${count(ids.length)} תמונות'),
+                    )
+                  : InkWell(
+                      onTap: () => openPhotos(context, ids, i - 1),
+                      child: SizedBox(width: 62, child: PhotoThumb(ids[i - 1])),
+                    ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _bar() {
     final unpin = stars.containsAll(chosen);
     void mark(Set<String> set, bool remove) {
@@ -358,7 +428,28 @@ mixin _PeopleTools on State<PeoplePage> {
         } else {
           set.addAll(chosen);
         }
+        final changed = {...chosen};
         chosen.clear();
+        if (identical(set, hidden)) {
+          toast(
+            context,
+            remove ? 'האנשים הוצגו מחדש' : 'האנשים הוסתרו',
+            action: SnackBarAction(
+              label: 'ביטול',
+              onPressed: () {
+                if (!mounted) return;
+                setState(() {
+                  if (remove) {
+                    hidden.addAll(changed);
+                  } else {
+                    hidden.removeAll(changed);
+                  }
+                });
+                _save();
+              },
+            ),
+          );
+        }
       });
       _save();
     }
@@ -373,30 +464,38 @@ mixin _PeopleTools on State<PeoplePage> {
             borderRadius: BorderRadius.all(Radius.circular(22)),
             side: BorderSide(color: Color(0x40CDBDFF)),
           ),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                tooltip: 'ביטול בחירה',
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () => setState(chosen.clear),
-              ),
-              Text('${chosen.length}'),
-              IconButton(
-                tooltip: unpin ? 'הסרה מהמועדפים' : 'נעיצה במועדפים',
-                icon: Icon(unpin ? Icons.star : Icons.star_outline),
-                onPressed: ready ? () => mark(stars, unpin) : null,
-              ),
-              IconButton(
-                tooltip: filter == 4 ? 'הצגה מחדש' : 'הסתרה מהרשימה',
-                icon: Icon(filter == 4 ? Icons.visibility : Icons.visibility_off),
-                onPressed: ready ? () => mark(hidden, filter != 4) : null,
-              ),
-              if (chosen.length > 1) TextButton(onPressed: ready ? _merge : null, child: const Text('איחוד')),
-              FilledButton(
-                onPressed: () => _find(PeopleQuery({...chosen}, MatchPeople.all, '')),
-                child: const Text('תמונות'),
+              if (chosen.length >= 2) _matches(),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'ביטול בחירה',
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: () => setState(chosen.clear),
+                  ),
+                  Text('${chosen.length}'),
+                  IconButton(
+                    tooltip: unpin ? 'הסרה מהמועדפים' : 'נעיצה במועדפים',
+                    icon: Icon(unpin ? Icons.star : Icons.star_outline),
+                    onPressed: ready ? () => mark(stars, unpin) : null,
+                  ),
+                  IconButton(
+                    tooltip: filter == 4 ? 'הצגה מחדש' : 'הסתרה מהרשימה',
+                    icon: Icon(filter == 4 ? Icons.visibility : Icons.visibility_off),
+                    onPressed: ready ? () => mark(hidden, filter != 4) : null,
+                  ),
+                  if (chosen.length == 2 && chosen.every((id) => model.people.byId(id)?.named == true))
+                    IconButton(tooltip: 'קשר משפחתי', onPressed: _relation, icon: const Icon(Icons.family_restroom)),
+                  if (chosen.length > 1) TextButton(onPressed: ready ? _merge : null, child: const Text('איחוד')),
+                  FilledButton(
+                    onPressed: () => _find(PeopleQuery({...chosen}, _match, '')),
+                    child: Text(chosen.length > 1 ? 'סינון' : 'תמונות'),
+                  ),
+                ],
               ),
             ],
           ),
