@@ -12,12 +12,13 @@ import 'glass.dart';
 import 'model.dart';
 import 'thumbs.dart';
 import 'ui.dart';
+import 'quiet.dart';
 
 class CleanupHub extends StatelessWidget {
   const CleanupHub({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ModelBuilder(builder: _build);
 
   Widget _build(BuildContext context) {
     final m = model;

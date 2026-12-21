@@ -15,6 +15,7 @@ import 'obsidian.dart';
 import 'shell.dart';
 import 'ui.dart';
 import 'zoom_views.dart';
+import 'quiet.dart';
 
 class PhotosTab extends StatefulWidget {
   const PhotosTab({super.key});
@@ -45,7 +46,7 @@ class _PhotosTabState extends State<PhotosTab> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ModelBuilder(builder: _build);
 
   Widget _build(BuildContext context) {
     final m = model;
@@ -253,10 +254,7 @@ class ScanBanner extends StatelessWidget {
   const ScanBanner({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([model, model.scanProgress]),
-    builder: (context, _) => _build(context),
-  );
+  Widget build(BuildContext context) => ModelBuilder(also: model.scanProgress, builder: _build);
 
   Widget _build(BuildContext context) {
     final m = model;

@@ -3,12 +3,17 @@ package local.photosearch.app
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.ImageDecoder
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.Size
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -76,6 +81,89 @@ object Photos {
     }
 
     /** A square picture of one face, with some room around it. */
+    /**
+     * A face circle, kept on disk: once made it comes back in a few
+     * milliseconds, also after the app was closed.
+     */
+    fun faceCropCached(ctx: Context, id: Long, box: FloatArray, size: Int): ByteArray? {
+        val key = buildString {
+            append(id); append('_'); append(size)
+            for (v in box) { append('_'); append((v * 1000).roundToInt()) }
+        }
+        val dir = File(ctx.cacheDir, "faces").apply { mkdirs() }
+        val f = File(dir, "$key.jpg")
+        if (f.exists()) {
+            try { return f.readBytes() } catch (e: Exception) { /* make it again */ }
+        }
+        val out = faceRegion(ctx, id, box, size) ?: faceCrop(ctx, id, box, size) ?: return null
+        try {
+            val tmp = File(dir, "$key.tmp")
+            tmp.writeBytes(out)
+            tmp.renameTo(f)
+        } catch (e: Exception) { /* not kept, still shown */ }
+        return out
+    }
+
+    /**
+     * The same square as [faceCrop], but only that part of the photo is read,
+     * at the size needed, instead of the whole photo.
+     */
+    private fun faceRegion(ctx: Context, id: Long, box: FloatArray, size: Int): ByteArray? = try {
+        if (Videos.isVideo(id) || box.size < 4) null else {
+            val cr = ctx.contentResolver
+            val rot = cr.openInputStream(uri(id))?.use { s ->
+                when (ExifInterface(s).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_NORMAL, ExifInterface.ORIENTATION_UNDEFINED -> 0
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> -1 // mirrored: the full decode handles it
+                }
+            } ?: -1
+            if (rot < 0) null else cr.openInputStream(uri(id))?.use { s ->
+                @Suppress("DEPRECATION")
+                val dec = BitmapRegionDecoder.newInstance(s, false) ?: return@use null
+                try {
+                    val wr = dec.width; val hr = dec.height
+                    val w = if (rot == 90 || rot == 270) hr else wr
+                    val h = if (rot == 90 || rot == 270) wr else hr
+                    val cx = (box[0] + box[2]) / 2 * w
+                    val cy = (box[1] + box[3]) / 2 * h
+                    val side = (max((box[2] - box[0]) * w, (box[3] - box[1]) * h) * 1.3f).coerceAtMost(min(w, h).toFloat())
+                    val l = (cx - side / 2).coerceIn(0f, w - side)
+                    val t = (cy - side / 2).coerceIn(0f, h - side)
+                    // Upright square -> the same square in the file as stored.
+                    val (rl, rt) = when (rot) {
+                        90 -> Pair(t, hr - (l + side))
+                        180 -> Pair(wr - (l + side), hr - (t + side))
+                        270 -> Pair(wr - (t + side), l)
+                        else -> Pair(l, t)
+                    }
+                    val r = Rect(rl.roundToInt(), rt.roundToInt(), (rl + side).roundToInt(), (rt + side).roundToInt())
+                    r.intersect(0, 0, wr, hr)
+                    if (r.width() < 2 || r.height() < 2) return@use null
+                    var sample = 1
+                    while (r.width() / (sample * 2) >= size) sample *= 2
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    var bmp = dec.decodeRegion(r, opts) ?: return@use null
+                    if (rot != 0) {
+                        val m = Matrix().apply { postRotate(rot.toFloat()) }
+                        val turned = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                        if (turned !== bmp) bmp.recycle()
+                        bmp = turned
+                    }
+                    val scaled = Bitmap.createScaledBitmap(bmp, size, size, true)
+                    val out = jpeg(scaled, 88)
+                    if (scaled !== bmp) scaled.recycle()
+                    bmp.recycle()
+                    out
+                } finally {
+                    dec.recycle()
+                }
+            }
+        }
+    } catch (e: Throwable) { null }
+
     fun faceCrop(ctx: Context, id: Long, box: FloatArray, size: Int): ByteArray? = try {
         // Decode big enough that the face itself is at least [size] pixels, so it looks sharp.
         val frac = max(0.02f, max(box[2] - box[0], box[3] - box[1]))

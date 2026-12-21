@@ -21,6 +21,7 @@ import 'story.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 import 'when_where.dart';
+import 'quiet.dart';
 
 class SearchTab extends StatefulWidget {
   const SearchTab({super.key});
@@ -117,7 +118,9 @@ class SearchTabState extends State<SearchTab> {
   bool get _suggesting => _focus.hasFocus && _text.text.trim().isNotEmpty;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ModelBuilder(builder: _build);
+
+  Widget _build(BuildContext context) {
     final m = model;
     final showing = m.mode != Mode.gallery;
     final top = MediaQuery.paddingOf(context).top;

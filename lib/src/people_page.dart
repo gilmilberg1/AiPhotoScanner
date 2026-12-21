@@ -12,6 +12,7 @@ import 'model.dart';
 import 'obsidian.dart';
 import 'people.dart';
 import 'profile_photo.dart';
+import 'quiet.dart';
 import 'thumbs.dart';
 import 'ui.dart';
 import 'grid.dart';
@@ -46,9 +47,8 @@ class _PeoplePageState extends State<PeoplePage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: model,
-      builder: (context, _) {
+    return ModelBuilder(
+      builder: (context) {
         final p = model.people;
         final s = model.scan;
         final nothing = p.people.isEmpty && p.groups.isEmpty;

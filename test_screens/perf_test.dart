@@ -271,10 +271,14 @@ void main() {
       return;
     }
 
+    // WARM=1: the person looks at the photos for a while before anything
+    // else, so the other screens can be made in the quiet.
+    if (Platform.environment['WARM'] == '1') await idle(9000);
+
     // Scrolling the photos: three flings down.
     window = 'photos scroll';
     for (var f = 0; f < 3; f++) {
-      await tester.fling(find.byType(Scrollable).first, const Offset(0, -900), 2500);
+      await tester.fling(find.byType(Scrollable).hitTestable().first, const Offset(0, -900), 2500);
       await frames('photos scroll', 45, null);
     }
     await idle(1500);
@@ -301,16 +305,68 @@ void main() {
     }
 
     for (var f = 0; f < 3; f++) {
-      await tester.fling(find.byType(Scrollable).first, Offset(0, f.isEven ? 900 : -900), 2500);
-      await frames('photos scroll, scan running', 45, scanTick);
+      await tester.fling(find.byType(Scrollable).hitTestable().first, Offset(0, f.isEven ? 900 : -900), 2500);
+      final sb = <String, int>{};
+      if (f == 0 && Platform.environment['DEBUG_SCAN'] == '1') {
+        debugOnRebuildDirtyWidget = (e, _) {
+          var where = '?';
+          e.visitAncestorElements((a) {
+            final t = '${a.widget.runtimeType}';
+            if (t == 'PhotosTab' || t == 'SearchTab' || t == 'PeoplePage' || t == 'CleanupHub') {
+              where = t;
+              return false;
+            }
+            return true;
+          });
+          final k = '$where/${e.widget.runtimeType}';
+          if (where == 'PeoplePage' && (sb[k] ?? 0) == 0) {
+            final chain = <String>[];
+            e.visitAncestorElements((a) {
+              chain.add('${a.widget.runtimeType}');
+              return chain.length < 6;
+            });
+            // ignore: avoid_print
+            print(
+              'PEOPLE-REBUILD ${e.widget.runtimeType} <- ${chain.join(' <- ')} :: ${e.toDiagnosticsNode().toDescription()}',
+            );
+          }
+          sb[k] = (sb[k] ?? 0) + 1;
+        };
+      }
+      if (f == 0 && Platform.environment['DEBUG_STACK'] == '1') {
+        await frames('photos scroll, scan running', 3, scanTick);
+        debugPrintScheduleBuildForStacks = true;
+        await frames('photos scroll, scan running', 1, null);
+        debugPrintScheduleBuildForStacks = false;
+      }
+      await frames('photos scroll, scan running', 14, scanTick);
+      debugOnRebuildDirtyWidget = null;
+      if (sb.isNotEmpty) {
+        final top = sb.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        // ignore: avoid_print
+        print('SCAN ${top.take(30).map((e) => '${e.key}=${e.value}').join(' ')}');
+      }
+      await frames('photos scroll, scan running', 31, (i) => scanTick(i + 14));
     }
     await idle(1000);
 
     // Moving between the screens.
     window = 'tabs';
     for (final t in ['חיפוש', 'אנשים', 'ניקוי', 'תמונות']) {
+      final tb = <String, int>{};
+      if (Platform.environment['DEBUG_TAB'] == '1') {
+        debugOnRebuildDirtyWidget = (e, _) => tb['${e.widget.runtimeType}'] = (tb['${e.widget.runtimeType}'] ?? 0) + 1;
+        debugProfileLayoutsEnabled = false;
+      }
       await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(t)));
-      await frames('tab switch', 28, null);
+      await frames('tab switch', 2, null);
+      debugOnRebuildDirtyWidget = null;
+      if (tb.isNotEmpty) {
+        final top = tb.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+        // ignore: avoid_print
+        print('TAB $t ${top.take(30).map((e) => '${e.key}=${e.value}').join(' ')}');
+      }
+      await frames('tab switch', 26, null);
       await idle(800);
     }
 
@@ -336,14 +392,14 @@ void main() {
     window = 'people';
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('אנשים')));
     await idle(800);
-    await tester.fling(find.byType(Scrollable).first, const Offset(0, -700), 2000);
+    await tester.fling(find.byType(Scrollable).hitTestable().first, const Offset(0, -700), 2000);
     await frames('people scroll', 40, null);
-    await tester.fling(find.byType(Scrollable).first, const Offset(0, 1400), 3000);
+    await tester.fling(find.byType(Scrollable).hitTestable().first, const Offset(0, 1400), 3000);
     await idle(600);
     final family = find.text('משפחה');
     if (family.evaluate().isNotEmpty) {
       window = 'family';
-      await tester.tap(family.first);
+      await tester.tap(family.hitTestable().first);
       await idle(1200);
       // Standing still: any light that keeps moving costs these frames.
       await frames('family, standing still', 40, null);
@@ -366,10 +422,10 @@ void main() {
     window = 'search';
     await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
     await idle(800);
-    await tester.enterText(find.byType(TextField), 'ים');
+    await tester.enterText(find.byType(TextField).hitTestable(), 'ים');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await idle(1500);
-    await tester.fling(find.byType(Scrollable).first, const Offset(0, -900), 2500);
+    await tester.fling(find.byType(Scrollable).hitTestable().first, const Offset(0, -900), 2500);
     await frames('search results scroll', 45, null);
     FocusManager.instance.primaryFocus?.unfocus();
     await idle(600);
@@ -391,7 +447,8 @@ void main() {
     final out = StringBuffer('POOLS=${split ? 'split' : 'shared'}\n');
     for (final e in results.entries) {
       out.writeln('FRAME ${e.key}: ${ms(e.value)}');
-      if (Platform.environment['DEBUG_FRAMES'] == '1' && e.key.startsWith('launch')) {
+      if (Platform.environment['DEBUG_FRAMES'] == '1' &&
+          (e.key.startsWith('launch') || e.key.startsWith('tab') || e.key.startsWith('photos scroll, scan'))) {
         out.writeln('  ${e.value.map((v) => (v / 1000).round()).join(' ')}');
       }
     }

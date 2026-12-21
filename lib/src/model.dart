@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -273,9 +274,24 @@ class AppModel extends ChangeNotifier {
             'tokens': [for (final p in e.value) tok.tokens(p)],
           },
       ];
-      final a = Analysis.from(await Native.analyze(kinds));
+      final kept = Set<int>.of(keptIds);
+      final token = RootIsolateToken.instance;
+      // Reading and sorting every photo's findings takes a while on a simple
+      // phone, so it runs on its own thread and the screens keep moving.
+      (Analysis, Suggestions)? done;
+      if (token != null) {
+        try {
+          done = await Isolate.run(() async {
+            BackgroundIsolateBinaryMessenger.ensureInitialized(token);
+            return _analyzeHere(await Native.analyze(kinds), kept);
+          }).timeout(const Duration(minutes: 2));
+        } catch (_) {
+          // Some phones may not let a side thread ask Android; do it here.
+        }
+      }
+      final (a, sug) = done ?? _analyzeHere(await Native.analyze(kinds), kept);
       analysis = a;
-      suggestions = a.suggest(kept: keptIds);
+      suggestions = sug;
       _analysisStale = false;
     } catch (e) {
       analyzeError = '$e';
@@ -283,6 +299,11 @@ class AppModel extends ChangeNotifier {
       analyzing = false;
       notifyListeners();
     }
+  }
+
+  static (Analysis, Suggestions) _analyzeHere(Map raw, Set<int> kept) {
+    final a = Analysis.from(raw);
+    return (a, a.suggest(kept: kept));
   }
 
   /// Asks Android to delete [ids] (it shows its own confirmation). Returns

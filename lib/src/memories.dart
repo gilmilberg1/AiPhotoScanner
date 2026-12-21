@@ -13,6 +13,7 @@ import 'obsidian.dart';
 import 'people.dart';
 import 'story.dart';
 import 'thumbs.dart';
+import 'quiet.dart';
 
 String yearsAgo(int y) => switch (y) {
   1 => 'לפני שנה',
@@ -24,7 +25,7 @@ class MemoriesStrip extends StatelessWidget {
   const MemoriesStrip({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: model, builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => ModelBuilder(builder: _build);
 
   Widget _build(BuildContext context) {
     final m = model;

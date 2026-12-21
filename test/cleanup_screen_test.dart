@@ -125,37 +125,37 @@ void main() {
 
     await tester.timedDrag(find.byType(Scaffold).first, const Offset(30, 0), const Duration(milliseconds: 400));
     await settle();
-    expect(find.byType(SearchTab), findsNothing);
+    expect(find.byType(SearchTab).hitTestable(), findsNothing);
     await tester.dragFrom(const Offset(120, 600), const Offset(160, 0));
     await settle();
-    expect(find.byType(SearchTab), findsOneWidget);
+    expect(find.byType(SearchTab).hitTestable(), findsOneWidget);
     await tester.dragFrom(const Offset(300, 600), const Offset(-160, 0));
     await settle();
-    expect(find.byType(SearchTab), findsNothing);
+    expect(find.byType(SearchTab).hitTestable(), findsNothing);
     expect(find.textContaining('לפני שנה'), findsOneWidget);
 
-    await tester.tap(find.text('ניקוי'));
+    await tester.tap(find.text('ניקוי').hitTestable());
     for (var i = 0; i < 10; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(model.analyzeError, isNull);
     expect(find.textContaining('5.0 MB'), findsOneWidget);
-    await tester.tap(find.text('כפולות ודומות'));
+    await tester.tap(find.text('כפולות ודומות').hitTestable());
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.byIcon(Icons.star_rounded), findsOneWidget);
     // Each tab has its own marks: here only the extra copy, shown with a delete badge.
     expect(find.textContaining('מחק 1 ·'), findsOneWidget);
     expect(find.byIcon(Icons.delete_rounded), findsOneWidget);
     // Keeping the whole group drops it and its ticked copy, and remembers it.
-    await tester.tap(find.text('שמור הכל'));
+    await tester.tap(find.text('שמור הכל').hitTestable());
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('מחק 1 ·'), findsNothing);
     expect(find.byIcon(Icons.star_rounded), findsNothing);
     final kept = calls.lastWhere((c) => c.method == 'setPref' && (c.arguments as Map)['key'] == 'kept');
     expect((kept.arguments as Map)['value'], anyOf('1,2', '2,1'));
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.text('ביטול'));
+    await tester.tap(find.text('ביטול').hitTestable());
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('מחק 1 ·'), findsOneWidget);
     expect(find.byIcon(Icons.star_rounded), findsOneWidget);
@@ -174,7 +174,7 @@ void main() {
     // One by one, on the screenshots tab: swipe the card left to delete it.
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    await tester.tap(find.text('צילומי מסך'));
+    await tester.tap(find.text('צילומי מסך').hitTestable());
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     await tester.tap(find.byTooltip('אחת-אחת'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
@@ -186,7 +186,7 @@ void main() {
     // Undo brings the card back; the keep button then keeps it.
     await tester.tap(find.byTooltip('חזרה אחת'));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    await tester.tap(find.text('לשמור'));
+    await tester.tap(find.text('לשמור').hitTestable());
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     expect(find.textContaining('סימנת 0 למחיקה ו-1 לשמירה'), findsOneWidget);
     await tester.tap(find.byTooltip('חזרה אחת'));
@@ -194,7 +194,7 @@ void main() {
     await tester.dragFrom(tester.getCenter(find.byType(Scaffold).last), const Offset(-300, 0));
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
     final before = calls.where((c) => c.method == 'delete').length;
-    await tester.tap(find.text('מחק 1 תמונות'));
+    await tester.tap(find.text('מחק 1 תמונות').hitTestable());
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -207,13 +207,13 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(find.text('חיפוש'));
+    await tester.tap(find.text('חיפוש').hitTestable());
     // The screens slide over; the search screen is in place after the move.
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     // Typing the first letter keeps the field and the keyboard open (1.5.31 lost them).
-    await tester.tap(find.byType(TextField));
+    await tester.tap(find.byType(TextField).hitTestable());
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'מ');
     for (var i = 0; i < 3; i++) {

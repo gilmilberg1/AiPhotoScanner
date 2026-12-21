@@ -1,6 +1,7 @@
 // The app's frame: four places at the bottom (photos, search, people,
 // cleanup), like the photo apps people already know.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'model.dart';
 import 'obsidian.dart';
 import 'people_page.dart';
 import 'photos_tab.dart';
+import 'quiet.dart';
 import 'search_tab.dart';
 import 'story.dart';
 
@@ -37,12 +39,25 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
 
   /// Made on every build: the search screen follows the app's state through
   /// its parent.
-  List<Widget> _pages() => [
+  /// One widget each, made once, so a change elsewhere does not rebuild them.
+  late final List<Widget> _screens = [
     const PhotosTab(),
     SearchTab(key: _search),
     const PeoplePage(embedded: true),
     const CleanupHub(),
   ];
+  List<Widget> _pages() => _screens;
+
+  /// Whether each screen is out of sight, so it waits with its updates.
+  final _hidden = [for (var i = 0; i < 4; i++) ValueNotifier<bool>(i != 0)];
+
+  void _syncHidden() {
+    final at = _pos.value;
+    for (var i = 0; i < 4; i++) {
+      final shown = (at - i).abs() < 1 || i == tab || (_dragging && (tab - i).abs() <= 1);
+      _hidden[i].value = !shown;
+    }
+  }
 
   /// One move between screens, as in TOUCH: one slide of the whole strip,
   /// landing with a slight give.
@@ -67,6 +82,30 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     model.init();
+    _pos.addListener(_syncHidden);
+    _warmLater(const Duration(seconds: 5));
+  }
+
+  Timer? _warm;
+
+  /// The other screens are made while nothing happens, one at a time, so
+  /// the first move to a screen only slides a finished picture.
+  void _warmLater(Duration after) {
+    _warm?.cancel();
+    _warm = Timer(after, () {
+      if (!mounted) return;
+      final next = [
+        for (var i = 0; i < 4; i++)
+          if (!_seen.contains(i)) i,
+      ];
+      if (next.isEmpty) return;
+      if (_fingers.isNotEmpty || _pos.isAnimating || model.selecting) {
+        _warmLater(const Duration(milliseconds: 800));
+        return;
+      }
+      setState(() => _seen.add(next.first));
+      _warmLater(const Duration(milliseconds: 1500));
+    });
   }
 
   @override
@@ -78,7 +117,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _warm?.cancel();
     _pos.dispose();
+    for (final h in _hidden) {
+      h.dispose();
+    }
     super.dispose();
   }
 
@@ -88,10 +131,14 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
     if (i != tab) {
       HapticFeedback.selectionClick();
       setState(() => tab = i);
-      // The screen asks for what it shows as the move starts; the answer
-      // comes later and fills in only that screen.
-      if (i == 1 || i == 3) model.analyze();
-      if (i == 1 || i == 2) model.loadPeople(fresh: false);
+      _syncHidden();
+      // The screen asks for what it shows once the move has landed, so an
+      // answer never redraws the screens in the middle of the slide.
+      Future.delayed(_travel + const Duration(milliseconds: 60), () {
+        if (!mounted || tab != i) return;
+        if (i == 1 || i == 3) model.analyze();
+        if (i == 1 || i == 2) model.loadPeople(fresh: false);
+      });
     }
     _slideTo(i);
   }
@@ -114,6 +161,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
     _pos.stop();
     _dragging = true;
     _dragFrom = _pos.value;
+    _syncHidden();
   }
 
   void _dragUpdate(DragUpdateDetails d, double width) {
@@ -132,6 +180,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   void _dragEnd(DragEndDetails d, double width) {
     if (!_dragging) return;
     _dragging = false;
+    _syncHidden();
     final moved = (_pos.value - _dragFrom) * width;
     final speed = -_dir(context) * (d.primaryVelocity ?? 0);
     var to = tab;
@@ -146,6 +195,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   void _dragCancel() {
     if (!_dragging) return;
     _dragging = false;
+    _syncHidden();
     _slideTo(tab);
   }
 
@@ -171,7 +221,11 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
       builder: (context, box) {
         final w = box.maxWidth;
         return Listener(
-          onPointerDown: (e) => _fingers.add(e.pointer),
+          onPointerDown: (e) {
+            _fingers.add(e.pointer);
+            // Each touch puts off making the other screens until things are quiet.
+            if (_seen.length < 4) _warmLater(const Duration(milliseconds: 2500));
+          },
           onPointerUp: (e) => _fingers.remove(e.pointer),
           onPointerCancel: (e) => _fingers.remove(e.pointer),
           child: GestureDetector(
@@ -195,14 +249,30 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
                         const SizedBox.shrink()
                       else
                         Positioned.fill(
+                          // Out of sight a screen neither animates nor takes touches.
                           child: Visibility(
-                            visible: (at - i).abs() < 1,
+                            // Drawn: the screens in view, the one being moved
+                            // to and those beside it, so a slide never has to
+                            // draw a whole screen halfway. The others wait,
+                            // made but not drawn.
+                            visible: (at - i).abs() < 1 || (tab - i).abs() <= 1,
                             maintainState: true,
-                            child: Transform.translate(
-                              offset: Offset(dir * (i - at) * w, 0),
-                              child: HeroMode(
-                                enabled: i == tab,
-                                child: RepaintBoundary(child: pages[i]),
+                            child: TickerMode(
+                              enabled: (at - i).abs() < 1,
+                              child: IgnorePointer(
+                                ignoring: i != tab,
+                                child: ExcludeSemantics(
+                                  excluding: (at - i).abs() >= 1,
+                                  child: Transform.translate(
+                                    offset: Offset(dir * (i - at).clamp(-1.5, 1.5) * w, 0),
+                                    child: HeroMode(
+                                      enabled: i == tab,
+                                      child: RepaintBoundary(
+                                        child: OutOfSight(hidden: _hidden[i], child: pages[i]),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),

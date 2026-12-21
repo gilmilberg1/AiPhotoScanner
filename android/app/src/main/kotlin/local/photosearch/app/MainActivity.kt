@@ -29,6 +29,8 @@ class MainActivity : FlutterActivity() {
     private val thumbPool = Priority.pool(4, "thumbs", android.os.Process.THREAD_PRIORITY_DISPLAY)
     /** Full pictures for the full-screen view and stories. */
     private val imagePool = Priority.pool(2, "images", android.os.Process.THREAD_PRIORITY_DEFAULT)
+    /** Face circles: behind the screen, so they never slow a scroll or a slide. */
+    private val facePool = Priority.pool(2, "faces", android.os.Process.THREAD_PRIORITY_BACKGROUND)
     private val searchPool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var permissionResult: MethodChannel.Result? = null
@@ -240,14 +242,14 @@ class MainActivity : FlutterActivity() {
                 People.notHimAll(ctx, call.argument<String>("person")!!, ids(call)); true
             }
             "forgetPerson" -> bg(result, searchPool) { People.forget(ctx, call.argument<String>("person")!!); true }
-            "faceCrop" -> bg(result) {
+            "faceCrop" -> bg(result, facePool) {
                 val box = when (val b = call.argument<Any>("box")) {
                     is FloatArray -> b
                     is DoubleArray -> FloatArray(b.size) { b[it].toFloat() }
                     is List<*> -> FloatArray(b.size) { (b[it] as Number).toFloat() }
                     else -> floatArrayOf(0f, 0f, 1f, 1f)
                 }
-                Photos.faceCrop(ctx, id(call), box, call.argument<Int>("size") ?: 192)
+                Photos.faceCropCached(ctx, id(call), box, call.argument<Int>("size") ?: 192)
             }
             "correct" -> bg(result, searchPool) {
                 @Suppress("UNCHECKED_CAST")

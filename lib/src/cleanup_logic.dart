@@ -129,10 +129,7 @@ class Analysis {
     faces: m['faces'] == null ? null : List<int>.from(m['faces'] as List),
     people: m['people'] == null
         ? null
-        : [
-            for (final p in (m['people'] as List))
-              (p as String).isEmpty ? const <String>[] : p.split(','),
-          ],
+        : [for (final p in (m['people'] as List)) (p as String).isEmpty ? const <String>[] : p.split(',')],
   );
 
   final List<int> ids;

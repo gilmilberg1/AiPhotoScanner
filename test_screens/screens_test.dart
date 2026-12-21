@@ -15,6 +15,7 @@ import 'package:photosearch/src/nasi.dart';
 import 'package:photosearch/src/family_map.dart';
 import 'package:photosearch/src/album.dart';
 import 'package:photosearch/src/grid.dart';
+import 'package:photosearch/src/people_page.dart';
 import 'package:photosearch/src/search_tab.dart';
 import 'package:photosearch/src/shell.dart';
 import 'package:photosearch/src/thumbs.dart';
@@ -376,32 +377,32 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.byTooltip('סיום'));
   await settle(4);
   // A memory card plays as a story.
-  await tester.tap(find.textContaining('לפני שנה').first);
+  await tester.tap(find.textContaining('לפני שנה').hitTestable().first);
   await settle(6);
   await shot('03-story');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(6);
   // Years and months.
-  await tester.tap(find.text('שנים'));
+  await tester.tap(find.text('שנים').hitTestable().first);
   await shot('04-years');
-  await tester.tap(find.text('החודש'));
+  await tester.tap(find.text('החודש').hitTestable().first);
   await shot('05-months');
-  await tester.tap(find.text('היום'));
+  await tester.tap(find.text('היום').hitTestable().first);
   await settle(4);
 
-  await tester.tap(find.text('ניקוי'));
+  await tester.tap(find.text('ניקוי').hitTestable().first);
   expect(find.textContaining('עוד סבב'), findsNothing);
   await shot('06-cleanup');
   if (short) return;
-  await tester.tap(find.text('כפולות ודומות'));
+  await tester.tap(find.text('כפולות ודומות').hitTestable().first);
   await shot('08-cleanup-dups');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
-  await tester.tap(find.text('אנשים').last);
+  await tester.tap(find.text('אנשים').hitTestable().last);
   await shot('09-people');
   if (mockup) {
-    await tester.tap(find.text('משפחה'));
+    await tester.tap(find.text('משפחה').hitTestable().first);
     await shot('09-family');
     await tester.tap(find.byKey(const ValueKey('nasi-wave')));
     await tester.pump();
@@ -414,18 +415,21 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     expect(tester.widget<AlbumPage>(find.byType(AlbumPage)).ids, [12]);
     Navigator.of(tester.element(find.byType(AlbumPage))).pop();
     await settle(6);
-    await tester.tap(find.text('הלל יהונתן').first);
+    await tester.tap(find.text('הלל יהונתן').hitTestable().first);
     await shot('09-family-focus');
     await tester.tap(find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.text('אנשים')));
     await settle(6);
   }
-  await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').first);
+  await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').hitTestable().first);
   await shot('10-person');
   {
     // A long-pressed photo can be dragged onto the person's circle.
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
+    await tester.drag(
+      find.descendant(of: find.byType(PersonPage), matching: find.byType(Scrollable)).first,
+      const Offset(0, -260),
+    );
     await settle(3);
-    final tile = find.byType(PhotoTile).hitTestable().first;
+    final tile = find.descendant(of: find.byType(PersonPage), matching: find.byType(PhotoTile)).hitTestable().first;
     final g = await tester.startGesture(tester.getCenter(tile));
     await tester.pump(const Duration(milliseconds: 600));
     await g.moveTo(tester.getCenter(find.byType(PhotoDropZone)) + const Offset(0, 120));
@@ -438,7 +442,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await settle(4);
     ScaffoldMessenger.of(tester.element(find.byType(Scaffold).last)).hideCurrentSnackBar();
     await settle(2);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 1500));
+    await tester.drag(
+      find.descendant(of: find.byType(PersonPage), matching: find.byType(Scrollable)).first,
+      const Offset(0, 1500),
+    );
     await settle(2);
     await tester.tap(find.byIcon(Icons.photo_camera_outlined));
     await settle(6);
@@ -448,7 +455,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
-  await tester.tap(find.text('תן שם').first);
+  await tester.tap(find.text('תן שם').hitTestable().first);
   await shot('10b-review');
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
@@ -459,16 +466,16 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.enterText(find.byType(TextField), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await shot('12-results');
-  await tester.tap(find.text('לפי אירוע'));
+  await tester.tap(find.text('לפי אירוע').hitTestable().first);
   await shot('13-events');
-  await tester.tap(find.text('לפי אירוע'));
+  await tester.tap(find.text('לפי אירוע').hitTestable().first);
   await settle(3);
   await tester.longPress(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(3));
   await settle(4);
   await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(4));
   await settle(3);
   await shot('16a-select-search');
-  await tester.tap(find.text('לא זה').first);
+  await tester.tap(find.text('לא זה').hitTestable().first);
   await settle(6);
   await shot('16-correct');
   Navigator.of(tester.element(find.byType(TextField).last)).pop();
@@ -486,6 +493,6 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await settle(4);
   await tester.tap(find.byTooltip('עוד').first);
   await settle(3);
-  await tester.tap(find.text('החיפוש לומד ממך'));
+  await tester.tap(find.text('החיפוש לומד ממך').hitTestable().first);
   await shot('17-learning');
 }

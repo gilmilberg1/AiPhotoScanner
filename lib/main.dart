@@ -5,7 +5,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'src/native.dart';
 import 'src/shell.dart';
-import 'src/model.dart';
 import 'src/ui.dart';
 
 void main() {
@@ -37,31 +36,33 @@ Stream<LicenseEntry> _licenses() async* {
 class PhotoSearchApp extends StatelessWidget {
   const PhotoSearchApp({super.key});
 
+  static final _light = appTheme(Brightness.light);
+  static final _dark = appTheme(Brightness.dark);
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: model,
-      builder: (context, _) => MaterialApp(
-        title: 'חיפוש תמונות',
-        debugShowCheckedModeBanner: false,
-        locale: const Locale('he'),
-        supportedLocales: const [Locale('he'), Locale('en')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: appTheme(Brightness.light),
-        darkTheme: appTheme(Brightness.dark),
-        themeMode: ThemeMode.dark,
-        home: const AppShell(),
-        // Every touch and scroll, on any screen, lets background work wait.
-        builder: (context, child) => Listener(
-          onPointerDown: (_) => Native.touched(),
-          onPointerMove: (_) => Native.touched(),
-          child: NotificationListener<ScrollUpdateNotification>(
-            onNotification: (_) {
-              Native.touched();
-              return false;
-            },
-            child: child!,
-          ),
+    // Made once: a new theme on every change would make the whole app fade
+    // between two identical themes, rebuilding every screen on each frame.
+    return MaterialApp(
+      title: 'חיפוש תמונות',
+      debugShowCheckedModeBanner: false,
+      locale: const Locale('he'),
+      supportedLocales: const [Locale('he'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: _light,
+      darkTheme: _dark,
+      themeMode: ThemeMode.dark,
+      home: const AppShell(),
+      // Every touch and scroll, on any screen, lets background work wait.
+      builder: (context, child) => Listener(
+        onPointerDown: (_) => Native.touched(),
+        onPointerMove: (_) => Native.touched(),
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: (_) {
+            Native.touched();
+            return false;
+          },
+          child: child!,
         ),
       ),
     );

@@ -15,8 +15,7 @@ class ClipTokenizer {
       final parts = line.split(' ');
       if (parts.length == 2) _ranks['${parts[0]} ${parts[1]}'] = rank++;
     }
-    (jsonDecode(vocabJson) as Map<String, dynamic>)
-        .forEach((k, v) => _vocab[k] = (v as num).toInt());
+    (jsonDecode(vocabJson) as Map<String, dynamic>).forEach((k, v) => _vocab[k] = (v as num).toInt());
     final printable = <int>{
       for (var b = 33; b <= 126; b++) b,
       for (var b = 161; b <= 172; b++) b,
@@ -37,19 +36,13 @@ class ClipTokenizer {
   final _bytes = List<String>.filled(256, '');
   final _cache = <String, List<String>>{};
 
-  static final _split = RegExp(
-    r"'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+",
-    unicode: true,
-  );
+  static final _split = RegExp(r"'s|'t|'re|'ve|'m|'ll|'d|[\p{L}]+|[\p{N}]|[^\s\p{L}\p{N}]+", unicode: true);
 
   List<String> _bpe(String token) {
     final cached = _cache[token];
     if (cached != null) return cached;
     final chars = token.split('');
-    var word = [
-      for (var i = 0; i < chars.length; i++)
-        i == chars.length - 1 ? '${chars[i]}</w>' : chars[i],
-    ];
+    var word = [for (var i = 0; i < chars.length; i++) i == chars.length - 1 ? '${chars[i]}</w>' : chars[i]];
     while (word.length > 1) {
       int? best;
       var bestAt = -1;
