@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -333,7 +334,36 @@ class DragSelect {
   static final dragging = ValueNotifier<bool>(false);
   static _PhotoDropZoneState? _over;
 
-  static void start(BuildContext context, List<int> ids, int index) {
+  /// How many places to drop a photo are on screen now. When there is one,
+  /// the long-pressed photo lifts and follows the finger.
+  static int _zones = 0;
+  static OverlayEntry? _ghost;
+  static final _ghostAt = ValueNotifier<Offset>(Offset.zero);
+  static final _ghostOver = ValueNotifier<bool>(false);
+
+  /// The photo held under the finger, so a drop place can show it.
+  static final lifted = ValueNotifier<int?>(null);
+
+  static void _lift(BuildContext context, int photo, Offset at) {
+    _drop();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _ghostAt.value = at;
+    _ghostOver.value = false;
+    _ghost = OverlayEntry(
+      builder: (_) => _Ghost(photo: photo, at: _ghostAt, over: _ghostOver),
+    );
+    overlay.insert(_ghost!);
+    lifted.value = photo;
+  }
+
+  static void _drop() {
+    _ghost?.remove();
+    _ghost = null;
+    lifted.value = null;
+  }
+
+  static void start(BuildContext context, List<int> ids, int index, {Offset? at}) {
     HapticFeedback.mediumImpact();
     final id = ids[index];
     final m = model;
@@ -349,6 +379,7 @@ class DragSelect {
     if (!m.selecting) m.startSelecting();
     _apply(index);
     dragging.value = true;
+    if (_zones > 0 && at != null) _lift(context, id, at);
   }
 
   static void _apply(int j) {
@@ -364,7 +395,14 @@ class DragSelect {
 
   static void update(BuildContext context, Offset global) {
     _pos = global;
+    _ghostAt.value = global;
     _hit(context);
+    if (_over != null) {
+      // Over a drop place: hold the list still.
+      _scroller?.cancel();
+      _scroller = null;
+      return;
+    }
     // Near the top or bottom edge, the list scrolls by itself.
     final v = _viewport, sc = _scroll;
     if (v == null || sc == null) return;
@@ -411,6 +449,7 @@ class DragSelect {
     if (identical(z, _over)) return;
     _over?._set(false);
     _over = z;
+    _ghostOver.value = z != null;
     if (z != null) {
       HapticFeedback.selectionClick();
       z._set(true);
@@ -422,6 +461,7 @@ class DragSelect {
     _scroller = null;
     final zone = _over, ids = _ids;
     _hover(null);
+    _drop();
     dragging.value = false;
     _ids = null;
     if (zone != null && ids != null && zone.mounted) {
@@ -451,6 +491,19 @@ class PhotoDropZone extends StatefulWidget {
 class _PhotoDropZoneState extends State<PhotoDropZone> {
   bool _isOver = false;
 
+  @override
+  void initState() {
+    super.initState();
+    DragSelect._zones++;
+  }
+
+  @override
+  void dispose() {
+    DragSelect._zones--;
+    if (identical(DragSelect._over, this)) DragSelect._over = null;
+    super.dispose();
+  }
+
   void _set(bool v) {
     if (mounted && v != _isOver) setState(() => _isOver = v);
   }
@@ -458,6 +511,53 @@ class _PhotoDropZoneState extends State<PhotoDropZone> {
   @override
   Widget build(BuildContext context) =>
       MetaData(metaData: this, behavior: HitTestBehavior.opaque, child: widget.builder(context, _isOver));
+}
+
+/// The long-pressed photo, lifted under the finger while it is dragged to a
+/// drop place; it turns round and smaller over the place, like the circle
+/// it will fill.
+class _Ghost extends StatelessWidget {
+  const _Ghost({required this.photo, required this.at, required this.over});
+  final int photo;
+  final ValueListenable<Offset> at;
+  final ValueListenable<bool> over;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ValueListenableBuilder<Offset>(
+      valueListenable: at,
+      builder: (context, p, child) => Stack(
+        children: [Positioned(left: p.dx - 48, top: p.dy - 72, child: child!)],
+      ),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: over,
+        builder: (context, on, _) => TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: on ? 1 : 0),
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          builder: (context, k, _) => Opacity(
+            opacity: 1.0 - 0.85 * k,
+            child: Transform.scale(
+              scale: 1.0 - 0.3 * k,
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18 + 30 * k),
+                  border: Border.all(color: Color.lerp(Colors.white70, const Color(0xFFCDBDFF), k)!, width: 2),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 8)),
+                    if (k > 0) BoxShadow(color: const Color(0xFF8E6BFF).withValues(alpha: 0.6 * k), blurRadius: 24),
+                  ],
+                ),
+                child: ClipRRect(borderRadius: BorderRadius.circular(16 + 30 * k), child: PhotoThumb(photo)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class PhotoTile extends StatelessWidget {
@@ -504,7 +604,7 @@ class PhotoTile extends StatelessWidget {
             openPhotos(context, ids, index);
           }
         },
-        onLongPressStart: selectable ? (_) => DragSelect.start(context, ids, index) : null,
+        onLongPressStart: selectable ? (d) => DragSelect.start(context, ids, index, at: d.globalPosition) : null,
         onLongPressMoveUpdate: selectable ? (d) => DragSelect.update(context, d.globalPosition) : null,
         onLongPressEnd: selectable ? (_) => DragSelect.end() : null,
         onLongPressCancel: selectable ? DragSelect.end : null,

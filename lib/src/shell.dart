@@ -1,6 +1,7 @@
 // The app's frame: four places at the bottom (photos, search, people,
 // cleanup), like the photo apps people already know.
 
+import 'assign_person.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -746,6 +747,15 @@ class SelectionBar extends StatelessWidget {
                       if (await action.run(context, picked)) m.endSelecting();
                     },
             ),
+          ),
+        if (n > 0 && m.people.people.isNotEmpty)
+          IconButton(
+            key: const ValueKey('assign-person'),
+            tooltip: 'לשייך לאדם',
+            icon: const Icon(Icons.person_add_alt_1_rounded),
+            onPressed: () async {
+              if (await assignPhotos(context, m.selected.toList())) m.endSelecting();
+            },
           ),
         IconButton(
           tooltip: 'שתף',

@@ -229,6 +229,15 @@ class AppModel extends ChangeNotifier {
     await loadPeople();
   }
 
+  /// "This is [person]" for these photos. Returns how many had a face to give.
+  Future<int> assignToPerson(String person, List<int> photos, {List<double>? box}) async {
+    if (photos.isEmpty) return 0;
+    final n = await Native.assignPerson(person, photos, box: box);
+    _analysisStale = true;
+    await loadPeople();
+    return n;
+  }
+
   void setSelected(Set<int> ids) {
     selected
       ..clear()

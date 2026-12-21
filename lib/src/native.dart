@@ -247,6 +247,16 @@ class Native {
   static Future<void> notHimAll(String person, List<int> ids) =>
       _ch.invokeMethod('notHimAll', {'person': person, 'ids': Int64List.fromList(ids)});
   static Future<void> forgetPerson(String person) => _ch.invokeMethod('forgetPerson', {'person': person});
+
+  /// "This is [person]": gives the face in each photo to them by hand (the
+  /// face at [box] when given). Returns how many photos had a face.
+  static Future<int> assignPerson(String person, List<int> ids, {List<double>? box}) async =>
+      await _ch.invokeMethod<int>('assignPerson', {
+        'person': person,
+        'ids': Int64List.fromList(ids),
+        'box': ?box,
+      }) ??
+      0;
   static Future<Uint8List?> faceCrop(int photo, List<double> box, int size) =>
       _ch.invokeMethod<Uint8List>('faceCrop', {'id': photo, 'box': Float32List.fromList(box), 'size': size});
 

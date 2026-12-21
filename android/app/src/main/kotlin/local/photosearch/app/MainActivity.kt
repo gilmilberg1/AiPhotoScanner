@@ -239,6 +239,14 @@ class MainActivity : FlutterActivity() {
                 People.notHimAll(ctx, call.argument<String>("person")!!, ids(call)); true
             }
             "forgetPerson" -> bg(result, searchPool) { People.forget(ctx, call.argument<String>("person")!!); true }
+            "assignPerson" -> bg(result, searchPool) {
+                val box = when (val b = call.argument<Any>("box")) {
+                    is DoubleArray -> FloatArray(b.size) { b[it].toFloat() }
+                    is List<*> -> FloatArray(b.size) { (b[it] as Number).toFloat() }
+                    else -> null
+                }
+                People.assign(ctx, call.argument<String>("person")!!, ids(call), box)
+            }
             "faceCrop" -> bg(result, facePool) {
                 val box = when (val b = call.argument<Any>("box")) {
                     is FloatArray -> b

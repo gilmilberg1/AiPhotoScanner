@@ -272,6 +272,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         return [
           for (final p in ps) {...face(p), 'q': 1.0 + p / 100, 'px': 200.0},
         ];
+      case 'assignPerson':
+        return 1;
       case 'photoFaces':
         return [
           {
@@ -496,6 +498,11 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(4));
   await settle(3);
   await shot('16a-select-search');
+  await tester.tap(find.byKey(const ValueKey('assign-person')));
+  await settle(4);
+  await shot('16b-assign-picker');
+  Navigator.of(tester.element(find.byKey(const ValueKey('assign-p1')))).pop();
+  await settle(4);
   await tester.tap(find.text('לא זה').hitTestable().first);
   await settle(6);
   await shot('16-correct');
@@ -508,6 +515,13 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
   await settle(8);
   await shot('15-info');
+  await tester.ensureVisible(find.byKey(const ValueKey('assign-face')));
+  await settle(2);
+  await tester.tap(find.byKey(const ValueKey('assign-face')));
+  await settle(4);
+  await shot('15b-which-face');
+  Navigator.of(tester.element(find.text('על מי מדובר?'))).pop();
+  await settle(3);
   Navigator.of(tester.element(find.byType(GlassNavBar))).popUntil((r) => r.isFirst);
   await settle(6);
   await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('תמונות')));

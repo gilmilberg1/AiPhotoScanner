@@ -1,6 +1,7 @@
 // Swipe up on a photo: when and where it was taken, who is in it, similar
 // photos, the file details and what you can do with it.
 
+import 'assign_person.dart';
 import 'package:flutter/material.dart';
 
 import 'actions.dart';
@@ -165,6 +166,22 @@ class _InfoState extends State<_Info> {
               ),
             ),
         ],
+        if (_faces.isNotEmpty)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const ValueKey('assign-face'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              label: Text(people.isEmpty ? 'לשייך לאדם' : 'מישהו לא זוהה? לשייך לאדם'),
+              onPressed: () async {
+                await assignFace(context, widget.id, _faces);
+                if (!mounted) return;
+                final f = await Native.photoFaces(widget.id).catchError((_) => <Map>[]);
+                if (mounted) setState(() => _faces = f);
+              },
+            ),
+          ),
         if (_similar.isNotEmpty) ...[
           const SizedBox(height: 18),
           Row(

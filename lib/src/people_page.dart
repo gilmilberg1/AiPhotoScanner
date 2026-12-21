@@ -1013,7 +1013,13 @@ class _DropTarget extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            child: FaceAvatar(person.cover, size: over ? 92 : 80),
+                            child: ValueListenableBuilder<int?>(
+                              valueListenable: DragSelect.lifted,
+                              builder: (context, photo, _) => over && photo != null
+                                  // Over the circle: the circle shows the held photo.
+                                  ? ClipOval(child: SizedBox.square(dimension: 92, child: PhotoThumb(photo)))
+                                  : FaceAvatar(person.cover, size: over ? 92 : 80),
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Container(

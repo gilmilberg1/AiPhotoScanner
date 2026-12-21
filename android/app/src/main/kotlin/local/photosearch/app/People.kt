@@ -30,6 +30,15 @@ object People {
     const val ASK_FROM = 0.30f
     /** Faces smaller than this (pixels) are not shown in a question. */
     const val ASK_PX = 100f
+    /**
+     * A face also joins a named person when it is this alike, on average, to
+     * the three most alike of that person's own faces. This finds a person at
+     * another age once one or two photos from that age were given to them,
+     * which the average over all their faces misses.
+     */
+    const val NEAREST = 0.50f
+    /** How many of a person's faces the nearest-faces check compares with. */
+    private const val NEAREST_MAX = 160
 
     class Person(
         val id: String,
@@ -37,6 +46,8 @@ object People {
         val anchors: MutableSet<String>,
         val notHim: MutableSet<String>,
         var checked: Boolean,
+        /** Faces the user gave to this person by hand ("this is him"); always compared. */
+        val taught: MutableSet<String> = HashSet(),
     )
 
     class Group(val id: String, val faces: List<FaceRec>, val sum: FloatArray, val count: Int, val person: Person?)
@@ -77,7 +88,7 @@ object People {
                 val p = arr.getJSONObject(i)
                 persons[p.getString("id")] = Person(
                     p.getString("id"), p.getString("name"), set(p, "anchors"), set(p, "not"),
-                    version >= 2 && p.optBoolean("checked", false),
+                    version >= 2 && p.optBoolean("checked", false), set(p, "taught"),
                 )
             }
             if (version < 2) {
@@ -104,6 +115,7 @@ object People {
                 put("id", p.id); put("name", p.name); put("checked", p.checked)
                 put("anchors", JSONArray(p.anchors.toList()))
                 put("not", JSONArray(p.notHim.toList()))
+                put("taught", JSONArray(p.taught.toList()))
             })
         })
         val tmp = File(ctx.filesDir, "people.json.tmp")
@@ -170,8 +182,19 @@ object People {
             val g = a.filter { it.good }
             if (g.isNotEmpty()) sums[id] = FaceMath.sum(g) to g.size
         }
+        // A few of each person's own faces to compare with one by one: the ones
+        // given by hand first, then the clearest.
+        val examples = HashMap<String, List<FloatArray>>()
+        for ((id, a) in anchorsOf) {
+            val taughtKeys = resolve(persons[id]!!.taught, store).map { it.key }.toHashSet()
+            val good = a.filter { it.good }
+            val pick = (good.filter { it.key in taughtKeys } + good.filter { it.key !in taughtKeys }.sortedByDescending { it.q })
+                .distinctBy { it.key }.take(NEAREST_MAX)
+            if (pick.isNotEmpty()) examples[id] = pick.map { it.vec }
+        }
         val assigned = HashMap<String, MutableList<FaceRec>>()
         val rest = ArrayList<FaceRec>()
+        val top = FloatArray(3)
         for (f in store.all()) {
             if (!f.good || f.key in taken) continue
             var best: String? = null
@@ -179,7 +202,24 @@ object People {
             var second = -1f
             for ((id, sn) in sums) {
                 if (f.key in notHim[id]!!) continue
-                val s = FaceMath.dot(f.vec, sn.first) / sn.second
+                var s = FaceMath.dot(f.vec, sn.first) / sn.second
+                val ex = examples[id]
+                if (ex != null) {
+                    top.fill(-1f)
+                    for (v in ex) {
+                        val d = FaceMath.dot(f.vec, v)
+                        if (d > top[2]) {
+                            if (d > top[0]) { top[2] = top[1]; top[1] = top[0]; top[0] = d }
+                            else if (d > top[1]) { top[2] = top[1]; top[1] = d }
+                            else top[2] = d
+                        }
+                    }
+                    val k = minOf(3, ex.size)
+                    var m = 0f
+                    for (j in 0 until k) m += top[j]
+                    // On the same scale as the average: NEAREST counts as ASSIGN.
+                    s = maxOf(s, m / k - (NEAREST - ASSIGN))
+                }
                 if (s > bestSim) { second = bestSim; bestSim = s; best = id } else if (s > second) second = s
             }
             if (best != null && bestSim >= ASSIGN && bestSim - second >= MARGIN) {
@@ -302,6 +342,42 @@ object People {
         p.anchors.removeAll { r -> FaceMath.parseRef(r)?.first == photo }
         p.notHim.addAll(refs)
         save(ctx)
+    }
+
+    /**
+     * "This is him": gives each photo's face to [person] by hand. With [box],
+     * the face at that place; otherwise the only face, or the one most like
+     * the person. The face leaves anyone else it was given to. Returns how
+     * many photos had a face to give.
+     */
+    @Synchronized fun assign(ctx: Context, person: String, photos: Collection<Long>, box: FloatArray?): Int {
+        load(ctx)
+        val p = persons[person] ?: return 0
+        val store = Scanner.faces(ctx)
+        val sum = group(ctx).firstOrNull { it.id == person }
+        var done = 0
+        for (photo in photos) {
+            val faces = store.of(photo)
+            if (faces.isEmpty()) continue
+            val f = when {
+                box != null -> faces.maxByOrNull { FaceMath.iou(box, floatArrayOf(it.left, it.top, it.right, it.bottom)) }!!
+                faces.size == 1 -> faces[0]
+                sum != null && sum.count > 0 -> faces.maxByOrNull { FaceMath.dot(it.vec, sum.sum) }!!
+                else -> faces.maxByOrNull { it.size }!!
+            }
+            val ref = f.ref
+            fun same(r: String) = FaceMath.parseRef(r)?.let { (ph, b) ->
+                ph == photo && FaceMath.iou(b, floatArrayOf(f.left, f.top, f.right, f.bottom)) >= 0.4f
+            } == true
+            for (o in persons.values) if (o.id != p.id) { o.anchors.removeAll(::same); o.taught.removeAll(::same) }
+            p.notHim.removeAll(::same)
+            loose.removeAll(::same)
+            p.anchors.add(ref)
+            p.taught.add(ref)
+            done++
+        }
+        if (done > 0) save(ctx)
+        return done
     }
 
     /** "Not the same person": takes these photos' faces out of an unnamed group for good. */
