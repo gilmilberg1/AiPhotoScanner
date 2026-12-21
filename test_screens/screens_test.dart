@@ -473,6 +473,29 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
       expect(map().points['p2']!.dx, lessThan(map().points['p1']!.dx));
       expect(map().points['demo8']!.dx, lessThan(map().points['p2']!.dx));
       await shot('09-family-dragged');
+      // Dragging a parent sideways moves the whole household along.
+      final parent = tester.getCenter(find.text('שיינא חיה').hitTestable().first) - const Offset(0, 40);
+      final far = tester.getCenter(find.text('זיו').hitTestable().first) - const Offset(0, 40);
+      final h = await tester.startGesture(parent);
+      await tester.pump(const Duration(milliseconds: 700));
+      for (int i = 1; i <= 10; i++) {
+        await h.moveTo(Offset.lerp(parent, far + const Offset(40, 0), i / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await shot('09-family-household-drag');
+      await h.up();
+      await settle(8);
+      expect(map().points['demo6']!.dx, greaterThan(map().points['demo9']!.dx));
+      expect(map().points['demo8']!.dx, greaterThan(map().points['p1']!.dx));
+      await shot('09-family-household');
+      // Every relation of a person, each one tap from being undone.
+      await tester.longPress(find.text('זיו').hitTestable().first);
+      await settle(6);
+      await tester.tap(find.text('הקשרים של זיו').hitTestable().first);
+      await settle(6);
+      await shot('09-family-ties');
+      Navigator.of(tester.element(find.text('הקשרים של זיו').last)).pop();
+      await settle(6);
     }
     await tester.tap(find.text('קיפול').hitTestable().first);
     await settle(8);

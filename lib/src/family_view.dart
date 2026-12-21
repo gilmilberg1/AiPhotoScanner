@@ -133,6 +133,10 @@ class _FamilyViewState extends State<FamilyView> {
       if (!assigned) option(self ? 'ביטול הסימון ״זה אני״' : 'זה אני', 'self', icon: const Icon(Icons.person_outline)),
       if (!assigned && widget.people.length > 1)
         option('הגדרת קשר משפחתי', 'link', icon: const Icon(Icons.people_outline)),
+      if (family!.neighbors(a.id).isNotEmpty) ...[
+        option('הקשרים של ${a.name}', 'ties', icon: const Icon(Icons.link_off)),
+        option('הוצאה מהעץ', 'out', icon: const Icon(Icons.person_remove_outlined)),
+      ],
       option('לכל התמונות', 'photos', icon: const Icon(Icons.photo_library_outlined)),
     ]);
     if (!mounted) return;
@@ -159,6 +163,8 @@ class _FamilyViewState extends State<FamilyView> {
       }
       return;
     }
+    if (choice == 'ties') return disconnect(a);
+    if (choice == 'out') return removeFromTree(a);
     if (choice == 'photos') widget.open(a);
     if (choice == 'self') await save(family!.identify(self ? null : a.id));
     if (choice != 'link') return;
@@ -167,6 +173,36 @@ class _FamilyViewState extends State<FamilyView> {
         if (p.id != a.id && p.id != nasi) option(p.name, p, icon: FaceAvatar(p.cover, size: 38)),
     ]);
     if (mounted && b != null) await edit(a, b);
+  }
+
+  String nameOf(String id) => widget.people.where((p) => p.id == id).firstOrNull?.name ?? 'אדם ללא שם';
+
+  /// Every relation of [a], including people the folded tree hides, each
+  /// one tap from being undone.
+  Future<void> disconnect(PersonInfo a) async {
+    final ties = family!.neighbors(a.id);
+    final b = await choose<String>('הקשרים של ${a.name}', [
+      for (final e in ties.entries)
+        option('ניתוק מ${nameOf(e.key)} · ${e.value.reverse.label}', e.key, icon: const Icon(Icons.link_off)),
+    ]);
+    if (!mounted || b == null) return;
+    await save(family!.edit(a.id, b, null));
+    if (mounted) message('הקשר בין ${a.name} ל${nameOf(b)} נותק');
+  }
+
+  Future<void> removeFromTree(PersonInfo a) async {
+    final ties = family!.neighbors(a.id).keys.toList();
+    final ok = await choose<bool>('להוציא את ${a.name} מהעץ? ${ties.length == 1 ? 'קשר אחד ינותק' : '${ties.length} קשרים ינותקו'}.', [
+      option('הוצאה מהעץ', true, icon: const Icon(Icons.person_remove_outlined)),
+      option('ביטול', false),
+    ]);
+    if (!mounted || ok != true) return;
+    var next = family!;
+    for (final b in ties) {
+      next = next.edit(a.id, b, null);
+    }
+    await save(next);
+    if (mounted) message('הקשרים של ${a.name} נותקו, וכל התמונות נשארו');
   }
 
   Future<void> edit(PersonInfo a, PersonInfo b) async {
@@ -337,7 +373,10 @@ class _FamilyViewState extends State<FamilyView> {
                   framing = key;
                   final scale = math.min(
                     1.0,
-                    math.max(.58, math.min(view.width / map.size.width, view.height / map.size.height)),
+                    // Readable first: a big tree opens around the person in the
+                    // middle at a size where faces and names can be read, and
+                    // the rest is a drag or a pinch away.
+                    math.max(.86, math.min(view.width / map.size.width, view.height / map.size.height)),
                   );
                   final dx =
                       view.width / 2 -
@@ -393,6 +432,10 @@ class _FamilyViewState extends State<FamilyView> {
                                   actions: actions,
                                   edit: edit,
                                   move: (p, at) => move(p, at, map),
+                                  household: f
+                                      .neighbors(id)
+                                      .entries
+                                      .any((e) => map.points.containsKey(e.key) && (e.value == Kin.parent || e.value == Kin.partner)),
                                   onTap: () => select(id == focus ? null : id),
                                 ),
                               ),
@@ -472,6 +515,7 @@ class _Relative extends StatefulWidget {
     required this.actions,
     required this.edit,
     required this.move,
+    required this.household,
     required this.onTap,
   });
   final PersonInfo person;
@@ -481,6 +525,9 @@ class _Relative extends StatefulWidget {
   final ValueChanged<PersonInfo> actions;
   final void Function(PersonInfo, PersonInfo) edit;
   final void Function(PersonInfo, Offset) move;
+
+  /// Has a partner or children on the tree, who move along when dragged.
+  final bool household;
   final VoidCallback onTap;
   @override
   State<_Relative> createState() => _RelativeState();
@@ -510,7 +557,24 @@ class _RelativeState extends State<_Relative> {
             }
           },
           dragAnchorStrategy: pointerDragAnchorStrategy,
-          feedback: Transform.translate(offset: const Offset(-32, -70), child: FaceAvatar(p.cover, size: 64)),
+          feedback: Transform.translate(
+            offset: const Offset(-32, -70),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FaceAvatar(p.cover, size: 64),
+                if (widget.household)
+                  Material(
+                    color: const Color(0xff201a31),
+                    borderRadius: BorderRadius.circular(16),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      child: Text('יחד עם המשפחה', style: TextStyle(fontSize: 11, color: Aurora.lilac)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           childWhenDragging: Opacity(opacity: .32, child: FaceAvatar(p.cover, size: widget.size)),
           child: AnimatedOpacity(
             duration: const Duration(milliseconds: 220),

@@ -253,5 +253,26 @@ void main() {
     expect(x(dragged, 'k3'), lessThan(x(dragged, 'k2')));
     expect(x(dragged, 'k2'), lessThan(x(dragged, 'k1')));
     expect(dragged.relatives, m.relatives);
+    // Moving a parent takes the family along: the children follow.
+    final left = x(m, 'z') < x(m, 'bonz') ? 'z' : 'bonz';
+    final right = left == 'z' ? 'bonz' : 'z';
+    final swapped = scene([right, 'mom', 'me', 'w', left]);
+    expect(x(swapped, right), lessThan(x(swapped, left)));
+    final kidOf = {'z': 'maor', 'bonz': 'b1'};
+    expect(x(swapped, kidOf[right]!), lessThan(x(swapped, kidOf[left]!)));
+    expect((x(swapped, 'me') - x(swapped, 'w')).abs(), lessThan(130));
+  });
+  test('a person can leave the tree, other relations stay', () {
+    final f = const Family()
+        .edit('me', 'friend', Kin.other)
+        .edit('mom', 'me', Kin.parent)
+        .edit('friend', 'x', Kin.sibling);
+    var next = f;
+    for (final b in next.neighbors('friend').keys.toList()) {
+      next = next.edit('friend', b, null);
+    }
+    expect(next.neighbors('friend'), isEmpty);
+    expect(next.relation('mom', 'me'), Kin.parent);
+    expect(Family.decode(next.encode()).ties.length, 1);
   });
 }
