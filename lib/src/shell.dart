@@ -752,7 +752,7 @@ class SelectionBar extends StatelessWidget {
           IconButton(
             key: const ValueKey('assign-person'),
             tooltip: 'לשייך לאדם',
-            icon: const Icon(Icons.person_add_alt_1_rounded),
+            icon: const Icon(Icons.how_to_reg_rounded),
             onPressed: () async {
               if (await assignPhotos(context, m.selected.toList())) m.endSelecting();
             },

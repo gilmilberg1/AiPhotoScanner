@@ -172,7 +172,7 @@ class _InfoState extends State<_Info> {
             child: TextButton.icon(
               key: const ValueKey('assign-face'),
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              icon: const Icon(Icons.how_to_reg_rounded, size: 18),
               label: Text(people.isEmpty ? 'לשייך לאדם' : 'מישהו לא זוהה? לשייך לאדם'),
               onPressed: () async {
                 await assignFace(context, widget.id, _faces);

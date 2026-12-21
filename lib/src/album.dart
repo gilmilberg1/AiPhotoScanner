@@ -30,7 +30,7 @@ class AlbumPage extends StatelessWidget {
                   IconButton(
                     tooltip: "שמירת אלבום חכם",
                     onPressed: onSave,
-                    icon: const Icon(Icons.bookmark_add_outlined),
+                    icon: const Icon(Icons.bookmark_border_rounded),
                   ),
               ],
             ),

@@ -99,7 +99,7 @@ Future<String?> _destination(
         ),
       if (create)
         ListTile(
-          leading: const Icon(Icons.person_add_alt),
+          leading: const Icon(Icons.person_outline_rounded),
           title: Text(remove ? 'פיצול לאדם חדש' : 'איחוד תחת שם חדש'),
           onTap: () => Navigator.pop(c, 'new'),
         ),
@@ -240,7 +240,7 @@ mixin _PeopleTools on State<PeoplePage> {
               children: [
                 FaceAvatar(x.cover, size: 64),
                 if (selected)
-                  const Icon(Icons.check_circle, color: Colors.lightBlueAccent)
+                  const Icon(Icons.check_circle, color: Aurora.lilac)
                 else if (stars.contains(x.id))
                   const Icon(Icons.star, color: Colors.amber),
               ],
@@ -269,12 +269,12 @@ mixin _PeopleTools on State<PeoplePage> {
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: query.isEmpty
                       ? null
-                      : IconButton(
-                          icon: const Icon(Icons.clear),
+                      : TextButton(
                           onPressed: () => setState(() {
                             search.clear();
                             query = '';
                           }),
+                          child: const Text('נקה'),
                         ),
                 ),
               ),
@@ -365,14 +365,18 @@ mixin _PeopleTools on State<PeoplePage> {
       child: SafeArea(
         top: false,
         child: Material(
-          color: Theme.of(context).colorScheme.surface,
+          color: const Color(0xFF1E1830),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(22)),
+            side: BorderSide(color: Color(0x40CDBDFF)),
+          ),
           child: Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               IconButton(
                 tooltip: 'ביטול בחירה',
-                icon: const Icon(Icons.close),
+                icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => setState(chosen.clear),
               ),
               Text('${chosen.length}'),

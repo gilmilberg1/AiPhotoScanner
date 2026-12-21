@@ -147,12 +147,7 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
                         ),
                       if (p.people.isEmpty && p.groups.isEmpty)
                         const SliverToBoxAdapter(child: Center(child: Text('אין אנשים מתאימים'))),
-                      if (p.people.isNotEmpty && !dense && chosen.isEmpty)
-                        SliverToBoxAdapter(
-                          child: _BubbleCloud(people: p.people, onOpen: _open, onHold: _toggle, stars: stars),
-                        )
-                      else if (p.people.isNotEmpty)
-                        _grid(p.people, _open),
+                      // Faces still without a name stay first, as before.
                       if (p.groups.isNotEmpty && chosen.isEmpty)
                         SliverToBoxAdapter(
                           child: GestureDetector(
@@ -160,6 +155,12 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
                             child: _WhoCard(groups: p.groups, onOpen: _open),
                           ),
                         ),
+                      if (p.people.isNotEmpty && !dense && chosen.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _BubbleCloud(people: p.people, onOpen: _open, onHold: _toggle, stars: stars),
+                        )
+                      else if (p.people.isNotEmpty)
+                        _grid(p.people, _open),
                       if (p.groups.length > 1 || (chosen.isNotEmpty && p.groups.isNotEmpty)) _grid(p.groups, _open),
                       bottom,
                     ],
