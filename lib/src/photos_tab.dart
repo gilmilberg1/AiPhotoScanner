@@ -1,3 +1,4 @@
+import 'shortcuts.dart';
 // The photos tab: memories on top, then every photo by day, newest first.
 
 import 'package:flutter/material.dart';
@@ -21,10 +22,10 @@ class PhotosTab extends StatefulWidget {
   const PhotosTab({super.key});
 
   @override
-  State<PhotosTab> createState() => _PhotosTabState();
+  State<PhotosTab> createState() => PhotosTabState();
 }
 
-class _PhotosTabState extends State<PhotosTab> {
+class PhotosTabState extends State<PhotosTab> {
   final _scroll = ScrollController();
 
   /// 0 years, 1 months, 2 every photo.
@@ -35,6 +36,11 @@ class _PhotosTabState extends State<PhotosTab> {
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  void top() {
+    _setLevel(2);
+    if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
   void _setLevel(int level, {int? year}) {
@@ -53,7 +59,7 @@ class _PhotosTabState extends State<PhotosTab> {
     final ids = m.gallery;
     final zoomable = ids.isNotEmpty && m.access != 'none' && !m.selecting;
     final level = zoomable ? _level : 2;
-    final Widget appBar = m.selecting && m.mode == Mode.gallery
+    final Widget appBar = m.selecting && (AppShellState.of(context)?.tab ?? 0) == 0
         ? SelectionBar(ids: ids)
         : SliverToBoxAdapter(
             child: _Header(
@@ -74,6 +80,7 @@ class _PhotosTabState extends State<PhotosTab> {
       body = FastScroller(
         key: const ValueKey('all'),
         controller: _scroll,
+        preview: (f) => ids.isEmpty ? null : ids[(f * (ids.length - 1)).round()],
         label: (f) {
           final d = m.galleryDates;
           if (d.isEmpty) return null;
@@ -175,7 +182,29 @@ class _PhotosTabState extends State<PhotosTab> {
               opacity: a,
               child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(a), child: child),
             ),
-            child: body,
+            child: level != 2
+                ? body
+                : Stack(
+                    children: [
+                      body,
+                      if (!m.selecting)
+                        PositionedDirectional(
+                          end: 16,
+                          bottom: MediaQuery.paddingOf(context).bottom + 18,
+                          child: ListenableBuilder(
+                            listenable: _scroll,
+                            builder: (_, _) => _scroll.hasClients && _scroll.offset > 900
+                                ? FloatingActionButton.small(
+                                    heroTag: null,
+                                    tooltip: 'חזרה להיום',
+                                    onPressed: top,
+                                    child: const Icon(Icons.vertical_align_top),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -194,6 +223,12 @@ class _Menu extends StatelessWidget {
       tooltip: 'עוד',
       onSelected: (v) {
         switch (v) {
+          case 'help':
+            gestureHelp(context);
+          case 'albums':
+            collections(context);
+          case 'calendar':
+            calendar(context);
           case 'scan':
             m.rescan();
           case 'select':
@@ -208,6 +243,14 @@ class _Menu extends StatelessWidget {
       },
       itemBuilder: (_) => [
         const PopupMenuItem(
+          value: 'albums',
+          child: ListTile(leading: Icon(Icons.photo_album_outlined), title: Text('אלבומים ומועדפים')),
+        ),
+        const PopupMenuItem(
+          value: 'calendar',
+          child: ListTile(leading: Icon(Icons.calendar_month), title: Text('בחירת תאריך')),
+        ),
+        const PopupMenuItem(
           value: 'select',
           child: ListTile(leading: Icon(Icons.check_circle_outline_rounded), title: Text('בחירת תמונות')),
         ),
@@ -220,6 +263,10 @@ class _Menu extends StatelessWidget {
           child: ListTile(leading: Icon(Icons.school_outlined), title: Text('החיפוש לומד ממך')),
         ),
         CheckedPopupMenuItem(value: 'memories', checked: m.memoriesReminder, child: const Text('תזכורת "ביום הזה"')),
+        const PopupMenuItem(
+          value: 'help',
+          child: ListTile(leading: Icon(Icons.touch_app), title: Text('מדריך מחוות')),
+        ),
         const PopupMenuDivider(),
         const PopupMenuItem(
           value: 'about',

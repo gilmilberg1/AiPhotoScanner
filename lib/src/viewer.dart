@@ -1,9 +1,13 @@
+import 'shortcuts.dart';
+
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
+import 'assign_person.dart';
+import 'people_page.dart';
 import 'format.dart';
 import 'grid.dart';
 import 'model.dart';
@@ -40,6 +44,22 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
   late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))
     ..addListener(() => setState(() => _dy = _backFrom * (1 - _back.value)));
   double _backFrom = 0;
+
+  List<Map> _faces = const [];
+  Future<void> _showFaces() async {
+    if (_faces.isNotEmpty) {
+      setState(() => _faces = []);
+      return;
+    }
+    final id = _id;
+    final faces = await Native.photoFaces(id).catchError((_) => <Map>[]);
+    if (!mounted || id != _id) return;
+    if (faces.isEmpty) {
+      toast(context, 'לא נמצאו פנים בתמונה הזאת');
+      return;
+    }
+    setState(() => _faces = faces);
+  }
 
   int get _id => _ids[_index];
 
@@ -89,6 +109,10 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     _pointer = null;
     _vertical = false;
     if (!wasVertical) return;
+    if (e is PointerCancelEvent) {
+      _settle();
+      return;
+    }
     if (dy > 120) {
       HapticFeedback.lightImpact();
       Navigator.pop(context);
@@ -109,6 +133,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
   }
 
   void _removed(int id) {
+    _faces = [];
     final i = _ids.indexOf(id);
     if (i < 0) return;
     setState(() {
@@ -119,14 +144,22 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     if (_ids.isEmpty) Navigator.pop(context);
   }
 
-  Future<void> _actions() => showPhotoActions(
-    context,
-    _id,
-    afterSimilar: () {
-      if (mounted) Navigator.pop(context);
-    },
-    onDeleted: _removed,
-  );
+  Future<void> _actions() async {
+    await showPhotoActions(
+      context,
+      _id,
+      afterSimilar: () {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+      },
+      onDeleted: _removed,
+    );
+    if (!mounted) return;
+    if (model.selecting) {
+      Navigator.pop(context);
+    } else {
+      setState(() {});
+    }
+  }
 
   Future<void> _info() => showPhotoInfo(
     context,
@@ -168,6 +201,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                   physics: _zoomed || _vertical ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
                   itemCount: count,
                   onPageChanged: (i) => setState(() {
+                    _faces = [];
                     _index = i;
                     _zoomed = false;
                   }),
@@ -175,6 +209,12 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                     final id = _ids[i];
                     final photo = _FullPhoto(
                       key: ValueKey(id),
+                      faces: i == _index ? _faces : const [],
+                      refresh: () async {
+                        if (!mounted || id != _id) return;
+                        _faces = [];
+                        await _showFaces();
+                      },
                       id: id,
                       onTap: () => setState(() => _bars = !_bars),
                       onZoom: (z) {
@@ -224,6 +264,30 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                             onPressed: () => Navigator.pop(context),
                           ),
                           Expanded(child: _title(count)),
+                          if (!model.isVideo(_id))
+                            IconButton(
+                              tooltip: 'זיהוי פנים',
+                              onPressed: _showFaces,
+                              icon: Icon(Icons.face_outlined, color: _faces.isEmpty ? Colors.white : Colors.amber),
+                            ),
+                          IconButton(
+                            tooltip: 'מועדפים',
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              model.toggleFavorites([_id]);
+                              setState(() {});
+                            },
+                            icon: Icon(
+                              model.favorites.contains(_id) ? Icons.favorite : Icons.favorite_border,
+                              color: Colors.white,
+                            ),
+                          ),
+                          if (count > 1)
+                            IconButton(
+                              tooltip: 'השוואה',
+                              icon: const Icon(Icons.compare, color: Colors.white),
+                              onPressed: () => compare(context, [_id, ..._ids.where((x) => x != _id)]),
+                            ),
                           IconButton(
                             icon: const Icon(Icons.info_outline_rounded),
                             color: Colors.white,
@@ -326,7 +390,7 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
     onTap: onTap,
     radius: 32,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -340,7 +404,16 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
 }
 
 class _FullPhoto extends StatefulWidget {
-  const _FullPhoto({super.key, required this.id, required this.onTap, required this.onZoom});
+  const _FullPhoto({
+    super.key,
+    required this.id,
+    required this.onTap,
+    required this.onZoom,
+    required this.faces,
+    required this.refresh,
+  });
+  final List<Map> faces;
+  final VoidCallback refresh;
   final int id;
   final VoidCallback onTap;
   final ValueChanged<bool> onZoom;
@@ -389,6 +462,45 @@ class _FullPhotoState extends State<_FullPhoto> with SingleTickerProviderStateMi
     super.dispose();
   }
 
+  Widget _target(BuildContext c, BoxConstraints box, Map f) {
+    final b = List<double>.from((f['box'] as List).map((x) => (x as num).toDouble()));
+    final name = f['name'] as String? ?? '';
+    final pid = f['id'] as String? ?? '';
+    return Positioned.fromRect(
+      rect: Rect.fromLTRB(b[0] * box.maxWidth, b[1] * box.maxHeight, b[2] * box.maxWidth, b[3] * box.maxHeight),
+      child: Semantics(
+        label: name.isEmpty ? 'פנים ללא שם' : name,
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => shortcuts(c, name.isEmpty ? 'ללא שם' : name, [
+            if (model.people.byId(pid) != null)
+              (
+                Icons.person,
+                'לכל התמונות',
+                () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => PersonPage(id: pid))),
+              ),
+            (
+              Icons.how_to_reg,
+              'שיוך הפנים לאדם',
+              () async {
+                await assignFace(c, widget.id, [f]);
+                if (mounted) widget.refresh();
+              },
+            ),
+          ]),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.white, width: box.maxWidth * .005),
+              borderRadius: BorderRadius.circular(box.maxWidth * .025),
+              color: Colors.white10,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Double tap: zoom in around the finger, or back out.
   void _doubleTap() {
     final end = _transform.value.getMaxScaleOnAxis() > 1.01
@@ -396,6 +508,10 @@ class _FullPhotoState extends State<_FullPhoto> with SingleTickerProviderStateMi
         : (Matrix4.identity()
             ..translateByDouble(-_tap.dx * 1.5, -_tap.dy * 1.5, 0, 1)
             ..scaleByDouble(2.5, 2.5, 1, 1));
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _transform.value = end;
+      return;
+    }
     _zoomTween = Matrix4Tween(
       begin: _transform.value,
       end: end,
@@ -420,7 +536,21 @@ class _FullPhotoState extends State<_FullPhoto> with SingleTickerProviderStateMi
             fit: StackFit.expand,
             children: [
               PhotoThumb(widget.id, fit: BoxFit.contain, background: false),
-              if (full != null) Image.memory(full, fit: BoxFit.contain, gaplessPlayback: true),
+              if (full != null)
+                FittedBox(
+                  fit: BoxFit.contain,
+                  child: Stack(
+                    children: [
+                      Image.memory(full, gaplessPlayback: true),
+                      if (widget.faces.isNotEmpty)
+                        Positioned.fill(
+                          child: LayoutBuilder(
+                            builder: (c, box) => Stack(children: [for (final f in widget.faces) _target(c, box, f)]),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),

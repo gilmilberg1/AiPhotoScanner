@@ -1,3 +1,4 @@
+import 'shortcuts.dart';
 // The photos tab's days, laid out like a scrapbook: a day name in soft
 // italic, then the day's photos in small groups, a big one beside smaller
 // ones, slightly turned, with a shadow and the time (and who is in it).
@@ -89,8 +90,48 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
     }
     final first = start == 0;
     final label = shortDayLabel(d, now);
-    rows.add(() => FlowDayHeading(label, first: first, fromMemories: fromMemories));
-    final from = start, to = end;
+    final from = start, to = end, day = DateUtils.dateOnly(d);
+    final folded = model.foldedDays.contains(day);
+    rows.add(
+      () => Stack(
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => calendar(context, initial: day),
+            child: FlowDayHeading(label, first: first, fromMemories: fromMemories),
+          ),
+          PositionedDirectional(
+            end: 4,
+            bottom: 0,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'בחירת היום',
+                  icon: Icon(
+                    model.selected.containsAll(ids.getRange(from, to))
+                        ? Icons.check_circle
+                        : Icons.check_circle_outline,
+                    size: 19,
+                  ),
+                  onPressed: () {
+                    model.toggleGroup(ids.getRange(from, to));
+                  },
+                ),
+                IconButton(
+                  tooltip: folded ? 'הצגת היום' : 'קיפול היום',
+                  icon: Icon(folded ? Icons.expand_more : Icons.expand_less, size: 19),
+                  onPressed: () => model.foldDay(day),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (folded) {
+      start = end;
+      continue;
+    }
     final groups = _groups(end - start);
     for (var g = 0; g < groups.length; g++) {
       final (offset, template) = groups[g];

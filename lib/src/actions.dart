@@ -1,6 +1,9 @@
+import 'shortcuts.dart';
+
 import 'package:flutter/material.dart';
 
 import 'learning.dart';
+import 'assign_person.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
@@ -33,6 +36,10 @@ Future<void> copyPhoto(BuildContext context, int id, {bool offerMore = true}) as
 }
 
 Future<void> sharePhotos(BuildContext context, List<int> ids) async {
+  if (ids.length > 100) {
+    toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
+    return;
+  }
   try {
     await Native.share(ids);
   } catch (_) {
@@ -138,6 +145,30 @@ Future<void> showPhotoActions(
                 ),
               ),
               const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.favorite_outline),
+                title: Text(model.favorites.contains(id) ? 'הסרה מהמועדפים' : 'הוספה למועדפים'),
+                onTap: () => run(() async => model.toggleFavorites([id])),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_album_outlined),
+                title: const Text('הוספה לאלבום'),
+                onTap: () => run(() => addAlbum(context, [id])),
+              ),
+              if (model.people.people.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('שיוך לאדם'),
+                  onTap: () => run(() async {
+                    await assignPhotos(context, [id]);
+                  }),
+                ),
+              if (model.dateOf(id) case final date?)
+                ListTile(
+                  leading: const Icon(Icons.today),
+                  title: const Text('עוד מהיום הזה'),
+                  onTap: () => run(() async => openDay(context, date)),
+                ),
               ListTile(
                 leading: const Icon(Icons.copy_rounded),
                 title: const Text('העתק תמונה'),

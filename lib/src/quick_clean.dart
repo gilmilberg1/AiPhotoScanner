@@ -75,7 +75,7 @@ Future<List<(int, String)>> quickPool() async {
   final out = <int, String>{};
   void add(Iterable<int> ids, String why) {
     for (final id in ids) {
-      if (model.keptIds.contains(id) || seen.contains(id)) continue;
+      if (model.favorites.contains(id) || model.keptIds.contains(id) || seen.contains(id)) continue;
       out.putIfAbsent(id, () => why);
     }
   }
@@ -328,7 +328,7 @@ class _QuickCleanPageState extends State<QuickCleanPage> with TickerProviderStat
   Future<void> _deleteNow() async {
     setState(() => _deleting = true);
     try {
-      final d = await model.deletePhotos(_delete.toList());
+      final d = await model.deletePhotos(_delete.difference(model.favorites).toList());
       if (mounted) setState(() => _deleted = d);
     } on PlatformException catch (e) {
       if (mounted) {

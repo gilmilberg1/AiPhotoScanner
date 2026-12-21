@@ -15,7 +15,8 @@ import 'ui.dart';
 import 'quiet.dart';
 
 class CleanupHub extends StatelessWidget {
-  const CleanupHub({super.key});
+  const CleanupHub({super.key, this.controller});
+  final ScrollController? controller;
 
   @override
   Widget build(BuildContext context) => ModelBuilder(builder: _build);
@@ -42,6 +43,7 @@ class CleanupHub extends StatelessWidget {
     // The rows zigzag down the screen, joined by glowing lines.
     double centerOf(int i) => i.isEven ? 0.62 : 0.38;
     return CustomScrollView(
+      controller: controller,
       slivers: [
         SliverToBoxAdapter(
           child: ScreenTitle(

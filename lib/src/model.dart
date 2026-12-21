@@ -66,6 +66,66 @@ class AppModel extends ChangeNotifier {
 
   /// Recent searches, newest first.
   List<String> recent = [];
+  final pins = <String>{};
+  final favorites = <int>{};
+  final albums = <String, Set<int>>{};
+  final foldedDays = <DateTime>{};
+  final reviewProgress = <int, int>{};
+  void toggleGroup(Iterable<int> ids) {
+    final next = {...selected};
+    if (next.containsAll(ids)) {
+      next.removeAll(ids);
+    } else {
+      next.addAll(ids);
+    }
+    if (next.isEmpty) {
+      endSelecting();
+    } else {
+      setSelected(next);
+    }
+  }
+
+  void foldDay(DateTime day) {
+    if (!foldedDays.add(day)) foldedDays.remove(day);
+    notifyListeners();
+  }
+
+  void saveCollections() {
+    notifyListeners();
+    unawaited(
+      Native.setPref(
+        'collections.v1',
+        jsonEncode({
+          'pins': pins.toList(),
+          'favorites': favorites.toList(),
+          'albums': albums.map((name, ids) => MapEntry(name, ids.toList())),
+          'progress': reviewProgress.map((k, v) => MapEntry('$k', v)),
+        }),
+      ),
+    );
+  }
+
+  void toggleFavorites(List<int> ids) {
+    if (favorites.containsAll(ids)) {
+      favorites.removeAll(ids);
+    } else {
+      favorites.addAll(ids);
+    }
+    _analysisStale = true;
+    saveCollections();
+  }
+
+  void pin(String q) {
+    if (!pins.add(q)) pins.remove(q);
+    saveCollections();
+  }
+
+  void forgetSearch(String q) {
+    recent.remove(q);
+    pins.remove(q);
+    unawaited(Native.setPref('recent', recent.join('\n')));
+    saveCollections();
+  }
 
   /// Photos per row in the gallery, set by pinching; null = fit the screen.
   int? columns;
@@ -102,6 +162,19 @@ class AppModel extends ChangeNotifier {
       for (final r in (await Native.getPref('recent') ?? '').split('\n'))
         if (r.trim().isNotEmpty) r,
     ];
+    try {
+      final data = jsonDecode(await Native.getPref('collections.v1') ?? '{}') as Map;
+      pins.addAll(List<String>.from(data['pins'] ?? []));
+      favorites.addAll(List<int>.from(data['favorites'] ?? []));
+      for (final e in (data['albums'] as Map? ?? {}).entries) {
+        albums[e.key] = Set<int>.from(e.value);
+      }
+      for (final e in (data['progress'] as Map? ?? {}).entries) {
+        reviewProgress[int.parse(e.key)] = e.value;
+      }
+    } on FormatException {
+      /* Ignore a malformed local preference. */
+    }
     columns = int.tryParse(await Native.getPref('columns') ?? '');
     keptIds = {
       for (final p in (await Native.getPref('kept') ?? '').split(','))
@@ -293,7 +366,7 @@ class AppModel extends ChangeNotifier {
             'tokens': [for (final p in e.value) tok.tokens(p)],
           },
       ];
-      final kept = Set<int>.of(keptIds);
+      final kept = {...keptIds, ...favorites};
       final token = RootIsolateToken.instance;
       // Reading and sorting every photo's findings takes a while on a simple
       // phone, so it runs on its own thread and the screens keep moving.
@@ -336,8 +409,16 @@ class AppModel extends ChangeNotifier {
     final a = analysis;
     if (a != null) {
       analysis = a.without(gone);
-      suggestions = analysis!.suggest(kept: keptIds);
+      suggestions = analysis!.suggest(kept: {...keptIds, ...favorites});
     }
+    favorites.removeAll(gone);
+    for (final ids in albums.values) {
+      ids.removeAll(gone);
+    }
+    galleryDates = [
+      for (final (i, id) in gallery.indexed)
+        if (!gone.contains(id)) galleryDates.elementAtOrNull(i) ?? 0,
+    ];
     gallery = [
       for (final id in gallery)
         if (!gone.contains(id)) id,
@@ -350,7 +431,7 @@ class AppModel extends ChangeNotifier {
       for (final id in memories)
         if (!gone.contains(id)) id,
     ];
-    notifyListeners();
+    saveCollections();
     return d;
   }
 
@@ -383,7 +464,7 @@ class AppModel extends ChangeNotifier {
       keptIds.removeAll(ids);
     }
     final a = analysis;
-    if (a != null) suggestions = a.suggest(kept: keptIds);
+    if (a != null) suggestions = a.suggest(kept: {...keptIds, ...favorites});
     notifyListeners();
     await Native.setPref('kept', keptIds.join(','));
   }
@@ -676,6 +757,7 @@ class AppModel extends ChangeNotifier {
     await search(query, quiet: true);
   }
 
+  final similarReady = ValueNotifier<int>(0);
   Future<void> findSimilar(int id) async {
     final seq = ++_seq;
     searching = true;
@@ -693,6 +775,7 @@ class AppModel extends ChangeNotifier {
       scores = r.scores;
       videoMs = r.videoMs;
       strong = strongCount(r.scores, similar: true);
+      similarReady.value++;
       searchedFor = '';
     } catch (e) {
       if (seq != _seq) return;
