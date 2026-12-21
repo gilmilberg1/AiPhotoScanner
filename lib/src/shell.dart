@@ -208,7 +208,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
       }
       shortcuts(context, 'נבחרו ${ids.length}', [
         if (ids.length == 2) (Icons.compare, 'השוואה', () => compare(context, ids)),
-        if (tab == 1) (Icons.bookmark_add_outlined, 'שמירת התוצאות באלבום', () => addAlbum(context, model.results)),
+        if (tab == 1) (Icons.bookmark_border_rounded, 'שמירת התוצאות באלבום', () => addAlbum(context, model.results)),
         (
           Icons.delete_outline,
           'מחיקה',
@@ -236,7 +236,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
                 favorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים',
                 () => model.toggleFavorites(ids),
               ),
-              tool(Icons.add_photo_alternate_outlined, 'אלבום', 'הוספה לאלבום', () => addAlbum(context, ids)),
+              tool(Icons.photo_album_outlined, 'אלבום', 'הוספה לאלבום', () => addAlbum(context, ids)),
               if (model.people.people.isNotEmpty)
                 tool(Icons.how_to_reg_rounded, 'שיוך', 'לשייך לאדם', () async {
                   if (await assignPhotos(context, ids)) model.endSelecting();

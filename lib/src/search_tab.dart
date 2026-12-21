@@ -592,13 +592,13 @@ class SearchTabState extends State<SearchTab> {
             children: [
               TextButton.icon(
                 onPressed: () => addAlbum(context, ids),
-                icon: const Icon(Icons.playlist_add),
+                icon: const Icon(Icons.photo_album_outlined),
                 label: const Text('שמירת תוצאות'),
               ),
               TextButton.icon(
                 onPressed: () => shortcuts(context, 'הוספה לחיפוש', [
                   for (final q in ['השנה', 'בקיץ שעבר', 'ליד הבית', 'בחו"ל', for (final p in m.people.people) p.name])
-                    (Icons.add, q, () => searchFor('${m.query} $q')),
+                    (Icons.manage_search_rounded, q, () => searchFor('${m.query} $q')),
                 ]),
                 icon: const Icon(Icons.tune),
                 label: const Text('סינון נוסף'),

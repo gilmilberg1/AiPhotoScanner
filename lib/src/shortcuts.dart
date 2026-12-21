@@ -78,7 +78,7 @@ Future<void> addAlbum(BuildContext c, List<int> ids) async {
 
   await shortcuts(c, 'הוספה לאלבום', [
     (
-      Icons.create_new_folder_outlined,
+      Icons.folder_outlined,
       'אלבום חדש',
       () async {
         String value = '';

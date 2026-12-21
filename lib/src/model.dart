@@ -172,8 +172,8 @@ class AppModel extends ChangeNotifier {
       for (final e in (data['progress'] as Map? ?? {}).entries) {
         reviewProgress[int.parse(e.key)] = e.value;
       }
-    } on FormatException {
-      /* Ignore a malformed local preference. */
+    } catch (_) {
+      // A malformed local preference must never stop the app from opening.
     }
     columns = int.tryParse(await Native.getPref('columns') ?? '');
     keptIds = {

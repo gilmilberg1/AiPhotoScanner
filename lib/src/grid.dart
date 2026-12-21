@@ -128,7 +128,9 @@ List<Widget> photoGrid(
     final label = byMonth ? monthLabel(d, now) : dayLabel(d, now);
     final groupStart = start, groupEnd = end;
     final day = DateUtils.dateOnly(d);
-    final canFold = identical(ids, model.gallery) && !byMonth;
+    // The day's select and fold icons show while choosing photos, and on a
+    // folded day so it can open again; otherwise the heading stays clean.
+    final canFold = identical(ids, model.gallery) && !byMonth && (model.selecting || model.foldedDays.contains(day));
     rows.add(() {
       final heading = collage ? DayHeading(label) : GridHeading(label);
       if (!canFold) return heading;
@@ -140,15 +142,11 @@ List<Widget> photoGrid(
               child: heading,
             ),
           ),
-          IconButton(
-            tooltip: 'בחירת היום',
-            icon: const Icon(Icons.check_circle_outline),
-            onPressed: () => model.toggleGroup(ids.getRange(groupStart, groupEnd)),
-          ),
-          IconButton(
-            tooltip: 'קיפול או הצגה',
-            icon: Icon(model.foldedDays.contains(day) ? Icons.expand_more : Icons.expand_less),
-            onPressed: () => model.foldDay(day),
+          DayTools(
+            selected: false,
+            folded: model.foldedDays.contains(day),
+            select: () => model.toggleGroup(ids.getRange(groupStart, groupEnd)),
+            fold: () => model.foldDay(day),
           ),
         ],
       );
@@ -1059,5 +1057,35 @@ class _VideoFrameThumbState extends State<VideoFrameThumb> {
     final b = _bytes;
     if (b == null) return PhotoThumb(widget.id);
     return Image.memory(b, fit: BoxFit.cover, gaplessPlayback: true);
+  }
+}
+
+/// Select-the-day and fold-the-day beside a day's heading. Plain taps on
+/// icons, not buttons: there is one per day, so they stay light to build.
+class DayTools extends StatelessWidget {
+  const DayTools({super.key, required this.selected, required this.folded, required this.select, required this.fold});
+  final bool selected, folded;
+  final VoidCallback select, fold;
+  @override
+  Widget build(BuildContext context) {
+    Widget tap(IconData icon, String label, VoidCallback onTap) => Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, size: 19, color: Aurora.muted),
+        ),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        tap(selected ? Icons.check_circle : Icons.check_circle_outline, 'בחירת היום', select),
+        tap(folded ? Icons.expand_more : Icons.expand_less, folded ? 'הצגת היום' : 'קיפול היום', fold),
+      ],
+    );
   }
 }

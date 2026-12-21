@@ -28,6 +28,17 @@ class PhotosTab extends StatefulWidget {
 class PhotosTabState extends State<PhotosTab> {
   final _scroll = ScrollController();
 
+  /// True once the gallery is far enough down to offer a way back to today.
+  /// Follows the scroll only across that line, so the button is not rebuilt
+  /// on every scrolled frame.
+  final _far = ValueNotifier(false);
+  void _watch() => _far.value = _scroll.hasClients && _scroll.offset > 900;
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_watch);
+  }
+
   /// 0 years, 1 months, 2 every photo.
   int _level = 2;
   int? _year;
@@ -35,6 +46,7 @@ class PhotosTabState extends State<PhotosTab> {
   @override
   void dispose() {
     _scroll.dispose();
+    _far.dispose();
     super.dispose();
   }
 
@@ -191,9 +203,9 @@ class PhotosTabState extends State<PhotosTab> {
                         PositionedDirectional(
                           end: 16,
                           bottom: MediaQuery.paddingOf(context).bottom + 18,
-                          child: ListenableBuilder(
-                            listenable: _scroll,
-                            builder: (_, _) => _scroll.hasClients && _scroll.offset > 900
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: _far,
+                            builder: (_, far, _) => far
                                 ? FloatingActionButton.small(
                                     heroTag: null,
                                     tooltip: 'חזרה להיום',
