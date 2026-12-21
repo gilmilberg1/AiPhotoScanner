@@ -50,10 +50,10 @@ android {
         release {
             signingConfig = if (keyFile.exists()) signingConfigs.getByName("release")
                 else signingConfigs.getByName("debug")
-            // Removes Java code nothing uses (names are kept, see proguard-rules.pro).
-            isMinifyEnabled = true
+            // Code shrinking (R8) made 1.8.40 crash on start on a real phone, so
+            // it stays off (as in 1.8.38 and before).
+            isMinifyEnabled = false
             isShrinkResources = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
