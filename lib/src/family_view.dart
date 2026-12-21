@@ -192,10 +192,10 @@ class _FamilyViewState extends State<FamilyView> {
 
   Future<void> removeFromTree(PersonInfo a) async {
     final ties = family!.neighbors(a.id).keys.toList();
-    final ok = await choose<bool>('להוציא את ${a.name} מהעץ? ${ties.length == 1 ? 'קשר אחד ינותק' : '${ties.length} קשרים ינותקו'}.', [
-      option('הוצאה מהעץ', true, icon: const Icon(Icons.person_remove_outlined)),
-      option('ביטול', false),
-    ]);
+    final ok = await choose<bool>(
+      'להוציא את ${a.name} מהעץ? ${ties.length == 1 ? 'קשר אחד ינותק' : '${ties.length} קשרים ינותקו'}.',
+      [option('הוצאה מהעץ', true, icon: const Icon(Icons.person_remove_outlined)), option('ביטול', false)],
+    );
     if (!mounted || ok != true) return;
     var next = family!;
     for (final b in ties) {
@@ -371,19 +371,17 @@ class _FamilyViewState extends State<FamilyView> {
                 final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
                 if (framing != key) {
                   framing = key;
-                  final scale = math.min(
-                    1.0,
-                    // Readable first: a big tree opens around the person in the
-                    // middle at a size where faces and names can be read, and
-                    // the rest is a drag or a pinch away.
-                    math.max(.86, math.min(view.width / map.size.width, view.height / map.size.height)),
-                  );
-                  final dx =
-                      view.width / 2 -
-                      (map.size.width * scale <= view.width + 0.01 ? map.size.width / 2 : map.center.dx) * scale;
-                  final dy = map.size.height * scale <= view.height
-                      ? (view.height - map.size.height * scale) / 2
-                      : view.height / 2 - map.center.dy * scale;
+                  // Centred on what is drawn, every time the tree changes:
+                  // opening, folding, a branch, another person in the middle.
+                  // The user's own pinch or drag stays until the next change.
+                  // Readable first: a big tree keeps faces and names readable,
+                  // and the rest is a drag or a pinch away.
+                  final b = map.bounds;
+                  final scale = math.min(1.0, math.max(.86, math.min(view.width / b.width, view.height / b.height)));
+                  final dx = view.width / 2 - b.center.dx * scale;
+                  final dy = b.height * scale <= view.height
+                      ? view.height / 2 - b.center.dy * scale
+                      : 8 - b.top * scale;
                   camera.value = Matrix4.identity()
                     ..translateByDouble(dx, dy, 0, 1)
                     ..scaleByDouble(scale, scale, 1, 1);
@@ -435,7 +433,11 @@ class _FamilyViewState extends State<FamilyView> {
                                   household: f
                                       .neighbors(id)
                                       .entries
-                                      .any((e) => map.points.containsKey(e.key) && (e.value == Kin.parent || e.value == Kin.partner)),
+                                      .any(
+                                        (e) =>
+                                            map.points.containsKey(e.key) &&
+                                            (e.value == Kin.parent || e.value == Kin.partner),
+                                      ),
                                   onTap: () => select(id == focus ? null : id),
                                 ),
                               ),

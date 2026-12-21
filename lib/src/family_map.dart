@@ -30,6 +30,7 @@ class FamilyMap {
   late final Size size;
   late final Map<String, Kin> relatives;
   late final Offset center;
+  late final Rect bounds;
   final String? root;
   FamilyMap(
     Family family,
@@ -167,6 +168,21 @@ class FamilyMap {
     }
     size = Size(width, math.max(viewport.height, y - 5));
     center = points[root] ?? Offset(width / 2, math.min(size.height, viewport.height) / 2);
+    // What is actually drawn: bubbles, the branch buttons above them and the
+    // names and labels under them. The camera centres on this, not on the
+    // canvas, which is at least a screen tall and wide.
+    bounds = points.isEmpty
+        ? Offset.zero & size
+        : points.entries
+              .map(
+                (e) => Rect.fromLTRB(
+                  e.value.dx - 52,
+                  e.value.dy - 56,
+                  e.value.dx + 52,
+                  e.value.dy + sizes[e.key]! / 2 + 48,
+                ),
+              )
+              .reduce((a, b) => a.expandToInclude(b));
     connect(f);
   }
   void add(Offset a, Offset b, Color color, List<(String, String)> pairs) {
