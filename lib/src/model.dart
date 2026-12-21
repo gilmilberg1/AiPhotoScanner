@@ -192,6 +192,14 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshEdits() async {
+    _analysisStale = true;
+    while (peopleLoading) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    await loadPeople();
+  }
+
   /// Names a group of faces (or renames a person); the same name joins them.
   Future<void> namePerson(String id, String name) async {
     await Native.nameGroup(id, name);

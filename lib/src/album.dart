@@ -7,8 +7,9 @@ import 'ui.dart';
 
 /// A plain album: a title and its photos by month.
 class AlbumPage extends StatelessWidget {
-  const AlbumPage({super.key, required this.title, required this.ids});
+  const AlbumPage({super.key, required this.title, required this.ids, this.onSave});
   final String title;
+  final VoidCallback? onSave;
   final List<int> ids;
 
   @override
@@ -21,7 +22,18 @@ class AlbumPage extends StatelessWidget {
       body: PinchColumns(
         child: CustomScrollView(
           slivers: [
-            SliverAppBar(pinned: true, title: Text(title)),
+            SliverAppBar(
+              pinned: true,
+              title: Text(title),
+              actions: [
+                if (onSave != null)
+                  IconButton(
+                    tooltip: "שמירת אלבום חכם",
+                    onPressed: onSave,
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                  ),
+              ],
+            ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(Gap.l, 0, Gap.l, Gap.s),

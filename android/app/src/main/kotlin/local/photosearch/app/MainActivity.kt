@@ -193,7 +193,10 @@ class MainActivity : FlutterActivity() {
                 val filter = SearchFilter.from(ctx, call.argument<Map<String, Any?>>("filter"))
                 if (prompts.isEmpty()) {
                     if (filter == null) return@bg ranked(PhotoIndex.Ranked(LongArray(0), FloatArray(0)))
-                    val ids = Library.all(ctx).map { it.id }.filter { filter.allow(it) }.take(5000)
+                    val options = call.argument<Map<String, Any?>>("filter")
+                    val candidates = if (options?.get("peopleAlbum") == true) options["ids"] as? LongArray else null
+                    val ids = if (candidates != null) candidates.filter { filter.allow(it) }
+                        else Library.all(ctx).map { it.id }.filter { filter.allow(it) }.take(5000)
                     return@bg ranked(PhotoIndex.Ranked(ids.toLongArray(), FloatArray(ids.size) { 1f })) + filter.info()
                 }
                 val q0 = textVec(ctx, prompts)
@@ -223,6 +226,11 @@ class MainActivity : FlutterActivity() {
                 }
                 Cleanup.analyze(ctx, kinds)
             }
+            "editPeople" -> bg(result, searchPool) {
+                People.edit(ctx, call.argument<List<String>>("sources")!!, call.argument<String>("target"),
+                    call.argument<String>("name"), ids(call), call.argument<Boolean>("reject") == true)
+            }
+            "undoPeople" -> bg(result, searchPool) { People.undoEdit(ctx, call.argument<Int>("revision")!!) }
             "people" -> bg(result, searchPool) { People.summary(ctx) }
             "nameGroup" -> bg(result, searchPool) {
                 People.name(ctx, call.argument<String>("id")!!, call.argument<String>("name")!!); true

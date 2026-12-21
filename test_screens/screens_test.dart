@@ -403,6 +403,27 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.text('אנשים').hitTestable().last);
   await shot('09-people');
+  if (!mockup) {
+    await tester.longPress(find.text('נועה').hitTestable().first);
+    await settle(6);
+    await tester.tap(find.text('איתי').hitTestable().first);
+    await shot('09-selection');
+    await tester.tap(find.widgetWithText(FilledButton, 'תמונות').hitTestable().first);
+    await shot('09-shared');
+    await tester.tap(find.text('לפחות אחד').hitTestable().first);
+    await settle(6);
+    await tester.tap(find.text('הצגת 7 תמונות'));
+    await settle(8);
+    expect(tester.widget<AlbumPage>(find.byType(AlbumPage)).ids.length, 7);
+    Navigator.of(tester.element(find.byType(AlbumPage))).pop();
+    await settle(8);
+    await tester.tap(find.byTooltip('ביטול בחירה').hitTestable().first);
+    await settle(6);
+    await tester.tap(find.textContaining('בדיקת הצעות').hitTestable().first);
+    await shot('09-review');
+    await tester.tap(find.text('סגירת הבדיקה').hitTestable().first);
+    await settle(6);
+  }
   if (mockup) {
     await tester.tap(find.text('משפחה').hitTestable().first);
     await shot('09-family');
@@ -485,8 +506,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
   await shot('11-search');
-  await tester.tap(find.byType(TextField));
-  await tester.enterText(find.byType(TextField), 'ים');
+  await tester.tap(find.byType(TextField).hitTestable());
+  await tester.enterText(find.byType(TextField).hitTestable(), 'ים');
   await tester.testTextInput.receiveAction(TextInputAction.search);
   await shot('12-results');
   await tester.tap(find.text('לפי אירוע').hitTestable().first);
