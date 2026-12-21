@@ -1,3 +1,4 @@
+import 'shortcuts.dart';
 // The search tab: one search box, and before searching the ways in:
 // people, ready-made albums, recent searches and ideas.
 
@@ -61,6 +62,45 @@ class SearchTabState extends State<SearchTab> {
     super.dispose();
   }
 
+  void showSimilar() {
+    _debounce?.cancel();
+    _text.clear();
+    _focus.unfocus();
+    _toTop();
+  }
+
+  void top() {
+    _toTop();
+    if (model.mode == Mode.gallery) focus();
+  }
+
+  Future<void> byImage() async {
+    if (model.gallery.isEmpty) {
+      toast(context, 'אין תמונות לבחירה');
+      return;
+    }
+    final id = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (c) => GridView.builder(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          mainAxisSpacing: 2,
+          crossAxisSpacing: 2,
+        ),
+        itemCount: model.gallery.length,
+        itemBuilder: (_, i) {
+          final id = model.gallery[i];
+          return InkWell(onTap: () => Navigator.pop(c, id), child: PhotoThumb(id));
+        },
+      ),
+    );
+    if (id == null || !mounted) return;
+    clear();
+    await model.findSimilar(id);
+  }
+
   void _toTop() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -95,7 +135,7 @@ class SearchTabState extends State<SearchTab> {
     _toTop();
   }
 
-  Future<void> _voice() async {
+  Future<void> voice() async {
     _debounce?.cancel();
     final heard = await Native.listen();
     if (!mounted) return;
@@ -131,8 +171,8 @@ class SearchTabState extends State<SearchTab> {
         child: CustomScrollView(
           controller: _scroll,
           slivers: [
-            if (m.selecting && showing)
-              SelectionBar(ids: m.results)
+            if (m.selecting && showing && (AppShellState.of(context)?.tab ?? 1) == 1)
+              SelectionBar(ids: _refined(m))
             else
               SliverPersistentHeader(
                 pinned: true,
@@ -217,12 +257,20 @@ class SearchTabState extends State<SearchTab> {
                 ),
               ),
             ),
+            if (_text.text.isEmpty)
+              IconButton(tooltip: 'חיפוש לפי תמונה', onPressed: byImage, icon: const Icon(Icons.image_search)),
+            if (showing && !_suggesting && _text.text.isNotEmpty)
+              IconButton(
+                tooltip: 'נעיצת חיפוש',
+                onPressed: () => m.pin(_text.text.trim()),
+                icon: Icon(m.pins.contains(_text.text.trim()) ? Icons.push_pin : Icons.push_pin_outlined),
+              ),
             if (_text.text.isNotEmpty && (_suggesting || !showing))
               TextButton(onPressed: clear, child: const Text('נקה')),
             IconButton(
               icon: const Icon(Icons.mic_none_rounded, color: Aurora.lilac),
               tooltip: 'חיפוש קולי',
-              onPressed: _voice,
+              onPressed: voice,
             ),
             const SizedBox(width: 6),
           ],
@@ -291,8 +339,17 @@ class SearchTabState extends State<SearchTab> {
         ),
       );
     }
-    if (m.recent.isNotEmpty) {
+    if (m.recent.isNotEmpty || m.pins.isNotEmpty) {
       out.add(const SliverToBoxAdapter(child: GlassSection('חיפושים אחרונים')));
+      out.add(
+        const SliverToBoxAdapter(
+          child: HintCard(
+            id: 'search_history',
+            icon: Icons.push_pin_outlined,
+            text: 'לחיצה ארוכה נועצת חיפוש. החלקה ימינה מסירה אותו.',
+          ),
+        ),
+      );
       out.add(
         SliverToBoxAdapter(
           child: Padding(
@@ -300,7 +357,33 @@ class SearchTabState extends State<SearchTab> {
             child: Wrap(
               spacing: 10,
               runSpacing: 10,
-              children: [for (final r in m.recent.take(8)) GlassChip(label: r, onTap: () => searchFor(r))],
+              children: [
+                for (final r in {...m.pins, ...m.recent})
+                  Dismissible(
+                    key: ValueKey('recent:$r'),
+                    direction: DismissDirection.endToStart,
+                    background: const Icon(Icons.delete_outline),
+                    onDismissed: (_) {
+                      final pinned = m.pins.contains(r);
+                      m.forgetSearch(r);
+                      toast(
+                        context,
+                        'החיפוש הוסר',
+                        action: SnackBarAction(
+                          label: 'ביטול',
+                          onPressed: () {
+                            m.remember(r);
+                            if (pinned && !m.pins.contains(r)) m.pin(r);
+                          },
+                        ),
+                      );
+                    },
+                    child: GestureDetector(
+                      onLongPress: () => m.pin(r),
+                      child: GlassChip(label: m.pins.contains(r) ? '★ $r' : r, onTap: () => searchFor(r)),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -502,6 +585,27 @@ class SearchTabState extends State<SearchTab> {
     ];
     final refine = m.mode == Mode.search ? _refineChips(m) : const <(String, String, Widget?)>[];
     final out = <Widget>[
+      if (ids.isNotEmpty && !m.selecting)
+        SliverToBoxAdapter(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              TextButton.icon(
+                onPressed: () => addAlbum(context, ids),
+                icon: const Icon(Icons.playlist_add),
+                label: const Text('שמירת תוצאות'),
+              ),
+              TextButton.icon(
+                onPressed: () => shortcuts(context, 'הוספה לחיפוש', [
+                  for (final q in ['השנה', 'בקיץ שעבר', 'ליד הבית', 'בחו"ל', for (final p in m.people.people) p.name])
+                    (Icons.add, q, () => searchFor('${m.query} $q')),
+                ]),
+                icon: const Icon(Icons.tune),
+                label: const Text('סינון נוסף'),
+              ),
+            ],
+          ),
+        ),
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, Gap.s),

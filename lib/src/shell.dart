@@ -1,7 +1,9 @@
+import 'shortcuts.dart';
 // The app's frame: four places at the bottom (photos, search, people,
 // cleanup), like the photo apps people already know.
 
 import 'assign_person.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -13,6 +15,7 @@ import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'cleanup_hub.dart';
+import 'cleanup.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
@@ -36,16 +39,19 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   /// 3 cleanup, and between while it moves. The bar's orb follows it.
   late final AnimationController _pos = AnimationController.unbounded(vsync: this, value: 0);
   int tab = 0;
+  final _photos = GlobalKey<PhotosTabState>();
+  final _people = GlobalKey<PeoplePageState>();
+  final _cleanup = ScrollController();
   final _search = GlobalKey<SearchTabState>();
 
   /// Made on every build: the search screen follows the app's state through
   /// its parent.
   /// One widget each, made once, so a change elsewhere does not rebuild them.
   late final List<Widget> _screens = [
-    const PhotosTab(),
+    PhotosTab(key: _photos),
     SearchTab(key: _search),
-    const PeoplePage(embedded: true),
-    const CleanupHub(),
+    PeoplePage(key: _people, embedded: true),
+    CleanupHub(controller: _cleanup),
   ];
   List<Widget> _pages() => _screens;
 
@@ -82,9 +88,16 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    model.similarReady.addListener(_openSimilar);
     model.init();
     _pos.addListener(_syncHidden);
     _warmLater(const Duration(seconds: 5));
+  }
+
+  void _openSimilar() {
+    if (!mounted) return;
+    _search.currentState?.showSimilar();
+    if (tab != 1) go(1);
   }
 
   Timer? _warm;
@@ -119,6 +132,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _warm?.cancel();
+    model.similarReady.removeListener(_openSimilar);
+    _cleanup.dispose();
     _pos.dispose();
     for (final h in _hidden) {
       h.dispose();
@@ -126,10 +141,126 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
     super.dispose();
   }
 
+  void tabMenu(int i) {
+    void jump(VoidCallback f) {
+      setState(() => _seen.add(i));
+      go(i);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) f();
+      });
+    }
+
+    shortcuts(context, ['תמונות', 'חיפוש', 'אנשים', 'ניקוי'][i], switch (i) {
+      0 => [
+        (Icons.calendar_month, 'בחירת תאריך', () => calendar(context)),
+        (Icons.touch_app, 'מדריך מחוות', () => gestureHelp(context)),
+        (Icons.photo_album, 'האלבומים שלי', () => collections(context)),
+        (Icons.favorite, 'מועדפים', () => openAlbum(context, 'מועדפים', model.favorites)),
+      ],
+      1 => [
+        (Icons.mic, 'חיפוש קולי', () => jump(() => _search.currentState?.voice())),
+        (Icons.image_search, 'חיפוש לפי תמונה', () => jump(() => _search.currentState?.byImage())),
+        for (final q in {...model.pins, ...model.recent}) (Icons.history, q, () => searchFor(q)),
+      ],
+      2 => [
+        for (final (j, label) in ['כל האנשים', 'מועדפים', 'עץ המשפחה', 'ללא שם'].indexed)
+          (Icons.people_outline, label, () => jump(() => _people.currentState?.jump(j))),
+      ],
+      _ => [
+        for (final (j, label) in ['כפולות ודומות', 'לא מוצלחות', 'צילומי מסך', 'וואטסאפ'].indexed)
+          (
+            Icons.cleaning_services_outlined,
+            label,
+            () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => CleanupPage(initialTab: j))),
+          ),
+      ],
+    });
+  }
+
+  Widget selectionDock() {
+    Widget tool(IconData icon, String label, String tip, VoidCallback tap, {Key? key}) => Expanded(
+      child: Tooltip(
+        message: tip,
+        child: InkWell(
+          key: key,
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon),
+                const SizedBox(height: 3),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final ids = model.selected.toList();
+    final favorite = model.favorites.containsAll(ids);
+    void more() {
+      if (ids.length == 1) {
+        model.endSelecting();
+        showPhotoActions(context, ids.single);
+        return;
+      }
+      shortcuts(context, 'נבחרו ${ids.length}', [
+        if (ids.length == 2) (Icons.compare, 'השוואה', () => compare(context, ids)),
+        if (tab == 1) (Icons.bookmark_add_outlined, 'שמירת התוצאות באלבום', () => addAlbum(context, model.results)),
+        (
+          Icons.delete_outline,
+          'מחיקה',
+          () async {
+            if ((await deletePhotos(context, ids)).isNotEmpty) model.endSelecting();
+          },
+        ),
+      ]);
+    }
+
+    return Material(
+      color: const Color(0xff211b34),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            if (ids.isEmpty)
+              const Padding(padding: EdgeInsets.all(16), child: Text('לבחירה מהירה לחצו וגררו על התמונות'))
+            else ...[
+              tool(Icons.share_outlined, 'שיתוף', 'שיתוף', () => sharePhotos(context, ids)),
+              tool(
+                favorite ? Icons.favorite : Icons.favorite_outline,
+                'מועדפים',
+                favorite ? 'הסרה מהמועדפים' : 'הוספה למועדפים',
+                () => model.toggleFavorites(ids),
+              ),
+              tool(Icons.add_photo_alternate_outlined, 'אלבום', 'הוספה לאלבום', () => addAlbum(context, ids)),
+              if (model.people.people.isNotEmpty)
+                tool(Icons.how_to_reg_rounded, 'שיוך', 'לשייך לאדם', () async {
+                  if (await assignPhotos(context, ids)) model.endSelecting();
+                }, key: const ValueKey('assign-person')),
+              tool(Icons.more_horiz, 'עוד', 'עוד פעולות', more),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   void go(int i) {
+    if (tab == 2 && i != 2) _people.currentState?.cancelChoice();
+    if (tab == i) {
+      if (i == 0) _photos.currentState?.top();
+      if (i == 1) _search.currentState?.top();
+      if (i == 2) _people.currentState?.top();
+      if (i == 3 && _cleanup.hasClients) _cleanup.jumpTo(0);
+    }
     if (model.selecting) model.endSelecting();
-    if (i == 1 && tab == 1) _search.currentState?.focus();
+
     if (i != tab) {
+      FocusManager.instance.primaryFocus?.unfocus();
       HapticFeedback.selectionClick();
       setState(() => tab = i);
       _syncHidden();
@@ -147,6 +278,10 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
   /// Slides the strip to screen [i], landing with a slight give between
   /// screens and softly at either end.
   void _slideTo(int i) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pos.value = i.toDouble();
+      return;
+    }
     final edge = i == 0 || i == 3;
     _pos.animateTo(i.toDouble(), duration: _travel, curve: edge ? Curves.easeOutCubic : _land);
   }
@@ -310,6 +445,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
           canPop: !m.selecting && tab == 0,
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) return;
+            if (tab == 2 && (_people.currentState?.cancelChoice() ?? false)) return;
             if (m.selecting) {
               m.endSelecting();
             } else if (tab == 1 && m.mode != Mode.gallery) {
@@ -331,6 +467,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
             // The keyboard covers the tabs instead of pushing them up.
             bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
                 ? null
+                : m.selecting
+                ? selectionDock()
                 : GlassNavBar(key: const ValueKey('nav'), index: tab, position: _pos, onTap: go),
           ),
         );
@@ -413,12 +551,15 @@ class GlassNavBar extends StatelessWidget {
                     width: slot,
                     top: 0,
                     height: height + 24,
-                    child: _NavItem(
-                      near: (1 - (at - i).abs()).clamp(0.0, 1.0),
-                      icon: items[i].$1,
-                      label: items[i].$2,
-                      arc: _BarPainter.archY(xOf(i.toDouble()), w),
-                      onTap: () => onTap(i),
+                    child: GestureDetector(
+                      onLongPress: () => AppShellState.of(context)?.tabMenu(i),
+                      child: _NavItem(
+                        near: (1 - (at - i).abs()).clamp(0.0, 1.0),
+                        icon: items[i].$1,
+                        label: items[i].$2,
+                        arc: _BarPainter.archY(xOf(i.toDouble()), w),
+                        onTap: () => onTap(i),
+                      ),
                     ),
                   ),
               ],
@@ -699,7 +840,6 @@ class SelectionBar extends StatelessWidget {
     final n = m.selected.length;
     final action = GridScope.of(context)?.action;
     final single = GridScope.of(context)?.single;
-    final cs = Theme.of(context).colorScheme;
     return SliverAppBar(
       pinned: true,
       backgroundColor: const Color(0xFF1E1830),
@@ -748,40 +888,35 @@ class SelectionBar extends StatelessWidget {
                     },
             ),
           ),
-        if (n > 0 && m.people.people.isNotEmpty)
+        if (AppShellState.of(context) == null && n > 0)
           IconButton(
-            key: const ValueKey('assign-person'),
-            tooltip: 'לשייך לאדם',
-            icon: const Icon(Icons.how_to_reg_rounded),
-            onPressed: () async {
-              if (await assignPhotos(context, m.selected.toList())) m.endSelecting();
+            tooltip: 'עוד פעולות',
+            icon: const Icon(Icons.more_horiz),
+            onPressed: () {
+              final picked = m.selected.toList();
+              shortcuts(context, 'נבחרו $n', [
+                (Icons.share_outlined, 'שיתוף', () => sharePhotos(context, picked)),
+                (Icons.favorite_outline, 'מועדפים', () => m.toggleFavorites(picked)),
+                (Icons.photo_album, 'הוספה לאלבום', () => addAlbum(context, picked)),
+                if (n == 2) (Icons.compare, 'השוואה', () => compare(context, picked)),
+                (
+                  Icons.delete_outline,
+                  'מחיקה',
+                  () async {
+                    if ((await deletePhotos(context, picked)).isNotEmpty) m.endSelecting();
+                  },
+                ),
+              ]);
             },
           ),
-        IconButton(
-          tooltip: 'שתף',
-          icon: const Icon(Icons.share_outlined),
-          onPressed: n == 0
-              ? null
-              : () {
-                  if (n > 100) toast(context, 'אפשר לשתף עד 100 תמונות בכל פעם');
-                  sharePhotos(context, m.selected.take(100).toList());
-                },
-        ),
-        IconButton(
-          tooltip: 'מחק',
-          icon: Icon(Icons.delete_outline_rounded, color: n == 0 ? null : cs.error),
-          onPressed: n == 0
-              ? null
-              : () async {
-                  final gone = await deletePhotos(context, m.selected.toList());
-                  if (gone.isNotEmpty) m.endSelecting();
-                },
-        ),
         if (single == null || n != 1)
           IconButton(
             tooltip: 'בחר הכל',
             icon: const Icon(Icons.select_all_rounded),
-            onPressed: () => m.setSelected({...m.selected, ...ids.take(500)}),
+            onPressed: () {
+              if (ids.length > 500) toast(context, 'אפשר לבחור עד 500 תמונות בכל פעם');
+              m.setSelected({...m.selected, ...ids.take(500)});
+            },
           ),
       ],
     );

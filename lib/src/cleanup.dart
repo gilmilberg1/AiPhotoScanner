@@ -1,3 +1,5 @@
+import 'shortcuts.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -56,7 +58,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
       if (first) {
         _marks[t]
           ..clear()
-          ..addAll(s.preselectedIn(t));
+          ..addAll(s.preselectedIn(t).difference(model.favorites));
       } else {
         _marks[t].retainAll(_tabIds(s, t));
       }
@@ -159,13 +161,27 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
 
   /// One photo at a time: swipe left to delete, right to keep.
   Future<void> _review(List<int> ids) async {
-    if (ids.isEmpty) return;
+    ids = ids.where((x) => !model.favorites.contains(x)).toList();
+    if (ids.isEmpty) {
+      toast(context, 'המועדפים מוגנים מניקוי');
+      return;
+    }
+    final tab = _tabs.index;
+    final at = ids.indexOf(model.reviewProgress[tab] ?? -1);
+    if (at > 0) ids = [...ids.skip(at), ...ids.take(at)];
     final r = await Navigator.of(context).push(
       MaterialPageRoute<_ReviewResult>(
         builder: (_) => CardReview(ids: ids, selected: Set.of(_selected)),
       ),
     );
     if (r == null || !mounted) return;
+    final seen = r.delete.length + r.keep.length;
+    if (seen == ids.length) {
+      model.reviewProgress.remove(tab);
+    } else {
+      model.reviewProgress[tab] = ids[seen];
+    }
+    model.saveCollections();
     setState(() {
       for (final id in ids) {
         if (r.delete.contains(id)) {
@@ -210,7 +226,9 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
   }
 
   Future<void> _delete([Iterable<int>? only]) async {
-    final ids = (only ?? _selected).toList();
+    if (_deleting) return;
+    final ids = (only ?? _selected).where((x) => !model.favorites.contains(x)).toList();
+    if (ids.length != (only ?? _selected).length) toast(context, 'המועדפים מוגנים מניקוי');
     if (ids.isEmpty) return;
     setState(() => _deleting = true);
     try {
@@ -520,7 +538,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                       ),
                       onPressed: ids.isEmpty ? null : () => _review(ids),
                       icon: const Icon(Icons.swipe_rounded, size: 18),
-                      label: const Text('אחת-אחת'),
+                      label: Text(model.reviewProgress.containsKey(_tabs.index) ? 'המשך סקירה' : 'אחת-אחת'),
                     ),
                   ),
                 ],
@@ -732,6 +750,11 @@ class _GroupCard extends StatelessWidget {
                         Text(bytesText(bytes), style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'השוואה בהגדלה',
+                    onPressed: () => compare(context, [g.keep, ...g.extra]),
+                    icon: const Icon(Icons.compare),
                   ),
                   Tooltip(
                     message: 'לשמור את כולן',

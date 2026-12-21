@@ -1,3 +1,5 @@
+import 'shortcuts.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -39,11 +41,71 @@ class PeoplePage extends StatefulWidget {
   final bool embedded;
 
   @override
-  State<PeoplePage> createState() => _PeoplePageState();
+  State<PeoplePage> createState() => PeoplePageState();
 }
 
-class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
+class PeoplePageState extends State<PeoplePage> with _PeopleTools {
   bool familyMode = false;
+  bool cancelChoice() {
+    if (chosen.isEmpty) return false;
+    setState(chosen.clear);
+    return true;
+  }
+
+  final _scroll = ScrollController();
+  final deferred = <String>{};
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void top() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void jump(int i) {
+    top();
+    search.clear();
+    setState(() {
+      chosen.clear();
+      query = '';
+      familyMode = i == 2;
+      filter = familyMode ? 0 : i;
+    });
+    if (!familyMode) _loadTools();
+  }
+
+  void personMenu(PersonInfo p) {
+    shortcuts(context, p.named ? p.name : 'ללא שם', [
+      (Icons.check_circle_outline, 'בחירה מרובה', () => _toggle(p)),
+      (Icons.edit, p.named ? 'שינוי שם' : 'מתן שם', () => askName(context, p)),
+      if (p.named) (Icons.account_circle_outlined, 'תמונת פרופיל', () => editProfilePhoto(context, p)),
+      (Icons.people, 'תמונות משותפות', () => _toggle(p)),
+      if (p.named) (Icons.family_restroom, 'קשר משפחתי', () => jump(2)),
+      if (ready)
+        for (final set in [stars, hidden])
+          (
+            set == stars ? Icons.star_outline : Icons.visibility_off,
+            set == stars
+                ? (set.contains(p.id) ? 'הסרה מהמועדפים' : 'נעיצה במועדפים')
+                : (set.contains(p.id) ? 'הצגה מחדש' : 'הסתרה'),
+            () {
+              setState(() {
+                if (!set.add(p.id)) set.remove(p.id);
+              });
+              _save();
+            },
+          ),
+    ], preview: Center(child: FaceAvatar(p.cover, size: 84)));
+  }
+
+  void combine(PersonInfo a, PersonInfo b) async {
+    if (!ready) return;
+    setState(() => chosen = {a.id, b.id});
+    await _merge();
+    if (mounted) setState(chosen.clear);
+  }
 
   @override
   void initState() {
@@ -59,6 +121,7 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
     return ModelBuilder(
       builder: (context) {
         final p = _filtered(model.people);
+        final pending = p.questions.where((q) => !deferred.contains(q.group)).toList();
         final s = model.scan;
         final nothing = model.people.people.isEmpty && model.people.groups.isEmpty;
         final title = Column(
@@ -126,6 +189,7 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
                     ],
                   )
                 : CustomScrollView(
+                    controller: _scroll,
                     slivers: [
                       SliverToBoxAdapter(child: title),
                       if (s.findingFaces)
@@ -141,9 +205,21 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
                           ),
                         ),
                       SliverToBoxAdapter(child: _toolbar(p)),
-                      if (review && p.questions.isNotEmpty && chosen.isEmpty)
+                      if (review && chosen.isEmpty && p.questions.isNotEmpty && pending.isEmpty)
                         SliverToBoxAdapter(
-                          child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
+                          child: TextButton(
+                            onPressed: () => setState(deferred.clear),
+                            child: const Text("חזרה להצעות שדילגתי עליהן"),
+                          ),
+                        ),
+                      if (review && pending.isNotEmpty && chosen.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _QuestionCard(
+                            q: pending.first,
+                            people: p,
+                            left: pending.length,
+                            skip: () => setState(() => deferred.add(pending.first.group)),
+                          ),
                         ),
                       if (p.people.isEmpty && p.groups.isEmpty)
                         const SliverToBoxAdapter(child: Center(child: Text('אין אנשים מתאימים'))),
@@ -157,7 +233,14 @@ class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
                         ),
                       if (p.people.isNotEmpty && !dense && chosen.isEmpty)
                         SliverToBoxAdapter(
-                          child: _BubbleCloud(people: p.people, onOpen: _open, onHold: _toggle, stars: stars),
+                          child: _BubbleCloud(
+                            people: p.people,
+                            onOpen: _open,
+                            onHold: _toggle,
+                            menu: personMenu,
+                            combine: combine,
+                            stars: stars,
+                          ),
                         )
                       else if (p.people.isNotEmpty)
                         _grid(p.people, _open),
@@ -262,10 +345,18 @@ class _WhoCard extends StatelessWidget {
 
 /// Named people as glass bubbles: bigger for more photos, joined by lines.
 class _BubbleCloud extends StatelessWidget {
-  const _BubbleCloud({required this.people, required this.onOpen, required this.onHold, required this.stars});
+  const _BubbleCloud({
+    required this.people,
+    required this.onOpen,
+    required this.onHold,
+    required this.menu,
+    required this.combine,
+    required this.stars,
+  });
   final List<PersonInfo> people;
   final ValueChanged<PersonInfo> onOpen;
-  final ValueChanged<PersonInfo> onHold;
+  final ValueChanged<PersonInfo> onHold, menu;
+  final void Function(PersonInfo, PersonInfo) combine;
   final Set<String> stars;
 
   // Left, top and diameter on a 360 logical pixel canvas.
@@ -315,18 +406,56 @@ class _BubbleCloud extends StatelessWidget {
               for (var i = 0; i < people.length; i++)
                 Positioned.fromRect(
                   rect: bounds(i),
-                  child: GestureDetector(
-                    onLongPress: () => onHold(people[i]),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _Bubble(person: people[i], seed: slot(i), glow: slot(i) == 0 ? .42 : .22, onOpen: onOpen),
-                        if (stars.contains(people[i].id))
-                          const Align(
-                            alignment: Alignment.topCenter,
-                            child: Icon(Icons.star, color: Colors.amber),
-                          ),
-                      ],
+                  child: DragTarget<PersonInfo>(
+                    onWillAcceptWithDetails: (d) => d.data.id != people[i].id,
+                    onAcceptWithDetails: (d) => combine(d.data, people[i]),
+                    builder: (_, over, _) => LongPressDraggable<PersonInfo>(
+                      data: people[i],
+                      feedback: Material(type: MaterialType.transparency, child: FaceAvatar(people[i].cover, size: 80)),
+                      onDragEnd: (d) {
+                        if (!d.wasAccepted) onHold(people[i]);
+                      },
+                      childWhenDragging: Opacity(opacity: .4, child: FaceAvatar(people[i].cover, size: 70)),
+                      child: AnimatedScale(
+                        duration: const Duration(milliseconds: 120),
+                        scale: over.isEmpty ? 1 : 1.08,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _Bubble(
+                                  person: people[i],
+                                  seed: slot(i),
+                                  glow: slot(i) == 0 ? .42 : .22,
+                                  onOpen: onOpen,
+                                ),
+                                if (stars.contains(people[i].id))
+                                  const Align(
+                                    alignment: Alignment.topCenter,
+                                    child: Icon(Icons.star, color: Colors.amber),
+                                  ),
+                              ],
+                            ),
+                            PositionedDirectional(
+                              top: 5,
+                              end: 5,
+                              child: IconButton(
+                                tooltip: 'פעולות עבור ${people[i].name}',
+                                icon: const DecoratedBox(
+                                  decoration: BoxDecoration(color: Color(0xAA251B37), shape: BoxShape.circle),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(4),
+                                    child: Icon(Icons.more_horiz, color: Colors.white, size: 20),
+                                  ),
+                                ),
+                                onPressed: () => menu(people[i]),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -478,7 +607,8 @@ Future<String?> askName(BuildContext context, PersonInfo p) async {
 }
 
 class _QuestionCard extends StatelessWidget {
-  const _QuestionCard({required this.q, required this.people, required this.left});
+  const _QuestionCard({required this.q, required this.people, required this.left, required this.skip});
+  final VoidCallback skip;
   final SameQuestion q;
   final PeopleSummary people;
   final int left;
@@ -541,6 +671,7 @@ class _QuestionCard extends StatelessWidget {
                   ),
                 ],
               ),
+              TextButton(onPressed: skip, child: const Text('לא עכשיו')),
             ],
           ),
         ),
@@ -585,6 +716,30 @@ class _PersonPageState extends State<PersonPage> {
     _loadFaces();
   }
 
+  Future<void> _neighbor(DragEndDetails details) async {
+    final v = details.primaryVelocity ?? 0;
+    if (v.abs() < 200 || model.selecting) return;
+    Map pref;
+    try {
+      pref = jsonDecode(await Native.getPref('people.tools.v1') ?? '{}') as Map;
+    } catch (_) {
+      return;
+    }
+    if (!mounted || model.selecting) return;
+    final hidden = Set<String>.from(pref['hidden'] ?? []);
+    final people = model.people.people.where((x) => !hidden.contains(x.id)).toList();
+    final index = people.indexWhere((x) => x.id == _id);
+    if (index < 0 || people.length < 2) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _id = people[(index + (v > 0 ? 1 : -1)) % people.length].id;
+      _years = [];
+      _faces = {};
+      _faceMode = null;
+    });
+    _loadFaces();
+  }
+
   @override
   void dispose() {
     if (model.selecting) WidgetsBinding.instance.addPostFrameCallback((_) => model.endSelecting());
@@ -593,7 +748,9 @@ class _PersonPageState extends State<PersonPage> {
 
   Future<void> _loadFaces() async {
     try {
-      final faces = await Native.personFaces(_id);
+      final current = _id;
+      final faces = await Native.personFaces(current);
+      if (!mounted || current != _id) return;
       final best = <int, (FaceRef, double)>{};
       final photos = <int, List<int>>{};
       final byPhoto = <int, FaceRef>{};
@@ -776,6 +933,7 @@ class _PersonPageState extends State<PersonPage> {
                                     final (year, face, photos) = _years[i];
                                     return InkWell(
                                       borderRadius: BorderRadius.circular(40),
+                                      onLongPress: () => openAlbum(context, '$name · $year', photos),
                                       onTap: () =>
                                           openStory(context, spread(photos, 30), title: name, subtitle: '$year'),
                                       child: Column(
@@ -894,73 +1052,79 @@ class _PersonPageState extends State<PersonPage> {
             child: Text(name, style: t.titleLarge?.copyWith(color: cs.onSurface)),
           ),
         ),
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22, tileMode: TileMode.mirror),
-              child: Transform.scale(scale: 1.2, child: PhotoThumb(p.cover.photo)),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.15), cs.surface],
-                  stops: const [0, 0.55, 1],
+        background: GestureDetector(
+          onHorizontalDragEnd: _neighbor,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22, tileMode: TileMode.mirror),
+                child: Transform.scale(scale: 1.2, child: PhotoThumb(p.cover.photo)),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.15), cs.surface],
+                    stops: const [0, 0.55, 1],
+                  ),
                 ),
               ),
-            ),
-            Align(
-              alignment: const Alignment(0, 0.4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  GestureDetector(
-                    onTap: p.named ? () => editProfilePhoto(context, p) : null,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
-                            child: FaceAvatar(p.cover, size: 104),
-                          ),
-                        ),
-                        if (p.named)
-                          PositionedDirectional(
-                            end: 0,
-                            bottom: 2,
+              Align(
+                alignment: const Alignment(0, 0.4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      onTap: p.named ? () => editProfilePhoto(context, p) : null,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+                            ),
                             child: Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Aurora.lilac,
-                                border: Border.all(color: cs.surface, width: 2.5),
-                              ),
-                              child: const Icon(Icons.photo_camera_outlined, size: 17, color: Aurora.night),
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
+                              child: FaceAvatar(p.cover, size: 104),
                             ),
                           ),
-                      ],
+                          if (p.named)
+                            PositionedDirectional(
+                              end: 0,
+                              bottom: 2,
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Aurora.lilac,
+                                  border: Border.all(color: cs.surface, width: 2.5),
+                                ),
+                                child: const Icon(Icons.photo_camera_outlined, size: 17, color: Aurora.night),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-                  Text(
-                    ['${count(n)} תמונות', if (since != null) 'מאז $since'].join(' · '),
-                    style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Text(name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    InkWell(
+                      onTap: () => openAlbum(context, name, p.photos),
+                      child: Text(
+                        ['${count(n)} תמונות', if (since != null) 'מאז $since'].join(' · '),
+                        style: t.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

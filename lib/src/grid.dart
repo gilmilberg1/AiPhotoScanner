@@ -12,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'format.dart';
+import 'shortcuts.dart';
 import 'glass.dart';
 import 'model.dart';
 import 'native.dart';
@@ -50,12 +51,13 @@ class GridScope extends InheritedWidget {
 
 /// Opens [ids] full screen at [index], fading in over the grid.
 void openPhotos(BuildContext context, List<int> ids, int index, {PhotoAction? action}) {
+  final reduced = MediaQuery.disableAnimationsOf(context);
   final act = action ?? GridScope.of(context)?.action;
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
-      transitionDuration: const Duration(milliseconds: 280),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 280),
+      reverseTransitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 220),
       pageBuilder: (_, _, _) => Viewer(ids: ids, index: index, action: act),
       transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
     ),
@@ -124,7 +126,37 @@ List<Widget> photoGrid(
       end++;
     }
     final label = byMonth ? monthLabel(d, now) : dayLabel(d, now);
-    rows.add(() => collage ? DayHeading(label) : GridHeading(label));
+    final groupStart = start, groupEnd = end;
+    final day = DateUtils.dateOnly(d);
+    final canFold = identical(ids, model.gallery) && !byMonth;
+    rows.add(() {
+      final heading = collage ? DayHeading(label) : GridHeading(label);
+      if (!canFold) return heading;
+      return Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => calendar(context, initial: day),
+              child: heading,
+            ),
+          ),
+          IconButton(
+            tooltip: 'בחירת היום',
+            icon: const Icon(Icons.check_circle_outline),
+            onPressed: () => model.toggleGroup(ids.getRange(groupStart, groupEnd)),
+          ),
+          IconButton(
+            tooltip: 'קיפול או הצגה',
+            icon: Icon(model.foldedDays.contains(day) ? Icons.expand_more : Icons.expand_less),
+            onPressed: () => model.foldDay(day),
+          ),
+        ],
+      );
+    });
+    if (canFold && model.foldedDays.contains(day)) {
+      start = end;
+      continue;
+    }
     for (var r = start; r < end; r += columns) {
       final rowStart = r, rowEnd = math.min(r + columns, end);
       rows.add(
@@ -357,7 +389,14 @@ class DragSelect {
     lifted.value = photo;
   }
 
+  static OverlayEntry? _preview;
+  static void _closePreview() {
+    _preview?.remove();
+    _preview = null;
+  }
+
   static void _drop() {
+    _closePreview();
     _ghost?.remove();
     _ghost = null;
     lifted.value = null;
@@ -376,6 +415,27 @@ class DragSelect {
     _scroll = s?.position;
     final box = s?.context.findRenderObject() as RenderBox?;
     _viewport = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    if (!m.selecting && _zones == 0 && !m.isVideo(id)) {
+      _closePreview();
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay != null) {
+        _preview = OverlayEntry(
+          builder: (c) => IgnorePointer(
+            child: ColoredBox(
+              color: Colors.black45,
+              child: Center(
+                child: FractionallySizedBox(
+                  widthFactor: .68,
+                  heightFactor: .45,
+                  child: ClipRRect(borderRadius: BorderRadius.circular(22), child: BigPhoto(id, max: 900)),
+                ),
+              ),
+            ),
+          ),
+        );
+        overlay.insert(_preview!);
+      }
+    }
     if (!m.selecting) m.startSelecting();
     _apply(index);
     dragging.value = true;
@@ -394,6 +454,7 @@ class DragSelect {
   }
 
   static void update(BuildContext context, Offset global) {
+    _closePreview();
     _pos = global;
     _ghostAt.value = global;
     _hit(context);
@@ -741,7 +802,8 @@ class _PinchColumnsState extends State<PinchColumns> {
 /// A handle on the edge to fly through thousands of photos, with the month
 /// shown beside it while dragging. Appears while scrolling.
 class FastScroller extends StatefulWidget {
-  const FastScroller({super.key, required this.controller, required this.label, required this.child});
+  const FastScroller({super.key, required this.controller, required this.label, required this.child, this.preview});
+  final int? Function(double)? preview;
   final ScrollController controller;
 
   /// The heading for a place in the list (0 = top, 1 = bottom).
@@ -869,9 +931,22 @@ class _FastScrollerState extends State<FastScroller> {
                   borderRadius: BorderRadius.circular(22),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    child: Text(
-                      label,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: cs.onPrimaryContainer),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.preview?.call(_fraction) case final id?)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox.square(dimension: 36, child: PhotoThumb(id)),
+                            ),
+                          ),
+                        Text(
+                          label,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: cs.onPrimaryContainer),
+                        ),
+                      ],
                     ),
                   ),
                 ),

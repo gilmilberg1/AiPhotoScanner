@@ -369,6 +369,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     tester.view.padding = const FakeViewPadding(top: 80);
     await settle(2);
   }
+  await tester.longPress(find.descendant(of: find.byType(GlassNavBar), matching: find.text('תמונות')));
+  await shot('01-shortcuts');
+  Navigator.of(tester.element(find.text('האלבומים שלי').hitTestable().first)).pop();
+  await settle(6);
   // Long press and drag: selection.
   final g = await tester.startGesture(tester.getCenter(find.byType(PhotoTile).at(0)));
   await tester.pump(const Duration(milliseconds: 600));
@@ -376,6 +380,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.pump();
   await g.up();
   await shot('02-select');
+  await tester.tap(find.byTooltip('הוספה למועדפים').hitTestable().first);
+  await settle(4);
+  await tester.tap(find.byTooltip('הסרה מהמועדפים').hitTestable().first);
+  await settle(4);
   await tester.tap(find.byTooltip('סיום'));
   await settle(4);
   // A memory card plays as a story.
@@ -398,12 +406,20 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (short) return;
   await tester.tap(find.text('כפולות ודומות').hitTestable().first);
   await shot('08-cleanup-dups');
+  await tester.tap(find.byTooltip('השוואה בהגדלה').hitTestable().first);
+  await shot('08-compare');
+  Navigator.of(tester.element(find.text('השוואה').hitTestable().first)).pop();
+  await settle(6);
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
   await tester.tap(find.text('אנשים').hitTestable().last);
   await shot('09-people');
   if (!mockup) {
+    await tester.tap(find.byTooltip('פעולות עבור נועה').hitTestable().first);
+    await shot('09-menu');
+    Navigator.of(tester.element(find.text('בחירה מרובה').hitTestable().first)).pop();
+    await settle(6);
     await tester.longPress(find.text('נועה').hitTestable().first);
     await settle(6);
     await tester.tap(find.text('איתי').hitTestable().first);
@@ -543,6 +559,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await settle(3);
   await tester.tap(find.byType(PhotoThumb).hitTestable().first);
   await shot('14-viewer');
+  await tester.tap(find.byTooltip('זיהוי פנים').hitTestable().first);
+  await shot('14-faces');
+  await tester.tap(find.byTooltip('זיהוי פנים').hitTestable().first);
+  await settle(4);
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
   await settle(8);
   await shot('15-info');

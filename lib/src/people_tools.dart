@@ -335,7 +335,10 @@ mixin _PeopleTools on State<PeoplePage> {
           ),
         ),
         if (chosen.isEmpty)
-          Text('לחיצה ארוכה לבחירה, חיפוש משותף ואיחוד', style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            dense ? 'לחיצה ארוכה לבחירת כמה אנשים' : 'לחיצה ארוכה לבחירה · גרירת בועה לאיחוד',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         if (p.questions.isNotEmpty && chosen.isEmpty)
           TextButton.icon(
             onPressed: () => setState(() => review = !review),
