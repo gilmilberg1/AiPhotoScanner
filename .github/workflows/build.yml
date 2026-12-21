@@ -66,6 +66,14 @@ jobs:
           flutter analyze --no-fatal-infos
           flutter test
 
+      - name: Translation server answers
+        continue-on-error: true
+        run: |
+          curl -sS -m 15 -X POST https://photosearch-translate.gilmilberg1.workers.dev/translate \
+            -H 'content-type: application/json' \
+            --data-raw '{"q":"קלפים","device_id":"ci-check-photosearch"}' | tee /tmp/tr.json
+          grep -q '"en"' /tmp/tr.json || echo "::warning::translation server did not answer"
+
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.PHOTOSEARCH_KEYSTORE_B64 }}

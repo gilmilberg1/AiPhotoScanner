@@ -23,13 +23,18 @@ class NotOnPhone implements Exception {
 class CloudTranslate {
   CloudTranslate._();
 
-  /// The translation server. Empty turns it off (offline only).
-  static const endpoint = String.fromEnvironment('TRANSLATE_URL', defaultValue: '');
+  /// The translation server (photosearch-translate on Cloudflare Workers).
+  /// Empty turns it off (offline only). It holds no key: the server itself
+  /// is allowed to use the AI model.
+  static const endpoint = String.fromEnvironment(
+    'TRANSLATE_URL',
+    defaultValue: 'https://photosearch-translate.gilmilberg1.workers.dev/translate',
+  );
 
   static const _cacheKey = 'translate.cache.v1';
   static const _deviceKey = 'translate.device.v1';
   static const _maxKept = 3000;
-  static const _timeout = Duration(seconds: 4);
+  static const _timeout = Duration(milliseconds: 2500);
 
   /// Hebrew (lower case, trimmed) to English, most recent last.
   static final _cache = <String, String>{};
@@ -40,7 +45,14 @@ class CloudTranslate {
   /// doesn't wait for the timeout on every keystroke.
   static DateTime? _offlineUntil;
 
-  static String _key(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+  /// The same normalizing as the server's normalizeQuery: no niqqud,
+  /// punctuation as spaces, one space between words, lower case.
+  static String _key(String text) => text
+      .replaceAll(RegExp(r'[\u0591-\u05C7]'), '')
+      .replaceAll(RegExp('[\u05F3\u05F4\'"`.,!?;:()\\[\\]{}<>]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
 
   static Future<void> _load() => _loading ??= () async {
         try {
@@ -92,7 +104,7 @@ class CloudTranslate {
       // ask the server below
     }
     final key = _key(text);
-    if (endpoint.isEmpty || key.isEmpty) throw const NotOnPhone();
+    if (endpoint.isEmpty || key.isEmpty || key.length > 80) throw const NotOnPhone();
     final until = _offlineUntil;
     if (until != null && DateTime.now().isBefore(until)) throw const NotOnPhone();
     final english = await _ask(key);
@@ -108,12 +120,14 @@ class CloudTranslate {
         try {
           final req = await client.postUrl(Uri.parse(endpoint)).timeout(_timeout);
           req.headers.contentType = ContentType.json;
-          req.add(utf8.encode(jsonEncode({'q': key, 'd': _device ?? ''})));
+          req.add(utf8.encode(jsonEncode({'q': key, 'device_id': _device ?? ''})));
           final res = await req.close().timeout(_timeout);
           final body = await res.transform(utf8.decoder).join().timeout(_timeout);
           if (res.statusCode == 429) {
-            // This phone's or everyone's share for today is used up.
-            _offlineUntil = DateTime.now().add(const Duration(minutes: 30));
+            // This phone's or everyone's share for today is used up; the
+            // server counts days in UTC.
+            final now = DateTime.now().toUtc();
+            _offlineUntil = DateTime.utc(now.year, now.month, now.day + 1).toLocal();
             return null;
           }
           if (res.statusCode != 200) return null;
