@@ -1,3 +1,8 @@
+# Decisions that stand (read before any branch)
+- No peek: long-press = select + drag, nothing enlarges while holding (owner, Dec 20 and Dec 21).
+- No cross-shaped icons (no X, no plus). Day headings stay clean outside selection.
+- See "Owner's standing wishes" in AGENTS.md.
+
 # Gold flow • gpt/gold-flow from photosearch-1.1 1795a25
 1. Separate genealogy focus from light animation. Keep idle threads faint and still.
 2. Reproduce approved five-second preview with four moving gold pulses and arrival glows.

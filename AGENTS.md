@@ -67,3 +67,13 @@ A local build is for testing only. Don't give it to the owner as an update (see 
 - He wants things automatic: no steps for him with keys, secrets, env vars or settings.
 - Kids' photos and faces are never pre-selected for deletion; deletion always goes through
   Android's own confirm dialog.
+- No cross shapes in icons either: no X (close, clear, cancel) and no plus (add, person_add,
+  playlist_add, bookmark_add, add_photo_alternate, create_new_folder…). Use arrows, words or
+  other icons.
+- **No peek.** Long-press on a photo means select, and dragging extends the selection. Holding a
+  photo must not enlarge it or show a preview overlay. The owner removed the peek on Dec 20 and
+  again on Dec 21 (after a branch brought it back). Do not add it again.
+- Day headings in the Photos tab stay clean (the design he approved). Per-day tools appear only
+  while selecting, or on a folded day.
+- Family tree, folded: only the nuclear family of the person in the middle (partner and children,
+  or parents and siblings when there are none). Children sit under their own parents.

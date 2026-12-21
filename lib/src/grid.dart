@@ -387,14 +387,7 @@ class DragSelect {
     lifted.value = photo;
   }
 
-  static OverlayEntry? _preview;
-  static void _closePreview() {
-    _preview?.remove();
-    _preview = null;
-  }
-
   static void _drop() {
-    _closePreview();
     _ghost?.remove();
     _ghost = null;
     lifted.value = null;
@@ -413,27 +406,6 @@ class DragSelect {
     _scroll = s?.position;
     final box = s?.context.findRenderObject() as RenderBox?;
     _viewport = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
-    if (!m.selecting && _zones == 0 && !m.isVideo(id)) {
-      _closePreview();
-      final overlay = Overlay.maybeOf(context, rootOverlay: true);
-      if (overlay != null) {
-        _preview = OverlayEntry(
-          builder: (c) => IgnorePointer(
-            child: ColoredBox(
-              color: Colors.black45,
-              child: Center(
-                child: FractionallySizedBox(
-                  widthFactor: .68,
-                  heightFactor: .45,
-                  child: ClipRRect(borderRadius: BorderRadius.circular(22), child: BigPhoto(id, max: 900)),
-                ),
-              ),
-            ),
-          ),
-        );
-        overlay.insert(_preview!);
-      }
-    }
     if (!m.selecting) m.startSelecting();
     _apply(index);
     dragging.value = true;
@@ -452,7 +424,6 @@ class DragSelect {
   }
 
   static void update(BuildContext context, Offset global) {
-    _closePreview();
     _pos = global;
     _ghostAt.value = global;
     _hit(context);
