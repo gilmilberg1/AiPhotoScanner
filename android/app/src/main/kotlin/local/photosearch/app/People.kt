@@ -120,7 +120,7 @@ object People {
         })
         val tmp = File(ctx.filesDir, "people.json.tmp")
         tmp.writeText(o.toString())
-        tmp.renameTo(file(ctx))
+        check(tmp.renameTo(file(ctx)))
     }
 
     /** The current face at each place (same photo, boxes overlapping). */
@@ -306,6 +306,94 @@ object People {
 
     private fun groupById(ctx: Context, id: String): Group? =
         last.firstOrNull { it.id == id } ?: group(ctx).firstOrNull { it.id == id }
+
+    // One in-memory undo. A subsequent write invalidates the revision, including
+    // changes made from the viewer while the snackbar is still visible.
+    private class Before(val people: LinkedHashMap<String, Person>, val loose: Set<String>, val revision: Int)
+    private var before: Before? = null
+
+    @Synchronized fun undoEdit(ctx: Context, revision: Int): Boolean {
+        val old = before ?: return false
+        if (changes != revision || old.revision != revision) return false
+        val current = persons
+        val currentLoose = loose.toSet()
+        persons = old.people
+        loose.clear(); loose.addAll(old.loose)
+        try {
+            save(ctx)
+        } catch (e: Exception) {
+            persons = current
+            loose.clear(); loose.addAll(currentLoose)
+            throw e
+        }
+        before = null
+        // Never reuse a new person's id: preferences may already refer to it.
+        return true
+    }
+
+    /** Empty photos means merge whole groups. Otherwise move the source
+     * faces only, even when another person is in the same photo. */
+    @Synchronized fun edit(ctx: Context, sources: List<String>, target: String?,
+                           name: String?, photos: List<Long>, reject: Boolean): Int {
+        val groups = group(ctx).associateBy { it.id }
+        val from = sources.distinct().map { requireNotNull(groups[it]) }
+        val selected = photos.toHashSet()
+        val whole = selected.isEmpty()
+        require(from.isNotEmpty() && (whole || from.size == 1))
+        val faces = from.flatMap { it.faces }.filter { whole || it.photo in selected }
+        require(faces.isNotEmpty() && (whole || faces.map { it.photo }.toSet() == selected))
+        require(target !in sources && (target == null || target in persons))
+        require(!reject || (whole && target != null && from.all { it.person == null }))
+        require(!whole || target != null || name != null)
+        if (name != null) require(target == null && name.isNotBlank() && persons.values.none { it.name == name })
+        val old = Before(LinkedHashMap(persons.mapValues { (_, p) ->
+            Person(p.id, p.name, HashSet(p.anchors), HashSet(p.notHim), p.checked, HashSet(p.taught))
+        }), loose.toSet(), changes + 1)
+        val refs = faces.map { it.ref }.toSet()
+        val byPhoto = faces.groupBy { it.photo }
+        fun matches(ref: String): Boolean {
+            if (ref in refs) return true
+            val (photo, box) = FaceMath.parseRef(ref) ?: return false
+            return byPhoto[photo]?.any { f ->
+                FaceMath.iou(box, floatArrayOf(f.left, f.top, f.right, f.bottom)) >= 0.4f
+            } == true
+        }
+        try {
+            val dest = if (name != null) {
+                val id = "p${next++}"
+                Person(id, name, HashSet(), HashSet(), true).also { persons[id] = it }
+            } else target?.let { persons.getValue(it) }
+            if (reject) {
+                requireNotNull(dest).notHim.addAll(refs)
+            } else {
+                for (g in from) {
+                    val p = g.person
+                    if (whole && p != null) {
+                        requireNotNull(dest).anchors.addAll(p.anchors)
+                        dest.taught.addAll(p.taught)
+                        persons.remove(p.id)
+                    } else if (p != null) {
+                        p.anchors.removeAll(::matches)
+                        p.taught.removeAll(::matches)
+                        p.notHim.addAll(refs)
+                    } else if (dest == null) loose.addAll(refs)
+                }
+                if (dest != null) {
+                    loose.removeAll(::matches)
+                    dest.notHim.removeAll(::matches)
+                    dest.anchors.addAll(refs)
+                    if (!whole) dest.taught.addAll(refs)
+                }
+            }
+            save(ctx)
+            before = old
+            return changes
+        } catch (e: Exception) {
+            persons = old.people
+            loose.clear(); loose.addAll(old.loose)
+            throw e
+        }
+    }
 
     /** Names a group (making it a person), renames a person, or joins a group to a person of that name. */
     @Synchronized fun name(ctx: Context, id: String, name: String) {

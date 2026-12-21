@@ -1,26 +1,34 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'actions.dart';
+import 'album.dart';
+import 'family.dart';
 import 'family_view.dart';
 import 'format.dart';
 import 'glass.dart';
-import 'model.dart';
-import 'obsidian.dart';
-import 'people.dart';
-import 'profile_photo.dart';
-import 'quiet.dart';
-import 'thumbs.dart';
-import 'ui.dart';
 import 'grid.dart';
 import 'memories.dart';
+import 'model.dart';
+import 'nasi.dart';
 import 'native.dart';
+import 'obsidian.dart';
+import 'people.dart';
+import 'people_query.dart';
 import 'photos_tab.dart';
+import 'profile_photo.dart';
+import 'quiet.dart';
 import 'shell.dart';
 import 'story.dart';
+import 'thumbs.dart';
+import 'ui.dart';
+
+part 'people_tools.dart';
 
 /// Everyone found in the photos: named people, faces still without a name,
 /// and "is this the same person?" questions.
@@ -34,12 +42,13 @@ class PeoplePage extends StatefulWidget {
   State<PeoplePage> createState() => _PeoplePageState();
 }
 
-class _PeoplePageState extends State<PeoplePage> {
+class _PeoplePageState extends State<PeoplePage> with _PeopleTools {
   bool familyMode = false;
 
   @override
   void initState() {
     super.initState();
+    _loadTools();
     WidgetsBinding.instance.addPostFrameCallback((_) => model.loadPeople());
   }
 
@@ -49,14 +58,14 @@ class _PeoplePageState extends State<PeoplePage> {
   Widget build(BuildContext context) {
     return ModelBuilder(
       builder: (context) {
-        final p = model.people;
+        final p = _filtered(model.people);
         final s = model.scan;
-        final nothing = p.people.isEmpty && p.groups.isEmpty;
+        final nothing = model.people.people.isEmpty && model.people.groups.isEmpty;
         final title = Column(
           children: [
             ScreenTitle(
               'אנשים',
-              subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(p.people.length)} אנשים מזוהים',
+              subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(model.people.people.length)} אנשים מזוהים',
               actions: [if (!widget.embedded) const BackButton()],
             ),
             SegmentedButton<bool>(
@@ -66,13 +75,20 @@ class _PeoplePageState extends State<PeoplePage> {
                 ButtonSegment(value: true, label: Text('משפחה')),
               ],
               selected: {familyMode},
-              onSelectionChanged: (s) => setState(() => familyMode = s.single),
+              onSelectionChanged: (s) {
+                setState(() {
+                  familyMode = s.single;
+                  chosen.clear();
+                });
+                if (!familyMode) _loadTools();
+              },
             ),
           ],
         );
         final bottom = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
         return Scaffold(
           backgroundColor: widget.embedded ? Colors.transparent : Aurora.night,
+          bottomNavigationBar: chosen.isEmpty ? null : _bar(),
           body: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
             child: familyMode
@@ -80,7 +96,7 @@ class _PeoplePageState extends State<PeoplePage> {
                     children: [
                       title,
                       Expanded(
-                        child: FamilyView(people: p.people, open: _open),
+                        child: FamilyView(people: model.people.people, open: _open),
                       ),
                     ],
                   )
@@ -124,61 +140,27 @@ class _PeoplePageState extends State<PeoplePage> {
                             ),
                           ),
                         ),
-                      if (p.groups.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: _WhoCard(groups: p.groups, onOpen: _open),
-                        ),
-                      if (p.people.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: _BubbleCloud(
-                            people: [...p.people]..sort((a, b) => b.count.compareTo(a.count)),
-                            linkFromTop: p.groups.isNotEmpty,
-                            onOpen: _open,
-                          ),
-                        ),
-                      if (p.questions.isNotEmpty)
+                      SliverToBoxAdapter(child: _toolbar(p)),
+                      if (review && p.questions.isNotEmpty && chosen.isEmpty)
                         SliverToBoxAdapter(
                           child: _QuestionCard(q: p.questions.first, people: p, left: p.questions.length),
                         ),
-                      if (p.groups.length > 1) ...[
-                        const SliverToBoxAdapter(child: GlassSection('מחכים לזיהוי')),
+                      if (p.people.isEmpty && p.groups.isEmpty)
+                        const SliverToBoxAdapter(child: Center(child: Text('אין אנשים מתאימים'))),
+                      if (p.people.isNotEmpty && !dense && chosen.isEmpty)
                         SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            child: Wrap(
-                              spacing: 14,
-                              runSpacing: 14,
-                              children: [
-                                for (final (i, g) in p.groups.indexed)
-                                  GestureDetector(
-                                    onTap: () => _open(g),
-                                    child: SizedBox(
-                                      width: 60,
-                                      child: Column(
-                                        children: [
-                                          SizedBox.square(
-                                            dimension: 56,
-                                            child: Glass(
-                                              shape: BlobShape.round(i + 40),
-                                              glow: 0.25,
-                                              fade: false,
-                                              image: FaceAvatar(g.cover, size: 56),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${count(g.count)} תמונות',
-                                            style: const TextStyle(fontSize: 11.5, color: Aurora.muted),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                          child: _BubbleCloud(people: p.people, onOpen: _open, onHold: _toggle, stars: stars),
+                        )
+                      else if (p.people.isNotEmpty)
+                        _grid(p.people, _open),
+                      if (p.groups.isNotEmpty && chosen.isEmpty)
+                        SliverToBoxAdapter(
+                          child: GestureDetector(
+                            onLongPress: () => _toggle(p.groups.first),
+                            child: _WhoCard(groups: p.groups, onOpen: _open),
                           ),
                         ),
-                      ],
+                      if (p.groups.length > 1 || (chosen.isNotEmpty && p.groups.isNotEmpty)) _grid(p.groups, _open),
                       bottom,
                     ],
                   ),
@@ -279,10 +261,11 @@ class _WhoCard extends StatelessWidget {
 
 /// Named people as glass bubbles: bigger for more photos, joined by lines.
 class _BubbleCloud extends StatelessWidget {
-  const _BubbleCloud({required this.people, required this.onOpen, this.linkFromTop = false});
+  const _BubbleCloud({required this.people, required this.onOpen, required this.onHold, required this.stars});
   final List<PersonInfo> people;
   final ValueChanged<PersonInfo> onOpen;
-  final bool linkFromTop;
+  final ValueChanged<PersonInfo> onHold;
+  final Set<String> stars;
 
   // Left, top and diameter on a 360 logical pixel canvas.
   static const slots = [
@@ -315,7 +298,6 @@ class _BubbleCloud extends StatelessWidget {
         final height = [for (var i = 0; i < n; i++) bounds(i).bottom].reduce(math.max) + 16;
         Offset at(int i) => bounds(i).center;
         final links = <(Offset, Offset)>[
-          if (linkFromTop) (Offset(88 * k, 0), at(0)),
           for (var i = 1; i < n; i++) (at(i - 1), at(i)),
           for (var i = 0; i + 3 < n; i += 6) ...[
             (at(i), at(i + 2)),
@@ -332,7 +314,20 @@ class _BubbleCloud extends StatelessWidget {
               for (var i = 0; i < people.length; i++)
                 Positioned.fromRect(
                   rect: bounds(i),
-                  child: _Bubble(person: people[i], seed: slot(i), glow: slot(i) == 0 ? .42 : .22, onOpen: onOpen),
+                  child: GestureDetector(
+                    onLongPress: () => onHold(people[i]),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _Bubble(person: people[i], seed: slot(i), glow: slot(i) == 0 ? .42 : .22, onOpen: onOpen),
+                        if (stars.contains(people[i].id))
+                          const Align(
+                            alignment: Alignment.topCenter,
+                            child: Icon(Icons.star, color: Colors.amber),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -407,14 +402,15 @@ class _Bubble extends StatelessWidget {
 /// Asks for a name; the names already used are offered as chips.
 /// Asks for a name; returns it when one was given.
 Future<String?> askName(BuildContext context, PersonInfo p) async {
-  final names = [for (final x in model.people.people) x.name];
+  final names = model.people.people;
   final ctl = TextEditingController(text: p.named ? p.name : '');
   final name = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheet) {
       final t = Theme.of(sheet).textTheme;
-      return Padding(
+      return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, MediaQuery.viewInsetsOf(sheet).bottom + Gap.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -445,7 +441,14 @@ Future<String?> askName(BuildContext context, PersonInfo p) async {
               const SizedBox(height: Gap.xs),
               Wrap(
                 spacing: Gap.s,
-                children: [for (final n in names) ActionChip(label: Text(n), onPressed: () => Navigator.pop(sheet, n))],
+                children: [
+                  for (final n in names)
+                    ActionChip(
+                      avatar: FaceAvatar(n.cover, size: 24),
+                      label: Text(n.name),
+                      onPressed: () => Navigator.pop(sheet, n.name),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: Gap.l),
@@ -459,7 +462,17 @@ Future<String?> askName(BuildContext context, PersonInfo p) async {
     },
   );
   if (name == null || name.trim().isEmpty) return null;
-  await model.namePerson(p.id, name.trim());
+  final existing = names.where((x) => x.id != p.id && x.name == name.trim());
+  if (existing.isNotEmpty) {
+    if (!context.mounted) return null;
+    if (p.named || existing.length > 1) {
+      toast(context, 'השם כבר קיים. אפשר לבחור את שתי הקבוצות ולאחד אותן במסך אנשים');
+      return null;
+    }
+    if (!await _edit(context, [p.id], target: existing.single.id)) return null;
+  } else {
+    await model.namePerson(p.id, name.trim());
+  }
   return name.trim();
 }
 
@@ -510,7 +523,7 @@ class _QuestionCard extends StatelessWidget {
                     child: OutlinedButton(
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        model.answerSame(q, false);
+                        _edit(context, [q.group], target: q.person, reject: true);
                       },
                       child: const Text('לא'),
                     ),
@@ -520,7 +533,7 @@ class _QuestionCard extends StatelessWidget {
                     child: FilledButton(
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        model.answerSame(q, true);
+                        _edit(context, [q.group], target: q.person);
                       },
                       child: const Text('כן'),
                     ),
@@ -633,18 +646,10 @@ class _PersonPageState extends State<PersonPage> {
     final p = model.people.byId(_id);
     if (p == null) return false;
     final rest = p.photos.where((x) => !picked.contains(x)).toList();
-    await model.notThisPerson(_id, picked);
-    if (!mounted) return true;
+    final ok = await _correct(context, p, picked);
+    if (!ok || !mounted) return ok;
     _follow(rest);
     _loadFaces();
-    if (context.mounted) {
-      toast(
-        context,
-        picked.length == 1
-            ? 'הוצאתי את התמונה מ${p.named ? p.name : 'הקבוצה'}'
-            : 'הוצאתי ${count(picked.length)} תמונות מ${p.named ? p.name : 'הקבוצה'}',
-      );
-    }
     return true;
   }
 
@@ -682,7 +687,7 @@ class _PersonPageState extends State<PersonPage> {
         final dated = ids.where((id) => model.dateOf(id) != null).toList().reversed.toList();
         final since = dated.isEmpty ? null : model.dateOf(dated.first)!.year;
         final name = p.named ? p.name : 'מי זה?';
-        final action = PhotoAction(Icons.person_remove_outlined, p.named ? 'זה לא ${p.name}' : 'לא אותו אדם', _notThis);
+        final action = PhotoAction(Icons.person_remove_outlined, 'תיקון שיוך', _notThis);
         return PopScope(
           canPop: !model.selecting,
           onPopInvokedWithResult: (didPop, _) {
@@ -822,7 +827,9 @@ class _PersonPageState extends State<PersonPage> {
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, 0),
                               child: Text(
-                                p.named ? 'לחיצה ארוכה וגרירה בוחרות תמונות. אחר כך "זה לא ${p.name}" מוציא אותן.' : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. אחר כך "לא אותו אדם", ורק בסוף "תן שם".',
+                                p.named
+                                    ? 'לחיצה ארוכה וגרירה בוחרות תמונות. אחר כך "תיקון שיוך" מאפשר להעביר או להסיר אותן.'
+                                    : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. אחר כך "תיקון שיוך", ורק בסוף "תן שם".',
                                 style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                               ),
                             ),
