@@ -1,6 +1,7 @@
 # Decisions that stand (read before any branch)
 - No peek: long-press = select + drag, nothing enlarges while holding (owner, Dec 20 and Dec 21).
 - No cross-shaped icons (no X, no plus). Day headings stay clean outside selection.
+- No double-tap on grid tiles: a tap opens the photo at once (owner, Dec 21).
 - See "Owner's standing wishes" in AGENTS.md.
 
 # Gold flow • gpt/gold-flow from photosearch-1.1 1795a25

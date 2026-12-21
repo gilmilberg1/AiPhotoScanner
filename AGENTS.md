@@ -77,3 +77,5 @@ A local build is for testing only. Don't give it to the owner as an update (see 
   while selecting, or on a folded day.
 - Family tree, folded: only the nuclear family of the person in the middle (partner and children,
   or parents and siblings when there are none). Children sit under their own parents.
+- No double-tap on photo tiles in grids: it makes every tap that opens a photo wait for a
+  possible second tap. Favorites stay on the heart in the selection bar and the viewer (owner, Dec 21).

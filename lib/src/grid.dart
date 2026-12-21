@@ -623,43 +623,6 @@ class PhotoTile extends StatelessWidget {
       metaData: _TileRef(ids, index),
       behavior: HitTestBehavior.translucent,
       child: GestureDetector(
-        onDoubleTap: m.selecting
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                m.toggleFavorites([id]);
-                final overlay = Overlay.of(context);
-                final box = context.findRenderObject() as RenderBox;
-                final center = box.localToGlobal(box.size.center(Offset.zero));
-                final liked = m.favorites.contains(id);
-                final entry = OverlayEntry(
-                  builder: (_) => Positioned(
-                    left: center.dx - 24,
-                    top: center.dy - 24,
-                    child: IgnorePointer(
-                      child: TweenAnimationBuilder<double>(
-                        duration: const Duration(milliseconds: 420),
-                        tween: Tween(begin: 1, end: 0),
-                        builder: (_, v, child) => Opacity(
-                          opacity: v,
-                          child: Transform.scale(scale: 1.4 - v * .65, child: child),
-                        ),
-                        child: Icon(
-                          liked ? Icons.favorite : Icons.favorite_border,
-                          color: Colors.white,
-                          size: 48,
-                          shadows: const [Shadow(blurRadius: 8)],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-                overlay.insert(entry);
-                Future.delayed(const Duration(milliseconds: 440), () {
-                  entry.remove();
-                  entry.dispose();
-                });
-              },
         onTap: () {
           if (m.selecting && selectable) {
             HapticFeedback.selectionClick();
