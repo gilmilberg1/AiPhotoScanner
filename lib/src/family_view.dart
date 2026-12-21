@@ -232,7 +232,16 @@ class _FamilyViewState extends State<FamilyView> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (root != null && focus != null)
-                TextButton(onPressed: () => select(null), child: Text(f.me == null ? 'חזרה' : 'חזרה אליי')),
+                TextButton(
+                  onPressed: () => select(null),
+                  child: Text(
+                    focus == f.me
+                        ? 'חזרה לעץ'
+                        : f.me == null
+                        ? 'חזרה'
+                        : 'חזרה אליי',
+                  ),
+                ),
               if (pending > 0) TextButton(onPressed: () => propose(people), child: Text('הצעות ($pending)')),
               Flexible(
                 child: TextButton.icon(
@@ -281,7 +290,15 @@ class _FamilyViewState extends State<FamilyView> {
               builder: (context, box) {
                 final header = leader == null ? 0.0 : (box.maxHeight * .205).clamp(76.0, 108.0);
                 final view = Size(box.maxWidth, math.max(1, box.maxHeight - header));
-                final map = FamilyMap(f, people.keys.toList(), root, expanded, all, view);
+                final map = FamilyMap(
+                  f,
+                  people.keys.toList(),
+                  root,
+                  expanded,
+                  all,
+                  view,
+                  focusSelf: focus != null && focus == f.me,
+                );
                 final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
                 if (framing != key) {
                   framing = key;
@@ -318,7 +335,7 @@ class _FamilyViewState extends State<FamilyView> {
                                 behavior: HitTestBehavior.opaque,
                                 onTapUp: (d) => shared(map.hit(d.localPosition), people),
                                 child: TweenAnimationBuilder<double>(
-                                  key: ValueKey(root),
+                                  key: ValueKey((root, focus)),
                                   tween: Tween(begin: 0.0, end: 1.0),
                                   duration: const Duration(milliseconds: 650),
                                   builder: (_, progress, _) => CustomPaint(painter: FamilyThreads(map, progress)),

@@ -31,14 +31,32 @@ class FamilyMap {
   late final Map<String, Kin> relatives;
   late final Offset center;
   final String? root;
-  FamilyMap(Family family, List<String> ids, this.root, Set<String> expanded, bool all, Size viewport) {
+  FamilyMap(
+    Family family,
+    List<String> ids,
+    this.root,
+    Set<String> expanded,
+    bool all,
+    Size viewport, {
+    bool focusSelf = false,
+  }) {
     final known = ids.toSet();
     final f = Family(ties: family.ties.where((t) => known.contains(t.from) && known.contains(t.to)).toList());
     relatives = root == null ? {} : f.relatives(root!);
+    // The overview is already rooted at me. An explicit tap drills down
+    // to my household. Keep the wider view if I have no partner or children.
+    final household =
+        focusSelf &&
+        root != null &&
+        root == family.me &&
+        relatives.values.any((k) => k == Kin.partner || k == Kin.child);
     final core = <String>{
       ?root,
       for (final e in relatives.entries)
-        if (![Kin.grandparent, Kin.grandchild, Kin.aunt, Kin.niece].contains(e.value)) e.key,
+        if (household
+            ? e.value == Kin.partner || e.value == Kin.child
+            : ![Kin.grandparent, Kin.grandchild, Kin.aunt, Kin.niece].contains(e.value))
+          e.key,
     };
     final visible = {...core};
     if (all || root == null || core.length < 2) visible.addAll(ids);
