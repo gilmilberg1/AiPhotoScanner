@@ -29,6 +29,7 @@ import 'shell.dart';
 import 'story.dart';
 import 'thumbs.dart';
 import 'ui.dart';
+import 'undo_bar.dart';
 
 part 'people_tools.dart';
 

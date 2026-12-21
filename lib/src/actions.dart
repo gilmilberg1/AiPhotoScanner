@@ -7,16 +7,23 @@ import 'assign_person.dart';
 import 'model.dart';
 import 'native.dart';
 import 'thumbs.dart';
+import 'undo_bar.dart';
 
 void toast(BuildContext context, String text, {SnackBarAction? action}) {
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
+  // Every undo gets the same five seconds and the ring that counts them.
+  if (action != null && action.label == 'ביטול') {
+    m.showSnackBar(undoBar(text, action.onPressed));
+    return;
+  }
   m.showSnackBar(
     SnackBar(
       content: Text(text),
       action: action,
       behavior: SnackBarBehavior.floating,
       duration: const Duration(seconds: 3),
+      persist: false,
     ),
   );
 }

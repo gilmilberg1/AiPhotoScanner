@@ -452,6 +452,18 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await shot('09-review');
     await tester.tap(find.text('סגירת הבדיקה').hitTestable().first);
     await settle(6);
+    // Hide a person from the list, then undo: hide must hide, undo must bring back.
+    await tester.longPress(find.text('נועה').hitTestable().first);
+    await settle(6);
+    await tester.tap(find.byTooltip('הסתרה מהרשימה').hitTestable().first);
+    await settle(3);
+    expect(find.text('נועה').hitTestable(), findsNothing);
+    expect(find.text('האנשים הוסתרו'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1200));
+    await shot('09-hidden-undo');
+    await tester.tap(find.text('ביטול').hitTestable().last);
+    await settle(6);
+    expect(find.text('נועה').hitTestable(), findsWidgets);
   }
   if (mockup) {
     await tester.tap(find.text('משפחה').hitTestable().first);

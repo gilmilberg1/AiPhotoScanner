@@ -23,27 +23,21 @@ Future<bool> _edit(
     if (messenger.mounted) {
       messenger.clearSnackBars();
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            reject
-                ? 'ההצעה הוסרה'
-                : photos.isEmpty
-                ? 'הקבוצות אוחדו'
-                : 'השיוך עודכן',
-          ),
-          duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: 'ביטול',
-            onPressed: () async {
-              try {
-                final ok = await _channel.invokeMethod<bool>('undoPeople', {'revision': revision});
-                if (ok != true) throw StateError('expired');
-                await model.refreshEdits();
-              } catch (_) {
-                if (messenger.mounted) messenger.showSnackBar(const SnackBar(content: Text('לא ניתן לבטל את השינוי')));
-              }
-            },
-          ),
+        undoBar(
+          reject
+              ? 'ההצעה הוסרה'
+              : photos.isEmpty
+              ? 'הקבוצות אוחדו'
+              : 'השיוך עודכן',
+          () async {
+            try {
+              final ok = await _channel.invokeMethod<bool>('undoPeople', {'revision': revision});
+              if (ok != true) throw StateError('expired');
+              await model.refreshEdits();
+            } catch (_) {
+              if (messenger.mounted) messenger.showSnackBar(const SnackBar(content: Text('לא ניתן לבטל את השינוי')));
+            }
+          },
         ),
       );
     }
@@ -487,7 +481,7 @@ mixin _PeopleTools on State<PeoplePage> {
                   IconButton(
                     tooltip: filter == 4 ? 'הצגה מחדש' : 'הסתרה מהרשימה',
                     icon: Icon(filter == 4 ? Icons.visibility : Icons.visibility_off),
-                    onPressed: ready ? () => mark(hidden, filter != 4) : null,
+                    onPressed: ready ? () => mark(hidden, filter == 4) : null,
                   ),
                   if (chosen.length == 2 && chosen.every((id) => model.people.byId(id)?.named == true))
                     IconButton(tooltip: 'קשר משפחתי', onPressed: _relation, icon: const Icon(Icons.family_restroom)),

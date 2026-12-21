@@ -1,6 +1,8 @@
 import 'shortcuts.dart';
 
 import 'package:flutter/material.dart';
+
+import 'undo_bar.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
@@ -245,17 +247,10 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
     final m = ScaffoldMessenger.of(context);
     m.hideCurrentSnackBar();
     m.showSnackBar(
-      SnackBar(
-        content: const Text('הקבוצה נשמרת ולא תוצע שוב'),
-        behavior: SnackBarBehavior.floating,
-        action: SnackBarAction(
-          label: 'ביטול',
-          onPressed: () async {
-            await model.unkeepGroup(ids);
-            if (mounted) setState(() => _selected.addAll(was));
-          },
-        ),
-      ),
+      undoBar('הקבוצה נשמרת ולא תוצע שוב', () async {
+        await model.unkeepGroup(ids);
+        if (mounted) setState(() => _selected.addAll(was));
+      }),
     );
   }
 
