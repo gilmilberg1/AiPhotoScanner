@@ -62,13 +62,26 @@ void main() {
     expect(rays().map.points.keys, unorderedEquals(['p1', 'p3']));
     final portrait = find.byKey(const ValueKey('nasi-wave'));
     final start = tester.getCenter(portrait);
+    expect(rays().wave.value, 0);
+    await tester.tap(find.text('Name3'));
+    await finish();
+    expect(rays().map.root, 'p3');
+    expect(rays().wave.value, 0);
     await tester.tap(portrait);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(rays().wave.value, greaterThan(0));
-    await tester.tap(find.text('Name3'));
+    expect(rays().wave.value, closeTo(.2, .001));
+    await tester.pump(const Duration(milliseconds: 3999));
+    expect(rays().wave.isAnimating, isTrue);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(rays().wave.value, 1.0); // The painter is idle at exactly five seconds.
+    // Flutter marks its simulation complete on the first tick past the end.
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(rays().wave.isCompleted, isTrue);
+    await tester.tap(find.text('Name1'));
     await finish();
-    expect(rays().focus, 'p3');
+    expect(rays().map.root, 'p1');
+    expect(rays().wave.isAnimating, isFalse);
     final before = rays().endpoint('p3');
     rays().camera.value = Matrix4.identity()
       ..translateByDouble(3, 4, 0, 1)

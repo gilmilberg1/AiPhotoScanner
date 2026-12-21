@@ -407,6 +407,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await tester.tap(find.byKey(const ValueKey('nasi-wave')));
     await tester.pump();
     await shot('09-nasi-wave');
+    await tester.pump(const Duration(milliseconds: 3800));
     final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
     FamilyMap currentMap() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
     final overview = currentMap().points.keys.toSet();
@@ -502,7 +503,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await settle(4);
   await tester.tap(find.byTooltip('סיום'));
   await settle(3);
-  await tester.tap(find.byType(PhotoThumb).at(4));
+  await tester.tap(find.byType(PhotoThumb).hitTestable().first);
   await shot('14-viewer');
   await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
   await settle(8);

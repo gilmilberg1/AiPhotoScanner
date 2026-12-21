@@ -1,3 +1,8 @@
+# Gold flow • gpt/gold-flow from photosearch-1.1 1795a25
+1. Separate genealogy focus from light animation. Keep idle threads faint and still.
+2. Reproduce approved five-second preview with four moving gold pulses and arrival glows.
+3. Check timing, ordinary taps, camera and family gestures, compare synthetic screens. Push only the feature branch for Claude.
+
 # Self tap • gpt/self-tap from photosearch-1.1 6873027
 1. Reproduce identical overview and explicit self layouts with synthetic data.
 2. Focus on partner and children on explicit self selection, preserve gold highlight and allow return to overview.

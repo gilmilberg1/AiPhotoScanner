@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
@@ -7,6 +8,7 @@ import 'family_map.dart';
 import 'people.dart';
 
 const nasiKey = 'family.nasi.v1';
+const _duration = Duration(seconds: 5);
 const _light = Color(0xffffd28b);
 
 /// Keep the portrait outside the InteractiveViewer. Only the map endpoints
@@ -17,7 +19,6 @@ class NasiScene extends StatefulWidget {
     required this.person,
     required this.map,
     required this.camera,
-    required this.focus,
     required this.height,
     required this.album,
     required this.actions,
@@ -26,7 +27,6 @@ class NasiScene extends StatefulWidget {
   final PersonInfo person;
   final FamilyMap map;
   final TransformationController camera;
-  final String? focus;
   final double height;
   final VoidCallback album, actions;
   final Widget child;
@@ -34,27 +34,24 @@ class NasiScene extends StatefulWidget {
   State<NasiScene> createState() => _NasiSceneState();
 }
 
-class _NasiSceneState extends State<NasiScene> with TickerProviderStateMixin {
-  late final wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 3400));
-  late final drift = AnimationController(vsync: this, duration: const Duration(seconds: 9));
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // The light drifts once when the tree opens and then rests, so a tree
-    // left open does not redraw itself on every frame (a weak phone would
-    // spend its battery and its smoothness on it). A tap on the portrait
-    // sends the gold wave again.
+class _NasiSceneState extends State<NasiScene> with SingleTickerProviderStateMixin {
+  late final wave = AnimationController(vsync: this, duration: _duration);
+  Timer? _reset;
+
+  void illuminate() {
+    _reset?.cancel();
     if (MediaQuery.disableAnimationsOf(context)) {
-      drift.stop();
-    } else if (!drift.isAnimating && drift.value == 0) {
-      drift.forward(from: 0);
+      wave.value = .5;
+      _reset = Timer(_duration, wave.reset);
+    } else {
+      wave.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
     wave.dispose();
-    drift.dispose();
+    _reset?.cancel();
     super.dispose();
   }
 
@@ -67,9 +64,7 @@ class _NasiSceneState extends State<NasiScene> with TickerProviderStateMixin {
       children: [
         IgnorePointer(
           child: RepaintBoundary(
-            child: CustomPaint(
-              painter: NasiLight(widget.map, widget.camera, widget.focus, widget.height, drift, wave, still),
-            ),
+            child: CustomPaint(painter: NasiLight(widget.map, widget.camera, widget.height, wave, still)),
           ),
         ),
         Padding(
@@ -87,13 +82,7 @@ class _NasiSceneState extends State<NasiScene> with TickerProviderStateMixin {
                 child: GestureDetector(
                   key: const ValueKey('nasi-wave'),
                   onLongPress: widget.actions,
-                  onTap: () {
-                    if (still) {
-                      setState(() => wave.value = wave.value == 0 ? 0.5 : 0);
-                    } else {
-                      wave.forward(from: 0);
-                    }
-                  },
+                  onTap: illuminate,
                   child: Container(
                     width: diameter,
                     height: diameter,
@@ -172,13 +161,12 @@ class _NasiSceneState extends State<NasiScene> with TickerProviderStateMixin {
 }
 
 class NasiLight extends CustomPainter {
-  NasiLight(this.map, this.camera, this.focus, this.header, this.drift, this.wave, this.still)
-    : super(repaint: Listenable.merge([camera, drift, wave]));
+  NasiLight(this.map, this.camera, this.header, this.wave, this.still)
+    : super(repaint: Listenable.merge([camera, wave]));
   final FamilyMap map;
   final TransformationController camera;
-  final String? focus;
   final double header;
-  final Animation<double> drift, wave;
+  final Animation<double> wave;
   final bool still;
 
   Offset endpoint(String id) {
@@ -204,82 +192,118 @@ class NasiLight extends CustomPainter {
     return _routes[id] = (start: start, end: end, path: path, metric: path.computeMetrics().first);
   }
 
+  static double _smooth(double value) {
+    final x = value.clamp(0.0, 1.0);
+    return x * x * (3 - 2 * x);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final start = Offset(size.width / 2, (header - 36) / 2);
-    final t = wave.value;
-    final intensity = math.min(1.0, math.min(t * 6, (1 - t) * 3));
-    final glow = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+    final t = wave.value * _duration.inSeconds;
+    final active = t > 0 && t < _duration.inSeconds;
+    final fade = _smooth((_duration.inSeconds - t) / .55);
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
+    final soft = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    final dot = Paint();
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    if (intensity > 0) {
-      canvas.drawCircle(start, header * .42, glow..color = _light.withValues(alpha: .5 * intensity));
+    if (active) {
+      final glow = still ? 1.0 : fade * _smooth(t / .12) * (.75 + .25 * math.cos(t * 5));
+      canvas.drawCircle(
+        start,
+        (header - 36) / 2 + 1,
+        soft
+          ..strokeWidth = 5
+          ..color = _light.withValues(alpha: .87 * glow),
+      );
     }
     for (final id in map.points.keys) {
       final end = endpoint(id);
       if (end.dy < header || !(Offset.zero & size).contains(end)) continue;
       final route = _route(id, start, end);
-      final path = route.path;
-      final selected = focus == id;
-      final strength = selected ? 0.86 : .095;
       canvas.drawPath(
-        path,
+        route.path,
         stroke
-          ..strokeWidth = selected ? 1.35 : .8
-          ..color = _light.withValues(alpha: strength),
+          ..strokeWidth = .8
+          ..color = _light.withValues(alpha: .095),
       );
-      final progress = (t * size.height * 2.15 / (end - start).distance).clamp(0.0, 1.0);
+      canvas.drawCircle(end, 1.65, dot..color = _light.withValues(alpha: .55));
+      if (!active) continue;
+
+      // Match the preview's 0.65–1.29 s travel times, including at different zooms.
+      final depth = ((end.dy - header) / (size.height - header)).clamp(0.0, 1.0);
+      final travel = .48 + depth * 1.13;
       final metric = route.metric;
-      if (intensity > 0) {
-        final lit = metric.extractPath(0, metric.length * progress);
-        canvas.drawPath(
-          lit,
-          stroke
-            ..maskFilter = glow.maskFilter
-            ..strokeWidth = 4
-            ..color = _light.withValues(alpha: .65 * intensity),
-        );
-        canvas.drawPath(
-          lit,
-          stroke
-            ..maskFilter = null
-            ..strokeWidth = 1.6
-            ..color = _light.withValues(alpha: intensity),
-        );
+      final progress = still ? 1.0 : (t / travel).clamp(0.0, 1.0);
+      final lit = progress == 1 ? route.path : metric.extractPath(0, metric.length * progress);
+      canvas.drawPath(
+        lit,
+        soft
+          ..strokeWidth = 3.6
+          ..color = const Color(0xffffaf40).withValues(alpha: .44 * fade),
+      );
+      canvas.drawPath(
+        lit,
+        stroke
+          ..strokeWidth = 1.2
+          ..color = _light.withValues(alpha: .89 * fade),
+      );
+
+      double arrival = 0;
+      // Independent moving heads with tapered tails. No ticker runs at rest.
+      for (int k = 0; !still && k < 4; k++) {
+        final age = t - k * 1.14;
+        if (age < 0 || age > travel + .45) continue;
+        final delta = (age - travel) / .21;
+        arrival = math.max(arrival, math.exp(-delta * delta));
+        final head = age / travel;
+        for (int j = 0; j < 5; j++) {
+          final a = (head - (j + 1) * .052 / travel).clamp(0.0, 1.0);
+          final b = (head - j * .052 / travel).clamp(0.0, 1.0);
+          if (b <= a) continue;
+          final trail = metric.extractPath(a * metric.length, b * metric.length);
+          final alpha = fade * (1 - j * .2);
+          canvas.drawPath(
+            trail,
+            soft
+              ..strokeWidth = 5
+              ..color = _light.withValues(alpha: alpha * .8),
+          );
+          canvas.drawPath(
+            trail,
+            stroke
+              ..strokeWidth = 2.4 - j * .3
+              ..color = const Color(0xfffff5cd).withValues(alpha: alpha),
+          );
+        }
+        if (head <= 1) {
+          final pos = metric.getTangentForOffset(head * metric.length)!.position;
+          canvas.drawCircle(pos, 2.1, dot..color = Colors.white.withValues(alpha: fade));
+        }
       }
-      if (!still) {
-        final phase = intensity > 0 ? progress : (drift.value + id.hashCode % 100 / 100) % 1;
-        final p = metric.getTangentForOffset(metric.length * phase)!.position;
-        canvas.drawCircle(
-          p,
-          intensity > 0 ? 2.4 : 1.3,
-          Paint()..color = _light.withValues(alpha: selected || intensity > 0 ? 1 : .42),
-        );
-      }
-      final lit = progress == 1 ? intensity : 0.0;
-      final power = math.max(selected ? 0.8 : 0.0, lit);
-      if (power > 0) {
+      final glow = fade * (still ? 0.65 : .25 * _smooth((t - travel) / .1) + .75 * arrival);
+      if (glow > 0) {
         final radius = map.sizes[id]! * .5 * camera.value.getMaxScaleOnAxis();
         canvas.drawCircle(
           end + Offset(0, radius),
           radius + 1,
-          stroke
-            ..strokeWidth = 3.5
-            ..maskFilter = glow.maskFilter
-            ..color = _light.withValues(alpha: .83 * power),
+          soft
+            ..strokeWidth = 5
+            ..color = _light.withValues(alpha: glow),
         );
-        stroke.maskFilter = null;
+        canvas.drawCircle(end, 2 + glow, dot..color = _light.withValues(alpha: glow));
       }
-      canvas.drawCircle(end, 3, glow..color = _light.withValues(alpha: .6 + power * .4));
-      canvas.drawCircle(end, 2 + power, Paint()..color = _light);
     }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(NasiLight old) =>
-      old.map != map || old.focus != focus || old.header != header || old.still != still;
+      old.map != map || old.header != header || old.still != still || old.camera != camera || old.wave != wave;
 }
