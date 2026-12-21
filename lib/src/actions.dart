@@ -103,9 +103,17 @@ Future<void> showInfo(BuildContext context, int id) async {
 /// Returns the ids that are really gone.
 Future<List<int>> deletePhotos(BuildContext context, List<int> ids) async {
   try {
+    if (ids.length > AppModel.deleteBatch) toast(context, 'אנדרואיד יבקש אישור לכל קבוצה של עד 2,000 תמונות');
     final d = await model.deletePhotos(ids);
     if (context.mounted && d.ids.isNotEmpty) {
-      toast(context, d.ids.length == 1 ? 'התמונה נמחקה' : 'נמחקו ${d.ids.length} תמונות');
+      toast(
+        context,
+        d.ids.length < ids.length
+            ? 'נמחקו ${d.ids.length} מתוך ${ids.length}'
+            : d.ids.length == 1
+            ? 'התמונה נמחקה'
+            : 'נמחקו ${d.ids.length} תמונות',
+      );
     }
     return d.ids;
   } catch (e) {

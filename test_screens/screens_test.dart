@@ -130,6 +130,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         : call.method;
     asked[what] = (asked[what] ?? 0) + 1;
     switch (call.method) {
+      case 'delete':
+        return {'deleted': <int>[], 'bytes': 0}; // Android prompt cancelled.
       case 'access':
         return 'full';
       case 'photos':
@@ -384,11 +386,18 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await tester.pump();
   await g.up();
   await shot('02-select');
+  expect(find.text('מחיקה').hitTestable(), findsOneWidget);
+  await tester.tap(find.text('מחיקה').hitTestable());
+  await settle(3);
+  expect(asked['delete'], 1);
+  expect(find.text('מחיקה').hitTestable(), findsOneWidget);
   await tester.tap(find.byTooltip('הוספה למועדפים').hitTestable().first);
   await settle(4);
   await tester.tap(find.byTooltip('הסרה מהמועדפים').hitTestable().first);
   await settle(4);
-  await tester.tap(find.byTooltip('סיום'));
+  await tester.tap(find.text('בחר הכל').hitTestable().first);
+  await settle(4);
+  await tester.tap(find.text('בטל הכל').hitTestable().first);
   await settle(4);
   // A memory card plays as a story.
   await tester.tap(find.textContaining('לפני שנה').hitTestable().first);
@@ -428,11 +437,11 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await settle(6);
     await tester.tap(find.text('איתי').hitTestable().first);
     await shot('09-selection');
-    await tester.tap(find.widgetWithText(FilledButton, 'תמונות').hitTestable().first);
+    expect(find.text('אין תמונות מתאימות').hitTestable(), findsOneWidget);
     await shot('09-shared');
     await tester.tap(find.text('לפחות אחד').hitTestable().first);
     await settle(6);
-    await tester.tap(find.text('הצגת 7 תמונות'));
+    await tester.tap(find.text('7 תמונות').hitTestable().first);
     await settle(8);
     expect(tester.widget<AlbumPage>(find.byType(AlbumPage)).ids.length, 7);
     Navigator.of(tester.element(find.byType(AlbumPage))).pop();

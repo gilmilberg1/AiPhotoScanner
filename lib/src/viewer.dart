@@ -263,7 +263,12 @@ class _ViewerState extends State<Viewer> with SingleTickerProviderStateMixin {
                             color: Colors.white,
                             onPressed: () => Navigator.pop(context),
                           ),
-                          Expanded(child: _title(count)),
+                          Expanded(
+                            child: InkWell(
+                              onTap: model.dateOf(_id) == null ? null : () => openDay(context, model.dateOf(_id)!),
+                              child: _title(count),
+                            ),
+                          ),
                           if (!model.isVideo(_id))
                             IconButton(
                               tooltip: 'זיהוי פנים',

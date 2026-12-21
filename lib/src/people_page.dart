@@ -46,6 +46,16 @@ class PeoplePage extends StatefulWidget {
 
 class PeoplePageState extends State<PeoplePage> with _PeopleTools {
   bool familyMode = false;
+  Future<void> _nameQueue(List<PersonInfo> groups) async {
+    for (final (i, g) in groups.indexed) {
+      final p = model.people.byId(g.id);
+      if (p == null || p.named) continue;
+      final result = await askName(context, p, progress: '${i + 1} מתוך ${groups.length}');
+      if (!mounted || result == null) return;
+    }
+    if (mounted) toast(context, 'סיימנו את הסבב');
+  }
+
   bool cancelChoice() {
     if (chosen.isEmpty) return false;
     setState(chosen.clear);
@@ -95,6 +105,27 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
                 if (!set.add(p.id)) set.remove(p.id);
               });
               _save();
+              if (identical(set, hidden)) {
+                final wasHidden = hidden.contains(p.id);
+                toast(
+                  context,
+                  wasHidden ? 'האדם הוסתר' : 'האדם הוצג מחדש',
+                  action: SnackBarAction(
+                    label: 'ביטול',
+                    onPressed: () {
+                      if (!mounted) return;
+                      setState(() {
+                        if (wasHidden) {
+                          hidden.remove(p.id);
+                        } else {
+                          hidden.add(p.id);
+                        }
+                      });
+                      _save();
+                    },
+                  ),
+                );
+              }
             },
           ),
     ], preview: Center(child: FaceAvatar(p.cover, size: 84)));
@@ -228,7 +259,7 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
                         SliverToBoxAdapter(
                           child: GestureDetector(
                             onLongPress: () => _toggle(p.groups.first),
-                            child: _WhoCard(groups: p.groups, onOpen: _open),
+                            child: _WhoCard(groups: p.groups, onOpen: _open, onQueue: () => _nameQueue(p.groups)),
                           ),
                         ),
                       if (p.people.isNotEmpty && !dense && chosen.isEmpty)
@@ -257,7 +288,8 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
 
 /// "מי זה?": faces still without a name, as one glass capsule.
 class _WhoCard extends StatelessWidget {
-  const _WhoCard({required this.groups, required this.onOpen});
+  const _WhoCard({required this.groups, required this.onOpen, required this.onQueue});
+  final VoidCallback onQueue;
   final List<PersonInfo> groups;
   final ValueChanged<PersonInfo> onOpen;
 
@@ -328,8 +360,8 @@ class _WhoCard extends StatelessWidget {
                           minimumSize: const Size(106, 30),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        onPressed: () => onOpen(groups.first),
-                        child: const Text('תן שם'),
+                        onPressed: groups.length > 1 ? onQueue : () => onOpen(groups.first),
+                        child: Text(groups.length > 1 ? 'שמות ברצף' : 'תן שם'),
                       ),
                     ],
                   ),
@@ -531,7 +563,7 @@ class _Bubble extends StatelessWidget {
 
 /// Asks for a name; the names already used are offered as chips.
 /// Asks for a name; returns it when one was given.
-Future<String?> askName(BuildContext context, PersonInfo p) async {
+Future<String?> askName(BuildContext context, PersonInfo p, {String? progress}) async {
   final names = model.people.people;
   final ctl = TextEditingController(text: p.named ? p.name : '');
   final name = await showModalBottomSheet<String>(
@@ -548,9 +580,19 @@ Future<String?> askName(BuildContext context, PersonInfo p) async {
           children: [
             Row(
               children: [
-                FaceAvatar(p.cover, size: 56),
+                FaceAvatar(p.cover, size: progress == null ? 56 : 94),
                 const SizedBox(width: Gap.l),
-                Expanded(child: Text(p.named ? 'שינוי שם' : 'מי זה?', style: t.titleLarge)),
+                Expanded(
+                  child: Text(
+                    p.named
+                        ? 'שינוי שם'
+                        : progress == null
+                        ? 'מי זה?'
+                        : 'מי זה? · $progress',
+                    style: t.titleLarge,
+                  ),
+                ),
+                if (progress != null) TextButton(onPressed: () => Navigator.pop(sheet, ''), child: const Text('דילוג')),
               ],
             ),
             const SizedBox(height: Gap.l),
@@ -584,13 +626,17 @@ Future<String?> askName(BuildContext context, PersonInfo p) async {
             const SizedBox(height: Gap.l),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(onPressed: () => Navigator.pop(sheet, ctl.text), child: const Text('שמור')),
+              child: FilledButton(
+                onPressed: () => Navigator.pop(sheet, ctl.text),
+                child: Text(progress == null ? 'שמור' : 'שמירה והמשך'),
+              ),
             ),
           ],
         ),
       );
     },
   );
+  if (progress != null && name != null && name.trim().isEmpty) return '';
   if (name == null || name.trim().isEmpty) return null;
   final existing = names.where((x) => x.id != p.id && x.name == name.trim());
   if (existing.isNotEmpty) {
@@ -800,11 +846,11 @@ class _PersonPageState extends State<PersonPage> {
     if (best != null) setState(() => _id = best!.id);
   }
 
-  Future<bool> _notThis(BuildContext context, List<int> picked) async {
+  Future<bool> _notThis(BuildContext context, List<int> picked, {bool direct = false}) async {
     final p = model.people.byId(_id);
     if (p == null) return false;
     final rest = p.photos.where((x) => !picked.contains(x)).toList();
-    final ok = await _correct(context, p, picked);
+    final ok = direct ? await _edit(context, [p.id], photos: picked) : await _correct(context, p, picked);
     if (!ok || !mounted) return ok;
     _follow(rest);
     _loadFaces();
@@ -861,6 +907,17 @@ class _PersonPageState extends State<PersonPage> {
                 : null,
             faceOf: faceMode ? (id) => _faces[id] : null,
             child: Scaffold(
+              bottomNavigationBar: model.selecting
+                  ? SelectionDock(
+                      transfer: () async {
+                        if (await _notThis(context, model.selected.toList())) model.endSelecting();
+                      },
+                      removeLabel: 'הסרת השיוך ל$name',
+                      remove: () async {
+                        if (await _notThis(context, model.selected.toList(), direct: true)) model.endSelecting();
+                      },
+                    )
+                  : null,
               body: Stack(
                 children: [
                   PinchColumns(
@@ -987,8 +1044,8 @@ class _PersonPageState extends State<PersonPage> {
                               padding: const EdgeInsets.fromLTRB(Gap.l, Gap.xs, Gap.l, 0),
                               child: Text(
                                 p.named
-                                    ? 'לחיצה ארוכה וגרירה בוחרות תמונות. אחר כך "תיקון שיוך" מאפשר להעביר או להסיר אותן.'
-                                    : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. אחר כך "תיקון שיוך", ורק בסוף "תן שם".',
+                                    ? 'לחיצה ארוכה וגרירה בוחרות תמונות. בחרו "העברה" או "לא שייך" בסרגל התחתון.'
+                                    : 'לחיצה ארוכה וגרירה בוחרות את מה שלא שייך. לחצו על "לא שייך" ואז על "תן שם".',
                                 style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                               ),
                             ),
@@ -1020,6 +1077,29 @@ class _PersonPageState extends State<PersonPage> {
       surfaceTintColor: Colors.transparent,
       title: const SizedBox.shrink(),
       actions: [
+        IconButton(
+          tooltip: 'מעבר לאדם אחר',
+          icon: const Icon(Icons.people_outline),
+          onPressed: () async {
+            final prefs = jsonDecode(await Native.getPref('people.tools.v1') ?? '{}');
+            if (!context.mounted) return;
+            final hidden = Set<String>.from(prefs['hidden'] ?? []);
+            final id = await _destination(
+              context,
+              'מעבר לאדם אחר',
+              model.people.people.where((x) => x.id != _id && !hidden.contains(x.id)),
+              create: false,
+            );
+            if (id == null || !mounted) return;
+            setState(() {
+              _id = id;
+              _years = [];
+              _faces = {};
+              _faceMode = null;
+            });
+            _loadFaces();
+          },
+        ),
         PopupMenuButton<String>(
           iconColor: Colors.white,
           onSelected: (v) async {
@@ -1112,7 +1192,10 @@ class _PersonPageState extends State<PersonPage> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Text(name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    InkWell(
+                      onTap: () => _name(p),
+                      child: Text(name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    ),
                     InkWell(
                       onTap: () => openAlbum(context, name, p.photos),
                       child: Text(

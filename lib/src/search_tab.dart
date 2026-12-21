@@ -16,7 +16,6 @@ import 'learning.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
-import 'people_page.dart';
 import 'shell.dart';
 import 'story.dart';
 import 'thumbs.dart';
@@ -155,7 +154,7 @@ class SearchTabState extends State<SearchTab> {
     if (model.mode == Mode.gallery && _text.text.isEmpty) _focus.requestFocus();
   }
 
-  bool get _suggesting => _focus.hasFocus && _text.text.trim().isNotEmpty;
+  bool get _suggesting => _focus.hasFocus;
 
   @override
   Widget build(BuildContext context) => ModelBuilder(builder: _build);
@@ -192,6 +191,56 @@ class SearchTabState extends State<SearchTab> {
     final q = _text.text.trim();
     final cs = Theme.of(context).colorScheme;
     final t = Theme.of(context).textTheme;
+    if (q.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                for (final r in {...m.pins, ...m.recent, 'היום', 'השבוע', 'החודש', 'השנה'})
+                  ActionChip(label: Text(r), onPressed: () => searchFor(r)),
+              ],
+            ),
+          ),
+        ),
+        if (m.people.people.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _PeopleChain(
+              people: m.people.people.take(8).toList(),
+              onTap: (p) {
+                _focus.unfocus();
+                openAlbum(context, p.name, p.photos);
+              },
+            ),
+          ),
+        SliverToBoxAdapter(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              for (final (label, ids) in [('סרטונים', m.videos), ('צילומי מסך', m.suggestions?.screenshots ?? <int>[])])
+                if (ids.isNotEmpty)
+                  ActionChip(
+                    label: Text(label),
+                    onPressed: () {
+                      _focus.unfocus();
+                      openAlbum(context, label, ids);
+                    },
+                  ),
+              ActionChip(
+                label: const Text('מסמכים'),
+                onPressed: () {
+                  _focus.unfocus();
+                  _push(const DocumentsPage());
+                },
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
     final people = m.people.people.where((p) => p.name.contains(q) || q.contains(p.name)).take(4).toList();
     final recent = m.recent.where((r) => r.contains(q) && r != q).take(4).toList();
     final more = ideas.where((r) => r.contains(q) && r != q && !recent.contains(r)).take(4).toList();
@@ -292,10 +341,7 @@ class SearchTabState extends State<SearchTab> {
       );
       out.add(
         SliverToBoxAdapter(
-          child: _PeopleChain(
-            people: people,
-            onTap: (p) => _push(PersonPage(id: p.id)),
-          ),
+          child: _PeopleChain(people: people, onTap: (p) => openAlbum(context, p.name, p.photos)),
         ),
       );
     }
