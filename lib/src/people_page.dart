@@ -360,9 +360,20 @@ class _WhoCard extends StatelessWidget {
                           minimumSize: const Size(106, 30),
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        onPressed: groups.length > 1 ? onQueue : () => onOpen(groups.first),
-                        child: Text(groups.length > 1 ? 'שמות ברצף' : 'תן שם'),
+                        // Naming starts with a look at the group's photos, as
+                        // the owner chose; quick naming in a row sits beside it.
+                        onPressed: () => onOpen(groups.first),
+                        child: const Text('תן שם'),
                       ),
+                      if (groups.length > 1)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: onQueue,
+                          child: const Text('שמות ברצף', style: TextStyle(color: Aurora.lilac)),
+                        ),
                     ],
                   ),
                 ),

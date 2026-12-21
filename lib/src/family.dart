@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 enum Kin {
@@ -186,3 +187,8 @@ class Family {
     return f;
   }
 }
+
+
+/// Bumped whenever a screen other than the family tree saves the tree, so an
+/// open tree reloads instead of later saving over the change with its old copy.
+final familyRevision = ValueNotifier<int>(0);

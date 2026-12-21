@@ -30,6 +30,7 @@ class _FamilyViewState extends State<FamilyView> {
   @override
   void initState() {
     super.initState();
+    familyRevision.addListener(load);
     load();
   }
 
@@ -234,6 +235,7 @@ class _FamilyViewState extends State<FamilyView> {
   String? framing;
   @override
   void dispose() {
+    familyRevision.removeListener(load);
     camera.dispose();
     super.dispose();
   }

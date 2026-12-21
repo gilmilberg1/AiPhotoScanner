@@ -366,6 +366,7 @@ mixin _PeopleTools on State<PeoplePage> {
               final family = Family.decode(await Native.getPref(Family.key));
               final next = family.edit(a.id, b.id, k);
               await Native.setPref(Family.key, next.encode());
+              familyRevision.value++;
               if (mounted) {
                 setState(chosen.clear);
                 toast(context, 'הקשר נשמר');
