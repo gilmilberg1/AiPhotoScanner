@@ -1,3 +1,9 @@
+Self 03 • 53 tests passed including synthetic self-focus and return, analyzer clean. 09-self-focus captured during previous portrait wave. Pending physical Redmi confirmation.
+
+Self 02 • Implemented household focus and explicit return. Added screen checks for partner → self, repeated taps and return. Next run regression tests.
+
+Self 01 • Reviewed the recording locally. Explicit self focus and default overview shared the same root and visible set. Next split their display rules without changing stored data.
+
 # Family handoff • newest first
 
 Nasi 06 • Final render reviewed, 50 tests passed and changed Dart files analyze clean. See PLAN.md for pending device checks. Local branch only.

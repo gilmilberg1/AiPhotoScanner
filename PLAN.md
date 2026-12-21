@@ -1,3 +1,8 @@
+# Self tap • gpt/self-tap from photosearch-1.1 6873027
+1. Reproduce identical overview and explicit self layouts with synthetic data.
+2. Focus on partner and children on explicit self selection, preserve gold highlight and allow return to overview.
+3. Verify re-tap, focus switching, overview, shared album and existing gestures. Claude handles integration and release.
+
 # נשיא הדור • gpt/nasi-hador from photosearch-1.1 @ 3f3d8dc
 1. Long press to assign, change or clear a single local designation. Keep family.v1 unchanged and separate.
 2. Fixed portrait with double gold frame. Portrait sends a wave, title opens album. Draw light paths to visible people behind the map, accounting for zoom and pan. Highlight the focused person.
