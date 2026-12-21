@@ -39,6 +39,7 @@ class FamilyMap {
     bool all,
     Size viewport, {
     bool focusSelf = false,
+    List<String> order = const [],
   }) {
     final known = ids.toSet();
     final f = Family(ties: family.ties.where((t) => known.contains(t.from) && known.contains(t.to)).toList());
@@ -100,14 +101,56 @@ class FamilyMap {
       rows[(rows.keys.fold(0, math.max)) + 1] = loose.skip(i).take(columns).toList();
     }
     final width = math.max(viewport.width, rows.values.fold(0.0, (w, r) => math.max(w, r.length * 104.0 + 44)));
+    final parentsOf = <String, List<String>>{};
+    for (final t in f.ties) {
+      if (t.kin == Kin.parent) (parentsOf[t.to] ??= []).add(t.from);
+      if (t.kin == Kin.child) (parentsOf[t.from] ??= []).add(t.to);
+    }
+    final rank = {for (final (i, id) in order.indexed) id: i};
     double y = 65;
     for (final level in rows.keys.toList()..sort()) {
       final row = rows[level]!;
-      if (row.contains(root)) {
+      // Keep each child under its own parents, and a partner beside the
+      // person they married; the order the user dragged breaks ties.
+      final spread = row.length == 2 ? 124.0 : 104.0;
+      final keys = <String, double>{};
+      final married = <String, String>{};
+      for (final id in row) {
+        final placed = [for (final p in parentsOf[id] ?? const <String>[]) ?points[p]?.dx];
+        if (placed.isNotEmpty) keys[id] = placed.reduce((a, b) => a + b) / placed.length;
+      }
+      for (final (i, id) in row.indexed) {
+        if (keys.containsKey(id)) continue;
+        final partner = row.where((b) => keys.containsKey(b) && f.relation(id, b) == Kin.partner).firstOrNull;
+        if (partner != null) married[id] = partner;
+        keys[id] = partner != null ? keys[partner]! : (i - (row.length - 1) / 2) * spread + width / 2;
+      }
+      final before = [...row];
+      row.sort((a, b) {
+        final c = keys[a]!.compareTo(keys[b]!);
+        if (c != 0) return c;
+        final r = (rank[a] ?? 1 << 30).compareTo(rank[b] ?? 1 << 30);
+        return r != 0 ? r : before.indexOf(a).compareTo(before.indexOf(b));
+      });
+      for (final e in married.entries) {
+        if (e.key == root || e.value == root) continue;
+        row.remove(e.key);
+        final at = row.indexOf(e.value);
+        final left = (rank[e.key] ?? 1 << 30) < (rank[e.value] ?? 1 << 30);
+        row.insert(left ? at : at + 1, e.key);
+      }
+      final manual = root != null && rank.containsKey(root);
+      if (row.contains(root) && !manual) {
         row.remove(root);
         final spouse = row.where((a) => relatives[a] == Kin.partner).firstOrNull;
         if (spouse != null) row.remove(spouse);
         row.insertAll(row.length ~/ 2, [?spouse, root!]);
+      } else if (row.contains(root)) {
+        final spouse = row.where((a) => relatives[a] == Kin.partner).firstOrNull;
+        if (spouse != null && (row.indexOf(spouse) - row.indexOf(root!)).abs() != 1) {
+          row.remove(spouse);
+          row.insert(row.indexOf(root!), spouse);
+        }
       }
       final step = row.length == 2 ? 124.0 : 104.0;
       double rowCenter = width / 2;

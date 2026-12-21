@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,9 @@ class _FamilyViewState extends State<FamilyView> {
   Family? family;
   bool error = false, saving = false;
   String? focus, nasi;
+  List<String> order = const [];
+  final canvas = GlobalKey();
+  static const orderKey = 'family.order.v1';
   @override
   void initState() {
     super.initState();
@@ -33,15 +37,43 @@ class _FamilyViewState extends State<FamilyView> {
     try {
       final savedNasi = await Native.getPref(nasiKey);
       final f = Family.decode(await Native.getPref(Family.key));
+      List<String> saved = const [];
+      try {
+        final raw = await Native.getPref(orderKey);
+        if (raw != null && raw.isNotEmpty) saved = (jsonDecode(raw) as List).cast<String>();
+      } catch (_) {}
       if (mounted) {
         setState(() {
           family = f;
+          order = saved;
           nasi = savedNasi;
           error = false;
         });
       }
     } catch (_) {
       if (mounted) setState(() => error = true);
+    }
+  }
+
+  /// A sideways drag inside one row moves the person to where it was
+  /// dropped. Only the order is kept; relations stay as they are.
+  Future<void> move(PersonInfo p, Offset global, FamilyMap map) async {
+    final box = canvas.currentContext?.findRenderObject() as RenderBox?;
+    final from = map.points[p.id];
+    if (box == null || from == null) return;
+    final at = box.globalToLocal(global);
+    if ((at.dy - from.dy).abs() > 70) return;
+    final row = map.points.keys.where((id) => (map.points[id]!.dy - from.dy).abs() < 1).toList()
+      ..sort((a, b) => map.points[a]!.dx.compareTo(map.points[b]!.dx));
+    row.remove(p.id);
+    final index = row.where((id) => map.points[id]!.dx < at.dx).length;
+    row.insert(index, p.id);
+    final next = [...order.where((id) => !row.contains(id)), ...row];
+    setState(() => order = next);
+    try {
+      await Native.setPref(orderKey, jsonEncode(next));
+    } catch (_) {
+      if (mounted) message('השמירה נכשלה. נסו שוב');
     }
   }
 
@@ -298,6 +330,7 @@ class _FamilyViewState extends State<FamilyView> {
                   all,
                   view,
                   focusSelf: focus != null && focus == f.me,
+                  order: order,
                 );
                 final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
                 if (framing != key) {
@@ -327,6 +360,7 @@ class _FamilyViewState extends State<FamilyView> {
                     child: Directionality(
                       textDirection: TextDirection.rtl,
                       child: SizedBox.fromSize(
+                        key: canvas,
                         size: map.size,
                         child: Stack(
                           children: [
@@ -358,6 +392,7 @@ class _FamilyViewState extends State<FamilyView> {
                                   kin: map.relatives[id],
                                   actions: actions,
                                   edit: edit,
+                                  move: (p, at) => move(p, at, map),
                                   onTap: () => select(id == focus ? null : id),
                                 ),
                               ),
@@ -436,6 +471,7 @@ class _Relative extends StatefulWidget {
     required this.kin,
     required this.actions,
     required this.edit,
+    required this.move,
     required this.onTap,
   });
   final PersonInfo person;
@@ -444,6 +480,7 @@ class _Relative extends StatefulWidget {
   final Kin? kin;
   final ValueChanged<PersonInfo> actions;
   final void Function(PersonInfo, PersonInfo) edit;
+  final void Function(PersonInfo, Offset) move;
   final VoidCallback onTap;
   @override
   State<_Relative> createState() => _RelativeState();
@@ -465,7 +502,12 @@ class _RelativeState extends State<_Relative> {
           onDragStarted: () => distance = 0,
           onDragUpdate: (d) => distance += d.delta.distance,
           onDragEnd: (d) {
-            if (mounted && !d.wasAccepted && distance < 12) widget.actions(p);
+            if (!mounted || d.wasAccepted) return;
+            if (distance < 12) {
+              widget.actions(p);
+            } else {
+              widget.move(p, d.offset);
+            }
           },
           dragAnchorStrategy: pointerDragAnchorStrategy,
           feedback: Transform.translate(offset: const Offset(-32, -70), child: FaceAvatar(p.cover, size: 64)),

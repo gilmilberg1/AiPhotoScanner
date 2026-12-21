@@ -173,6 +173,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
                 .edit('demo1', 'p2', Kin.parent)
                 .edit('demo3', 'p2', Kin.parent)
                 .edit('demo4', 'demo6', Kin.parent)
+                .edit('demo4', 'demo9', Kin.parent)
+                .edit('demo6', 'demo8', Kin.parent)
                 .encode(),
           'freed' => '${120 << 20}',
           'recent' => mockup ? 'ים\nעוגה\nנועה בקיץ\nטיול משפחתי' : 'ים\nעוגה\nנועה בים',
@@ -203,6 +205,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
                 (4, 'אמא', 86),
                 (7, 'דוגמה', 5),
                 (3, 'יעל', 15),
+                (8, 'מאור', 40),
+                (9, 'זיו', 30),
               ])
                 {
                   'id': 'demo$id',
@@ -427,6 +431,30 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (mockup) {
     await tester.tap(find.text('משפחה').hitTestable().first);
     await shot('09-family');
+    await tester.tap(find.byTooltip('ענף שיינא חיה').hitTestable().first);
+    await settle(8);
+    await shot('09-family-cousin');
+    {
+      // Hold a child and drag it sideways: the row keeps the new order.
+      final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
+      FamilyMap map() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
+      final kid = tester.getCenter(find.text('נועם ישי').hitTestable().first) - const Offset(0, 40);
+      final other = tester.getCenter(find.text('הלל יהונתן').hitTestable().first) - const Offset(0, 40);
+      expect(map().points['p2']!.dx, greaterThan(map().points['p1']!.dx));
+      final g = await tester.startGesture(kid);
+      await tester.pump(const Duration(milliseconds: 700));
+      for (int i = 1; i <= 10; i++) {
+        await g.moveTo(Offset.lerp(kid, other - const Offset(40, 0), i / 10)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await settle(8);
+      expect(map().points['p2']!.dx, lessThan(map().points['p1']!.dx));
+      expect(map().points['demo8']!.dx, lessThan(map().points['p2']!.dx));
+      await shot('09-family-dragged');
+    }
+    await tester.tap(find.byTooltip('ענף שיינא חיה').hitTestable().first);
+    await settle(8);
     await tester.tap(find.byKey(const ValueKey('nasi-wave')));
     await tester.pump();
     await shot('09-nasi-wave');

@@ -221,4 +221,31 @@ void main() {
     expect(again.me, 'p1');
     expect(again.ties, f.ties);
   });
+  test('children sit under their own parents, dragged order breaks ties', () {
+    var f = const Family().identify('me');
+    for (final s in ['z', 'bonz']) {
+      f = f.edit('mom', s, Kin.parent);
+    }
+    f = f.edit('mom', 'me', Kin.parent).edit('me', 'w', Kin.partner);
+    for (final k in ['k1', 'k2', 'k3']) {
+      f = f.edit('me', k, Kin.parent).edit('w', k, Kin.parent);
+    }
+    f = f.edit('bonz', 'b1', Kin.parent).edit('z', 'maor', Kin.parent);
+    final ids = ['me', 'w', 'mom', 'bonz', 'z', 'k1', 'k2', 'k3', 'b1', 'maor'];
+    FamilyMap scene([List<String> order = const []]) =>
+        FamilyMap(f, ids, 'me', {}, true, const Size(390, 700), order: order);
+    final m = scene();
+    double x(FamilyMap m, String id) => m.points[id]!.dx;
+    for (final kid in ['maor', 'b1']) {
+      final parent = kid == 'maor' ? 'z' : 'bonz';
+      final row = ['k1', 'k2', 'k3', 'b1', 'maor'];
+      final nearest = row.reduce((a, b) => (x(m, a) - x(m, parent)).abs() < (x(m, b) - x(m, parent)).abs() ? a : b);
+      expect(nearest, kid, reason: '$kid should be the child closest to $parent');
+    }
+    expect((x(m, 'me') - x(m, 'w')).abs(), lessThan(130));
+    final dragged = scene(['k3', 'k2', 'k1']);
+    expect(x(dragged, 'k3'), lessThan(x(dragged, 'k2')));
+    expect(x(dragged, 'k2'), lessThan(x(dragged, 'k1')));
+    expect(dragged.relatives, m.relatives);
+  });
 }
