@@ -534,10 +534,13 @@ class RiverSide extends CustomPainter {
     final xr = size.width - Obsidian.river, h = size.height;
     final s = seed.isEven ? 1.0 : -1.0;
     final y0 = afterHook ? hookDepth : 0.0;
+    // Continue the previous block at its endpoint with a vertical tangent.
+    final joinX = xr - 4;
+    final startX = seed == 0 ? xr : joinX;
     final p = Path()
-      ..moveTo(xr, y0)
-      ..cubicTo(xr, y0 + 24, xr - 14 * s, h * .49, xr - 12 * s, h * .64)
-      ..cubicTo(xr - 10 * s, h * .79, xr - 4, h * .9, xr - 4, h);
+      ..moveTo(startX, y0)
+      ..cubicTo(startX, y0 + 24, xr - 14 * s, h * .49, xr - 12 * s, h * .64)
+      ..cubicTo(xr - 10 * s, h * .79, joinX, h * .9, joinX, h);
     paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
   }
 
