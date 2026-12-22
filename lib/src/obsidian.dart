@@ -336,10 +336,10 @@ class _PebbleRim extends CustomPainter {
 
 /// Paints a piece of the flow line: thin lavender with a faint glow.
 /// [fadeFrom] and [fadeTo] fade its ends out along [fadeAxis].
-/// The flow line's color and width, sampled from gil's design: a thin,
-/// whitish lavender line with only a soft halo right at its edge.
-const flowColor = Color(0xFFC2BDDB);
-const flowWidth = 1.7;
+/// The flow line's color and width, from gil's design as it shows on his
+/// phone: a hairline of whitish lavender with no glow around it.
+const flowColor = Color(0xFFCBC6E6);
+const flowWidth = 1.1;
 
 void paintFlow(
   Canvas canvas,
@@ -358,29 +358,40 @@ void paintFlow(
     flowColor.withValues(alpha: fadeEnd ? 0 : alpha),
   ];
   const stops = [0.0, 0.35, 0.65, 1.0];
-  canvas.drawPath(
-    p,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = flowWidth + 1.6
-      ..shader = LinearGradient(
-        begin: begin,
-        end: end,
-        colors: [for (final c in colors) c.withValues(alpha: c.a * 0.07)],
-        stops: stops,
-      ).createShader(area)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
-  );
-  canvas.drawPath(
-    p,
-    Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = flowWidth
-      // Flat ends: where two pieces of the line meet, round ends would overlap
-      // and leave a brighter dot.
-      ..strokeCap = StrokeCap.butt
-      ..shader = LinearGradient(begin: begin, end: end, colors: colors, stops: stops).createShader(area),
-  );
+  final paint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = flowWidth
+    // Flat ends: where two pieces of the line meet, round ends would overlap
+    // and leave a brighter dot.
+    ..strokeCap = StrokeCap.butt
+    ..shader = LinearGradient(begin: begin, end: end, colors: colors, stops: stops).createShader(area);
+  if (!fadeStart && !fadeEnd) {
+    canvas.drawPath(p, paint);
+    return;
+  }
+  // Where the line fades it also tapers to a fine point, like a pen stroke:
+  // drawn as one filled outline whose width follows the fade.
+  paint.style = PaintingStyle.fill;
+  for (final m in p.computeMetrics()) {
+    final len = m.length;
+    const taper = 0.4;
+    final n = math.max(2, (len / 1.5).ceil());
+    final left = <Offset>[], right = <Offset>[];
+    for (var i = 0; i <= n; i++) {
+      final t = i / n;
+      final at = m.getTangentForOffset(len * t);
+      if (at == null) continue;
+      var f = 1.0;
+      if (fadeStart && t < taper) f = math.min(f, 0.25 + 0.75 * t / taper);
+      if (fadeEnd && t > 1 - taper) f = math.min(f, 0.25 + 0.75 * (1 - t) / taper);
+      final normal = Offset(-at.vector.dy, at.vector.dx) * (flowWidth * f / 2);
+      left.add(at.position + normal);
+      right.add(at.position - normal);
+    }
+    if (left.length < 2) continue;
+    final outline = Path()..addPolygon([...left, ...right.reversed], true);
+    canvas.drawPath(outline, paint);
+  }
 }
 
 /// A day's name on the flow line, in an album-note hand. Sizes are those of
