@@ -469,10 +469,23 @@ class _HeadingFlow extends CustomPainter {
     final w = size.width, h = size.height;
     final k = w / 360;
     final y = FlowDayHeading.nameMid;
-    final right = w - FlowDayHeading.nameRight + 9;
     final left = w - FlowDayHeading.nameRight - nameWidth - 8;
-    final xr = w - Obsidian.river;
     final area = Rect.fromLTRB(0, -20, w, h + 20);
+    // Right of the name the line hooks out and turns down the right side
+    // (traced from gil's design, distances from the screen's right edge).
+    final hook = through([
+      for (final (d, dy) in const [
+        (37.5, 0.0),
+        (30.6, 2.0),
+        (26.1, 6.4),
+        (23.3, 10.6),
+        (20.2, 16.8),
+        (18.1, 23.1),
+        (RiverSide.out, 27.0),
+      ])
+        Offset(w - d * k, y + dy * k),
+    ])..lineTo(w - RiverSide.out * k, h + RiverSide.hookDepth);
+    paintFlow(canvas, hook, area);
     if (first) {
       if (fromMemories) {
         // Down from between the memories, in to the name (traced from the design).
@@ -489,42 +502,26 @@ class _HeadingFlow extends CustomPainter {
           fadeStart: true,
         );
       }
-      // From the other side of the name, a hook out and down the right side.
-      paintFlow(
-        canvas,
-        Path()
-          ..moveTo(right, y + 2.5)
-          ..cubicTo(right + (xr - right) * 0.65, y + 6, xr, y + 18, xr, h + RiverSide.hookDepth),
-        area,
-      );
       return;
     }
-    // The line never breaks: it comes down the right side, leans in softly to
-    // touch the day's name, and carries on down to the day's photos.
-    paintFlow(
-      canvas,
-      through([
-        Offset(xr - 4, -0.6),
-        Offset(xr - 6, y - 16),
-        Offset(right + 7, y + 1),
-        Offset(xr - 5, y + 17),
-        Offset(xr, h + RiverSide.hookDepth),
-      ]),
-      area,
-    );
-    // The tail: from the name, rising a little, then sweeping down to the left and fading.
-    final tail = through([
+    // Left of the name: a line comes in level from the left, fading in, and
+    // slopes down to meet the name (traced from the design's second day).
+    final nameLeft = w - FlowDayHeading.nameRight - nameWidth;
+    final room = math.min(1.0, (nameLeft - 8) / (112 * k));
+    final lead = through([
       for (final (dx, dy) in const [
-        (0.0, 3.5),
-        (-31.0, -2.5),
-        (-63.0, -12.0),
-        (-94.0, -16.0),
-        (-115.0, -12.5),
-        (-136.0, 1.5),
+        (-112.0, -16.5),
+        (-98.0, -16.0),
+        (-85.0, -14.0),
+        (-71.0, -11.0),
+        (-57.0, -7.0),
+        (-43.0, -3.0),
+        (-28.0, 0.0),
+        (-13.0, 2.0),
       ])
-        Offset(left + dx * k, y + dy),
+        Offset(nameLeft + dx * k * room, y + dy),
     ]);
-    paintFlow(canvas, tail, tail.getBounds(), fadeEnd: true, begin: Alignment.centerRight, end: Alignment.centerLeft);
+    paintFlow(canvas, lead, lead.getBounds(), fadeStart: true, begin: Alignment.centerLeft, end: Alignment.centerRight);
   }
 
   @override
@@ -532,60 +529,55 @@ class _HeadingFlow extends CustomPainter {
       old.nameWidth != nameWidth || old.first != first || old.fromMemories != fromMemories;
 }
 
-/// The flow line down the right side of a group of photos. Where the line
-/// ended at a day's name above, it comes in softly ([fadeIn]).
+/// The flow line down the right side of a group of photos, as in gil's
+/// design: it runs close to the edge, then swings in once in a deep, soft
+/// wave and back out by the group's end, where the next group's wave starts.
+/// [bendFrom] (dp on a phone 360 wide) keeps the wave below a photo that
+/// reaches near the edge.
 class RiverSide extends CustomPainter {
-  RiverSide({required this.last, this.fadeIn = false, this.afterHook = false, this.seed = 0, this.count = 1});
+  RiverSide({required this.last, this.afterHook = false, this.bendFrom = 0});
 
-  /// [last]: the day ends here, so the line fades out. [seed] is the block's
-  /// place in its day and [count] the day's number of blocks: the whole day
-  /// is one soft bow down the right side, and each block draws its part of it,
-  /// so the parts meet exactly.
-  final bool last, fadeIn, afterHook;
-  final int seed, count;
+  /// [last]: the day ends here, so the line fades out.
+  final bool last, afterHook;
+  final double bendFrom;
 
   /// How far the day's hook reaches down into its first group.
   static const hookDepth = 22.0;
 
-  /// How far the bow leans in from the right side at the middle of the day.
-  static const bow = 6.0;
+  /// The line's distance from the right edge, and how much deeper the wave
+  /// swings in (dp on a phone 360 wide, measured from the design).
+  static const out = 17.4, swing = 13.2;
 
-  /// Distance from the right side at [t] (0 at the day's name, 1 at its end).
-  /// Flat at both ends, so the bow leaves the name and meets the next one
-  /// without a corner.
-  static double inset(double t) {
-    final s = math.sin(math.pi * t);
-    return bow * s * s + 4 * t * t * (3 - 2 * t);
+  /// The wave at [u] (0 to 1 through its stretch) peaking at [peak]: smooth
+  /// and level at both ends and at the peak, so groups meet without a corner.
+  static double wave(double u, double peak) {
+    if (u <= 0 || u >= 1) return 0;
+    final f = u < peak ? 0.5 * u / peak : 0.5 + 0.5 * (u - peak) / (1 - peak);
+    final s = math.sin(math.pi * f);
+    return s * s;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final xr = size.width - Obsidian.river, h = size.height;
-    final n = math.max(count, seed + 1);
+    final w = size.width, h = size.height, k = w / 360;
     final y0 = afterHook ? hookDepth : 0.0;
-    final pts = [
-      for (var i = 0; i <= 6; i++) Offset(xr - inset((seed + i / 6) / n), i == 0 ? y0 : y0 + (h - y0) * i / 6),
-    ];
-    // Smooth through the points, with the ends' directions taken from the bow
-    // itself so the next block carries on without a kink.
-    final p = Path()..moveTo(pts[0].dx, pts[0].dy);
-    Offset tangent(int i) {
-      final t = (seed + i / 6) / n, dt = 0.001;
-      final dx = -(inset(t + dt) - inset(t - dt)) / (2 * dt) / n;
-      final dy = h - y0;
-      return Offset(dx, dy) / 6;
+    // In the design the wave starts a little below the day's hook.
+    final a = math.max(bendFrom * k, afterHook ? 28 * k : 0.0);
+    final span = h - a;
+    final p = Path()..moveTo(w - out * k, y0);
+    for (var y = y0 + 2; ; y += 2) {
+      final yy = math.min(y, h);
+      final d = out + swing * (span > 0 ? wave((yy - a) / span, 0.5) : 0);
+      p.lineTo(w - d * k, yy);
+      if (yy >= h) break;
     }
-
-    for (var i = 0; i < 6; i++) {
-      final c1 = pts[i] + tangent(i) / 3, c2 = pts[i + 1] - tangent(i + 1) / 3;
-      p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, pts[i + 1].dx, pts[i + 1].dy);
-    }
-    paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
+    // At the day's end the line thins out over the last stretch, as in the
+    // design, rather than fading through the whole group.
+    paintFlow(canvas, p, Rect.fromLTWH(0, 0, w, last ? h * 1.25 : h), fadeEnd: last);
   }
 
   @override
-  bool shouldRepaint(RiverSide old) =>
-      old.last != last || old.seed != seed || old.count != count || old.fadeIn != fadeIn || old.afterHook != afterHook;
+  bool shouldRepaint(RiverSide old) => old.last != last || old.afterHook != afterHook || old.bendFrom != bendFrom;
 }
 
 // ---------------------------------------------------------------- icons

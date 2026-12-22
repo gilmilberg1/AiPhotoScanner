@@ -24,9 +24,13 @@ class _Spot {
 }
 
 class _Template {
-  const _Template(this.height, this.spots);
+  const _Template(this.height, this.spots, {this.bendFrom = 0});
   final double height;
   final List<_Spot> spots;
+
+  /// Where the flow line may start to swing in, below any photo that
+  /// reaches near the right edge.
+  final double bendFrom;
 }
 
 // Measured from gil's design: a big photo with two small ones over its
@@ -41,7 +45,7 @@ const _four = _Template(182, [
   _Spot(252.6, 19.5, 83.7, 60.7, 0, captionRight: 310.5, captionTop: 87.2),
   _Spot(183.5, 45.3, 75.4, 94.9, 0, captionRight: 226.1, captionTop: 14.6),
   _Spot(90.7, 113, 83, 56, 0, captionRight: 80.2, captionTop: 111.6),
-]);
+], bendFrom: 86);
 const _two = _Template(138, [
   _Spot(23.7, 2.8, 180, 120, -0.01),
   _Spot(218, 26, 100, 72, 0.045, captionRight: 318, captionTop: 104),
@@ -133,14 +137,10 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           to: to,
           template: template,
           names: names,
-          // One line runs down the whole gallery: it leaves each day's name in
-          // a hook, bows gently down the right side and turns in to the next
-          // day's name. It fades out only at the very end.
-          last: to == ids.length && g == groups.length - 1,
-          fadeIn: false,
+          // As in gil's design: each day's line leaves its name in a hook,
+          // swings in once beside every group, and fades out at the day's end.
+          last: g == groups.length - 1,
           afterHook: g == 0,
-          seed: g,
-          count: groups.length,
         ),
       );
     }
@@ -176,17 +176,13 @@ class _Block extends StatelessWidget {
     required this.template,
     required this.names,
     required this.last,
-    required this.fadeIn,
     required this.afterHook,
-    required this.seed,
-    required this.count,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
-  final bool last, fadeIn, afterHook;
-  final int seed, count;
+  final bool last, afterHook;
 
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
@@ -194,7 +190,7 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) {
     return BakedPaint(
       margin: 12,
-      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed, count: count),
+      painter: RiverSide(last: last, afterHook: afterHook, bendFrom: template.bendFrom),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth;
