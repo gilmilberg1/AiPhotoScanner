@@ -127,6 +127,16 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
       continue;
     }
     final groups = _groups(end - start);
+    // The day's line is one curve over all its groups: each group gets where
+    // it starts, the day's length, and where photos come near the edge.
+    final tops = <double>[];
+    final narrow = <double>[];
+    var total = 0.0;
+    for (final (_, t) in groups) {
+      tops.add(total);
+      if (t.bendFrom > 0) narrow.addAll([total + 15, total + t.bendFrom]);
+      total += t.height;
+    }
     for (var g = 0; g < groups.length; g++) {
       final (offset, template) = groups[g];
       rows.add(
@@ -142,6 +152,9 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           // in and fades. It fades out at the very end of the gallery.
           last: to == ids.length && g == groups.length - 1,
           afterHook: g == 0,
+          before: tops[g],
+          total: total,
+          narrow: narrow,
         ),
       );
     }
@@ -178,12 +191,17 @@ class _Block extends StatelessWidget {
     required this.names,
     required this.last,
     required this.afterHook,
+    required this.before,
+    required this.total,
+    required this.narrow,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
   final bool last, afterHook;
+  final double before, total;
+  final List<double> narrow;
 
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
@@ -191,7 +209,7 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) {
     return BakedPaint(
       margin: 12,
-      painter: RiverSide(last: last, afterHook: afterHook, bendFrom: template.bendFrom),
+      painter: RiverSide(last: last, afterHook: afterHook, before: before, total: total, narrow: narrow),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth;

@@ -5,6 +5,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'baked.dart';
@@ -336,11 +337,18 @@ class _PebbleRim extends CustomPainter {
 
 /// Paints a piece of the flow line: thin lavender with a faint glow.
 /// [fadeFrom] and [fadeTo] fade its ends out along [fadeAxis].
-/// The flow line's color and width, from gil's design as it shows on his
-/// phone: a hairline of whitish lavender with no glow around it.
-const flowColor = Color(0xFFCBC6E6);
+/// The flow line, from gil's design as it shows on his phone: a hairline
+/// that leaves each day's name very light, with a soft white shine, and
+/// grows darker lavender, without the shine, toward the day's end.
+const flowLight = Color(0xFFD4CFEC), flowDark = Color(0xFF8A80B0);
 const flowWidth = 1.1;
 
+/// The line's color at [tone] (0 at the day's name, 1 at its end).
+Color flowColor(double tone) => Color.lerp(flowLight, flowDark, tone.clamp(0.0, 1.0))!;
+
+/// Draws [p] from [tone0] (at [begin] of [area]) to [tone1] (at [end]).
+/// [fadeStart] and [fadeEnd] let the line come out of, or go into, the dark,
+/// tapering to a fine point there like a pen stroke.
 void paintFlow(
   Canvas canvas,
   Path p,
@@ -350,14 +358,32 @@ void paintFlow(
   bool fadeEnd = false,
   Alignment begin = Alignment.topCenter,
   Alignment end = Alignment.bottomCenter,
+  double tone0 = 0,
+  double tone1 = 0,
 }) {
-  final colors = [
-    flowColor.withValues(alpha: fadeStart ? 0 : alpha),
-    flowColor.withValues(alpha: alpha),
-    flowColor.withValues(alpha: alpha),
-    flowColor.withValues(alpha: fadeEnd ? 0 : alpha),
-  ];
   const stops = [0.0, 0.35, 0.65, 1.0];
+  double toneAt(double t) => tone0 + (tone1 - tone0) * t;
+  final fades = [fadeStart ? 0.0 : 1.0, 1.0, 1.0, fadeEnd ? 0.0 : 1.0];
+  final colors = [for (var i = 0; i < 4; i++) flowColor(toneAt(stops[i])).withValues(alpha: alpha * fades[i])];
+  // The white shine near the name, fading out as the line darkens.
+  double shine(double t) => math.pow(1 - toneAt(t).clamp(0.0, 1.0), 2) * 0.32;
+  if (shine(0) > 0.01 || shine(1) > 0.01) {
+    canvas.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = flowWidth * 2.6
+        ..shader = LinearGradient(
+          begin: begin,
+          end: end,
+          colors: [
+            for (var i = 0; i < 4; i++) const Color(0xFFFFFFFF).withValues(alpha: shine(stops[i]) * alpha * fades[i]),
+          ],
+          stops: stops,
+        ).createShader(area)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
+    );
+  }
   final paint = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = flowWidth
@@ -369,8 +395,8 @@ void paintFlow(
     canvas.drawPath(p, paint);
     return;
   }
-  // Where the line fades it also tapers to a fine point, like a pen stroke:
-  // drawn as one filled outline whose width follows the fade.
+  // Where the line fades it also tapers: one filled outline whose width
+  // follows the fade.
   paint.style = PaintingStyle.fill;
   for (final m in p.computeMetrics()) {
     final len = m.length;
@@ -389,8 +415,7 @@ void paintFlow(
       right.add(at.position - normal);
     }
     if (left.length < 2) continue;
-    final outline = Path()..addPolygon([...left, ...right.reversed], true);
-    canvas.drawPath(outline, paint);
+    canvas.drawPath(Path()..addPolygon([...left, ...right.reversed], true), paint);
   }
 }
 
@@ -523,7 +548,7 @@ class _HeadingFlow extends CustomPainter {
       for (final (d, yy) in const [(RiverSide.out, -1.0), (17.6, 7.0), (19.4, 14.0), (22.6, 19.5), (26.0, 22.5)])
         Offset(w - d * k, yy),
     ]);
-    paintFlow(canvas, incoming, Rect.fromLTRB(0, -1, w, 22.5), fadeEnd: true);
+    paintFlow(canvas, incoming, Rect.fromLTRB(0, -1, w, 22.5), fadeEnd: true, tone0: 1, tone1: 1);
     // Left of the name: a line rises out of the dark on the left, crests,
     // and slopes down to meet the name (traced from the design's second day).
     final nameLeft = w - FlowDayHeading.nameRight - nameWidth;
@@ -546,10 +571,11 @@ class _HeadingFlow extends CustomPainter {
       canvas,
       lead,
       lead.getBounds(),
-      alpha: 0.85,
       fadeStart: true,
       begin: Alignment.centerLeft,
       end: Alignment.centerRight,
+      tone0: 0.75,
+      tone1: 0.3,
     );
   }
 
@@ -558,60 +584,139 @@ class _HeadingFlow extends CustomPainter {
       old.nameWidth != nameWidth || old.first != first || old.fromMemories != fromMemories;
 }
 
-/// The flow line down the right side of a group of photos, as in gil's
-/// design: it runs close to the edge, then swings in once in a deep, soft
-/// wave and back out by the group's end, where the next group's wave starts.
-/// [bendFrom] (dp on a phone 360 wide) keeps the wave below a photo that
-/// reaches near the edge.
+/// The flow line down the right side of a day's photos, as in gil's design:
+/// one calm curve for the whole day, close to the edge, then swinging in
+/// once and back out toward the next day's name (on a long day, twice, wide
+/// and gentle). Each group draws its own stretch of the day's curve, so the
+/// stretches meet exactly.
+///
+/// [before] and [total] are the group's start and the day's length, and
+/// [narrow] holds stretches of the day (start, end pairs) where a photo
+/// reaches near the edge, so the curve keeps out of the way there. All in dp
+/// on a phone 360 wide.
 class RiverSide extends CustomPainter {
-  RiverSide({required this.last, this.afterHook = false, this.bendFrom = 0});
+  RiverSide({required this.last, this.afterHook = false, this.before = 0, double? total, this.narrow = const []})
+    : total = total ?? 0;
 
-  /// [last]: the day ends here, so the line fades out.
+  /// [last]: the gallery ends here, so the line fades out.
   final bool last, afterHook;
-  final double bendFrom;
+  final double before, total;
+  final List<double> narrow;
 
   /// How far the day's hook reaches down into its first group.
   static const hookDepth = 22.0;
 
-  /// The line's distance from the right edge, and how much deeper the wave
+  /// The line's distance from the right edge, and how much deeper the curve
   /// swings in (dp on a phone 360 wide, measured from the design).
   static const out = 17.4, swing = 13.2;
 
-  /// The wave at [u] (0 to 1 through its stretch) peaking at [peak]: smooth
-  /// and level at both ends and at the peak, so groups meet without a corner.
-  static double wave(double u, double peak) {
-    if (u <= 0 || u >= 1) return 0;
-    final f = u < peak ? 0.5 * u / peak : 0.5 + 0.5 * (u - peak) / (1 - peak);
-    final s = math.sin(math.pi * f);
-    return s * s;
+  /// Where in the first group the curve starts to swing (as in the design).
+  static const start = 28.0;
+
+  /// How deep the curve swings (0 to 1) at [y] dp into a day [total] long.
+  /// The curve eases between its turning points: close to the edge where
+  /// the day starts and ends, deepest at each bend. A bend never sits beside
+  /// a photo that reaches near the edge ([narrow]); there the curve turns
+  /// back out instead.
+  static double depth(double y, double total, List<double> narrow) {
+    final knots = _knots(total, narrow);
+    if (knots.isEmpty || y <= knots.first.$1 || y >= knots.last.$1) return 0;
+    for (var i = 0; i + 1 < knots.length; i++) {
+      final (y0, v0) = knots[i];
+      final (y1, v1) = knots[i + 1];
+      if (y <= y1) {
+        final t = (y - y0) / (y1 - y0);
+        return v0 + (v1 - v0) * (1 - math.cos(math.pi * t)) / 2;
+      }
+    }
+    return 0;
+  }
+
+  static final _cache = <String, List<(double, double)>>{};
+
+  static List<(double, double)> _knots(double total, List<double> narrow) {
+    final key = '$total ${narrow.join(' ')}';
+    return _cache[key] ??= () {
+      final span = total - start;
+      if (span < 60) return <(double, double)>[];
+      // Keep a bend this far from any photo near the edge.
+      const clear = 55.0;
+      bool blocked(double y) {
+        for (var i = 0; i + 1 < narrow.length; i += 2) {
+          if (y > narrow[i] - clear && y < narrow[i + 1] + clear) return true;
+        }
+        return false;
+      }
+
+      double place(double ideal, double lo, double hi) {
+        for (var d = 0.0; d < hi - lo; d += 4) {
+          for (final y in [ideal + d, ideal - d]) {
+            if (y > lo && y < hi && !blocked(y)) return y;
+          }
+        }
+        return double.nan;
+      }
+
+      final bends = span > 560 ? 2 : 1;
+      final lo = start + 40, hi = total - 30;
+      final troughs = <double>[
+        for (var i = 0; i < bends; i++) place(start + span * (2 * i + 1) / (2 * bends), lo, hi),
+      ].where((y) => !y.isNaN).toList()..sort();
+      final out = <(double, double)>[(start, 0)];
+      for (var i = 0; i < troughs.length; i++) {
+        if (i > 0) {
+          // Between two bends the curve comes back out: beside a photo near
+          // the edge if there is one between them, else halfway.
+          var mid = (troughs[i - 1] + troughs[i]) / 2;
+          for (var j = 0; j + 1 < narrow.length; j += 2) {
+            final c = (narrow[j] + narrow[j + 1]) / 2;
+            if (c > troughs[i - 1] && c < troughs[i]) mid = c;
+          }
+          out.add((mid, 0));
+        }
+        out.add((troughs[i], 1));
+      }
+      out.add((total, 0));
+      return out;
+    }();
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height, k = w / 360;
     final y0 = afterHook ? hookDepth : 0.0;
-    // In the design the wave starts a little below the day's hook.
-    final a = math.max(bendFrom * k, afterHook ? 28 * k : 0.0);
-    final span = h - a;
+    final day = total > 0 ? total : h / k;
     // A pixel's overlap with the pieces above and below, so the soft edges
     // leave no seam where they meet.
-    final p = Path()..moveTo(w - out * k, y0 - 1);
+    final p = Path()..moveTo(w - (out + swing * depth(before + y0 / k, day, narrow)) * k, y0 - 1);
     for (var y = y0 + 2; ; y += 2) {
       final yy = math.min(y, h);
-      final d = out + swing * (span > 0 ? wave((yy - a) / span, 0.5) : 0);
+      final d = out + swing * depth(before + yy / k, day, narrow);
       p.lineTo(w - d * k, yy);
       if (yy >= h) break;
     }
     if (!last) {
-      p.lineTo(w - out * k, h + 1);
+      p.lineTo(w - (out + swing * depth(before + h / k, day, narrow)) * k, h + 1);
     }
-    // At the day's end the line thins out over the last stretch, as in the
-    // design, rather than fading through the whole group.
-    paintFlow(canvas, p, Rect.fromLTWH(0, 0, w, last ? h * 1.25 : h), fadeEnd: last);
+    // Light at the day's name, darker toward its end. At the gallery's end
+    // the line thins out over the last stretch.
+    paintFlow(
+      canvas,
+      p,
+      Rect.fromLTWH(0, 0, w, last ? h * 1.25 : h),
+      fadeEnd: last,
+      tone0: before / day,
+      tone1: (before + (last ? h * 1.25 : h) / k) / day,
+    );
   }
 
   @override
-  bool shouldRepaint(RiverSide old) => old.last != last || old.afterHook != afterHook || old.bendFrom != bendFrom;
+  bool shouldRepaint(RiverSide old) =>
+      old.last != last ||
+      old.afterHook != afterHook ||
+      old.before != before ||
+      old.total != total ||
+      !listEquals(old.narrow, narrow);
 }
 
 // ---------------------------------------------------------------- icons
