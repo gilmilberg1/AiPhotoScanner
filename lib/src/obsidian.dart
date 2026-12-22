@@ -336,46 +336,50 @@ class _PebbleRim extends CustomPainter {
 
 /// Paints a piece of the flow line: thin lavender with a faint glow.
 /// [fadeFrom] and [fadeTo] fade its ends out along [fadeAxis].
+/// The flow line's color and width, sampled from gil's design: a thin,
+/// whitish lavender line with only a soft halo right at its edge.
+const flowColor = Color(0xFFC2BDDB);
+const flowWidth = 1.7;
+
 void paintFlow(
   Canvas canvas,
   Path p,
   Rect area, {
-  double alpha = 0.82,
+  double alpha = 1,
   bool fadeStart = false,
   bool fadeEnd = false,
   Alignment begin = Alignment.topCenter,
   Alignment end = Alignment.bottomCenter,
 }) {
   final colors = [
-    Obsidian.lavender.withValues(alpha: fadeStart ? 0 : alpha),
-    Obsidian.lavender.withValues(alpha: alpha),
-    Obsidian.lavender.withValues(alpha: alpha),
-    Obsidian.lavender.withValues(alpha: fadeEnd ? 0 : alpha),
+    flowColor.withValues(alpha: fadeStart ? 0 : alpha),
+    flowColor.withValues(alpha: alpha),
+    flowColor.withValues(alpha: alpha),
+    flowColor.withValues(alpha: fadeEnd ? 0 : alpha),
   ];
   const stops = [0.0, 0.35, 0.65, 1.0];
-  final shader = LinearGradient(begin: begin, end: end, colors: colors, stops: stops).createShader(area);
   canvas.drawPath(
     p,
     Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 7
+      ..strokeWidth = flowWidth + 1.6
       ..shader = LinearGradient(
         begin: begin,
         end: end,
-        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.26)],
+        colors: [for (final c in colors) c.withValues(alpha: c.a * 0.07)],
         stops: stops,
       ).createShader(area)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2),
   );
   canvas.drawPath(
     p,
     Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = Obsidian.line
+      ..strokeWidth = flowWidth
       // Flat ends: where two pieces of the line meet, round ends would overlap
       // and leave a brighter dot.
       ..strokeCap = StrokeCap.butt
-      ..shader = shader,
+      ..shader = LinearGradient(begin: begin, end: end, colors: colors, stops: stops).createShader(area),
   );
 }
 
@@ -473,18 +477,12 @@ class _HeadingFlow extends CustomPainter {
     final area = Rect.fromLTRB(0, -20, w, h + 20);
     // Right of the name the line hooks out and turns down the right side
     // (traced from gil's design, distances from the screen's right edge).
-    final hook = through([
-      for (final (d, dy) in const [
-        (37.5, 0.0),
-        (30.6, 2.0),
-        (26.1, 6.4),
-        (23.3, 10.6),
-        (20.2, 16.8),
-        (18.1, 23.1),
-        (RiverSide.out, 27.0),
-      ])
-        Offset(w - d * k, y + dy * k),
-    ])..lineTo(w - RiverSide.out * k, h + RiverSide.hookDepth);
+    final d0 = 37.5 * k, dOut = RiverSide.out * k, s0 = y + 2.5 * k, s1 = y + 34 * k;
+    const c = 0.5523;
+    final hook = Path()
+      ..moveTo(w - d0, s0)
+      ..cubicTo(w - d0 + (d0 - dOut) * c, s0, w - dOut, s1 - (s1 - s0) * c, w - dOut, s1)
+      ..lineTo(w - dOut, h + RiverSide.hookDepth + 1);
     paintFlow(canvas, hook, area);
     if (first) {
       if (fromMemories) {
@@ -498,30 +496,50 @@ class _HeadingFlow extends CustomPainter {
             Offset(math.max(230.2 * k, left - 40), 31.3),
             Offset(left, y - 0.7),
           ]),
-          Rect.fromLTRB(0, -4, w, y),
+          Rect.fromLTRB(161.9 * k, -4, left, y),
+          alpha: 0.85,
           fadeStart: true,
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
         );
       }
       return;
     }
-    // Left of the name: a line comes in level from the left, fading in, and
-    // slopes down to meet the name (traced from the design's second day).
+    // The day above's line comes down the right side and, as in the design,
+    // turns in toward this name and fades before reaching it, so it never
+    // crosses the hook that leaves the name.
+    final incoming = through([
+      for (final (d, yy) in const [(RiverSide.out, -1.0), (17.6, 7.0), (19.4, 14.0), (22.6, 19.5), (26.0, 22.5)])
+        Offset(w - d * k, yy),
+    ]);
+    paintFlow(canvas, incoming, Rect.fromLTRB(0, -1, w, 22.5), fadeEnd: true);
+    // Left of the name: a line rises out of the dark on the left, crests,
+    // and slopes down to meet the name (traced from the design's second day).
     final nameLeft = w - FlowDayHeading.nameRight - nameWidth;
-    final room = math.min(1.0, (nameLeft - 8) / (112 * k));
+    final room = math.min(1.0, (nameLeft - 8) / (143 * k));
     final lead = through([
       for (final (dx, dy) in const [
-        (-112.0, -16.5),
-        (-98.0, -16.0),
-        (-85.0, -14.0),
-        (-71.0, -11.0),
-        (-57.0, -7.0),
-        (-43.0, -3.0),
-        (-28.0, 0.0),
-        (-13.0, 2.0),
+        (-143.0, 0.5),
+        (-137.0, -4.0),
+        (-125.0, -10.5),
+        (-113.0, -14.0),
+        (-99.0, -15.5),
+        (-83.0, -14.0),
+        (-59.0, -8.5),
+        (-35.0, -1.5),
+        (-11.0, 2.0),
       ])
         Offset(nameLeft + dx * k * room, y + dy),
     ]);
-    paintFlow(canvas, lead, lead.getBounds(), fadeStart: true, begin: Alignment.centerLeft, end: Alignment.centerRight);
+    paintFlow(
+      canvas,
+      lead,
+      lead.getBounds(),
+      alpha: 0.85,
+      fadeStart: true,
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+    );
   }
 
   @override
@@ -564,12 +582,17 @@ class RiverSide extends CustomPainter {
     // In the design the wave starts a little below the day's hook.
     final a = math.max(bendFrom * k, afterHook ? 28 * k : 0.0);
     final span = h - a;
-    final p = Path()..moveTo(w - out * k, y0);
+    // A pixel's overlap with the pieces above and below, so the soft edges
+    // leave no seam where they meet.
+    final p = Path()..moveTo(w - out * k, y0 - 1);
     for (var y = y0 + 2; ; y += 2) {
       final yy = math.min(y, h);
       final d = out + swing * (span > 0 ? wave((yy - a) / span, 0.5) : 0);
       p.lineTo(w - d * k, yy);
       if (yy >= h) break;
+    }
+    if (!last) {
+      p.lineTo(w - out * k, h + 1);
     }
     // At the day's end the line thins out over the last stretch, as in the
     // design, rather than fading through the whole group.

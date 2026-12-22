@@ -137,9 +137,10 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           to: to,
           template: template,
           names: names,
-          // As in gil's design: each day's line leaves its name in a hook,
-          // swings in once beside every group, and fades out at the day's end.
-          last: g == groups.length - 1,
+          // As in gil's design: each day's line leaves its name in a hook and
+          // swings in once beside every group; at the next day's name it turns
+          // in and fades. It fades out at the very end of the gallery.
+          last: to == ids.length && g == groups.length - 1,
           afterHook: g == 0,
         ),
       );
