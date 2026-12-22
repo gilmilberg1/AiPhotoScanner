@@ -41,7 +41,7 @@ class PhotoSearchApp extends StatelessWidget {
     // Made once: a new theme on every change would make the whole app fade
     // between two identical themes, rebuilding every screen on each frame.
     return MaterialApp(
-      title: 'חיפוש תמונות',
+      title: 'Kinsight',
       debugShowCheckedModeBanner: false,
       locale: const Locale('he'),
       supportedLocales: const [Locale('he'), Locale('en')],

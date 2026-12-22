@@ -15,7 +15,7 @@ class AboutPage extends StatelessWidget {
         builder: (context, v) => ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text('חיפוש תמונות', style: t.headlineSmall),
+            Text('Kinsight', style: t.headlineSmall),
             Text('גרסה ${v.data ?? ''}', style: t.bodyMedium),
             const SizedBox(height: 16),
             const Text(
@@ -44,7 +44,7 @@ class AboutPage extends StatelessWidget {
               icon: const Icon(Icons.description_outlined),
               label: const Text('רישיונות קוד פתוח'),
               onPressed: () =>
-                  showLicensePage(context: context, applicationName: 'חיפוש תמונות', applicationVersion: v.data),
+                  showLicensePage(context: context, applicationName: 'Kinsight', applicationVersion: v.data),
             ),
           ],
         ),
