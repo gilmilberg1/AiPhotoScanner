@@ -24,7 +24,7 @@ class Obsidian {
   static const rim = Color(0x59C5B4E3);
 
   /// The flow line's width.
-  static const line = 1.3;
+  static const line = 1.9;
 
   /// Distance of the flow line from the right edge of the screen.
   static const river = 16.0;
@@ -340,7 +340,7 @@ void paintFlow(
   Canvas canvas,
   Path p,
   Rect area, {
-  double alpha = 0.65,
+  double alpha = 0.82,
   bool fadeStart = false,
   bool fadeEnd = false,
   Alignment begin = Alignment.topCenter,
@@ -358,21 +358,23 @@ void paintFlow(
     p,
     Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
+      ..strokeWidth = 7
       ..shader = LinearGradient(
         begin: begin,
         end: end,
-        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.16)],
+        colors: [for (final c in colors) Obsidian.glow.withValues(alpha: c.a * 0.26)],
         stops: stops,
       ).createShader(area)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
   );
   canvas.drawPath(
     p,
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = Obsidian.line
-      ..strokeCap = StrokeCap.round
+      // Flat ends: where two pieces of the line meet, round ends would overlap
+      // and leave a brighter dot.
+      ..strokeCap = StrokeCap.butt
       ..shader = shader,
   );
 }
@@ -497,8 +499,19 @@ class _HeadingFlow extends CustomPainter {
       );
       return;
     }
-    // In from the right side to the name.
-    paintFlow(canvas, through([Offset(xr - 4, -6), Offset(xr - 5, 14), Offset(right + 2, y)]), area);
+    // The line never breaks: it comes down the right side, leans in softly to
+    // touch the day's name, and carries on down to the day's photos.
+    paintFlow(
+      canvas,
+      through([
+        Offset(xr - 4, -0.6),
+        Offset(xr - 6, y - 16),
+        Offset(right + 7, y + 1),
+        Offset(xr - 5, y + 17),
+        Offset(xr, h + RiverSide.hookDepth),
+      ]),
+      area,
+    );
     // The tail: from the name, rising a little, then sweeping down to the left and fading.
     final tail = through([
       for (final (dx, dy) in const [
@@ -522,31 +535,57 @@ class _HeadingFlow extends CustomPainter {
 /// The flow line down the right side of a group of photos. Where the line
 /// ended at a day's name above, it comes in softly ([fadeIn]).
 class RiverSide extends CustomPainter {
-  RiverSide({required this.last, this.fadeIn = false, this.afterHook = false, this.seed = 0});
-  final bool last, fadeIn, afterHook;
-  final int seed;
+  RiverSide({required this.last, this.fadeIn = false, this.afterHook = false, this.seed = 0, this.count = 1});
 
-  /// How far the first day's hook reaches down into its first group.
+  /// [last]: the day ends here, so the line fades out. [seed] is the block's
+  /// place in its day and [count] the day's number of blocks: the whole day
+  /// is one soft bow down the right side, and each block draws its part of it,
+  /// so the parts meet exactly.
+  final bool last, fadeIn, afterHook;
+  final int seed, count;
+
+  /// How far the day's hook reaches down into its first group.
   static const hookDepth = 22.0;
+
+  /// How far the bow leans in from the right side at the middle of the day.
+  static const bow = 6.0;
+
+  /// Distance from the right side at [t] (0 at the day's name, 1 at its end).
+  /// Flat at both ends, so the bow leaves the name and meets the next one
+  /// without a corner.
+  static double inset(double t) {
+    final s = math.sin(math.pi * t);
+    return bow * s * s + 4 * t * t * (3 - 2 * t);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final xr = size.width - Obsidian.river, h = size.height;
-    final s = seed.isEven ? 1.0 : -1.0;
+    final n = math.max(count, seed + 1);
     final y0 = afterHook ? hookDepth : 0.0;
-    // Continue the previous block at its endpoint with a vertical tangent.
-    final joinX = xr - 4;
-    final startX = seed == 0 ? xr : joinX;
-    final p = Path()
-      ..moveTo(startX, y0)
-      ..cubicTo(startX, y0 + 24, xr - 14 * s, h * .49, xr - 12 * s, h * .64)
-      ..cubicTo(xr - 10 * s, h * .79, joinX, h * .9, joinX, h);
+    final pts = [
+      for (var i = 0; i <= 6; i++) Offset(xr - inset((seed + i / 6) / n), i == 0 ? y0 : y0 + (h - y0) * i / 6),
+    ];
+    // Smooth through the points, with the ends' directions taken from the bow
+    // itself so the next block carries on without a kink.
+    final p = Path()..moveTo(pts[0].dx, pts[0].dy);
+    Offset tangent(int i) {
+      final t = (seed + i / 6) / n, dt = 0.001;
+      final dx = -(inset(t + dt) - inset(t - dt)) / (2 * dt) / n;
+      final dy = h - y0;
+      return Offset(dx, dy) / 6;
+    }
+
+    for (var i = 0; i < 6; i++) {
+      final c1 = pts[i] + tangent(i) / 3, c2 = pts[i + 1] - tangent(i + 1) / 3;
+      p.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, pts[i + 1].dx, pts[i + 1].dy);
+    }
     paintFlow(canvas, p, Offset.zero & size, fadeStart: fadeIn, fadeEnd: last);
   }
 
   @override
   bool shouldRepaint(RiverSide old) =>
-      old.last != last || old.seed != seed || old.fadeIn != fadeIn || old.afterHook != afterHook;
+      old.last != last || old.seed != seed || old.count != count || old.fadeIn != fadeIn || old.afterHook != afterHook;
 }
 
 // ---------------------------------------------------------------- icons

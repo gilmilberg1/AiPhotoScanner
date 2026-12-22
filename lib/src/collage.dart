@@ -133,10 +133,14 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           to: to,
           template: template,
           names: names,
+          // One line runs down the whole gallery: it leaves each day's name in
+          // a hook, bows gently down the right side and turns in to the next
+          // day's name. It fades out only at the very end.
           last: to == ids.length && g == groups.length - 1,
-          fadeIn: from != 0 && g == 0,
-          afterHook: from == 0 && g == 0,
+          fadeIn: false,
+          afterHook: g == 0,
           seed: g,
+          count: groups.length,
         ),
       );
     }
@@ -175,13 +179,14 @@ class _Block extends StatelessWidget {
     required this.fadeIn,
     required this.afterHook,
     required this.seed,
+    required this.count,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
   final bool last, fadeIn, afterHook;
-  final int seed;
+  final int seed, count;
 
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
@@ -189,7 +194,7 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) {
     return BakedPaint(
       margin: 12,
-      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
+      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed, count: count),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth;

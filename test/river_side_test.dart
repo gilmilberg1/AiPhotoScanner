@@ -10,7 +10,7 @@ void main() {
       final canvas = Canvas(recorder)..scale(scale);
       const size = Size(360, 160);
       for (var i = 0; i < 4; i++) {
-        RiverSide(last: i == 3, afterHook: i == 0, seed: i).paint(canvas, size);
+        RiverSide(last: i == 3, afterHook: i == 0, seed: i, count: 4).paint(canvas, size);
         canvas.translate(0, size.height);
       }
       final picture = recorder.endRecording();
