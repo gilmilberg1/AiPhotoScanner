@@ -24,13 +24,9 @@ class _Spot {
 }
 
 class _Template {
-  const _Template(this.height, this.spots, {this.bendFrom = 0});
+  const _Template(this.height, this.spots);
   final double height;
   final List<_Spot> spots;
-
-  /// Where the flow line may start to swing in, below any photo that
-  /// reaches near the right edge.
-  final double bendFrom;
 }
 
 // Measured from gil's design: a big photo with two small ones over its
@@ -45,7 +41,7 @@ const _four = _Template(182, [
   _Spot(252.6, 19.5, 83.7, 60.7, 0, captionRight: 310.5, captionTop: 87.2),
   _Spot(183.5, 45.3, 75.4, 94.9, 0, captionRight: 226.1, captionTop: 14.6),
   _Spot(90.7, 113, 83, 56, 0, captionRight: 80.2, captionTop: 111.6),
-], bendFrom: 86);
+]);
 const _two = _Template(138, [
   _Spot(23.7, 2.8, 180, 120, -0.01),
   _Spot(218, 26, 100, 72, 0.045, captionRight: 318, captionTop: 104),
@@ -127,16 +123,6 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
       continue;
     }
     final groups = _groups(end - start);
-    // The day's line is one curve over all its groups: each group gets where
-    // it starts, the day's length, and where photos come near the edge.
-    final tops = <double>[];
-    final narrow = <double>[];
-    var total = 0.0;
-    for (final (_, t) in groups) {
-      tops.add(total);
-      if (t.bendFrom > 0) narrow.addAll([total + 15, total + t.bendFrom]);
-      total += t.height;
-    }
     for (var g = 0; g < groups.length; g++) {
       final (offset, template) = groups[g];
       rows.add(
@@ -147,14 +133,10 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
           to: to,
           template: template,
           names: names,
-          // As in gil's design: each day's line leaves its name in a hook and
-          // swings in once beside every group; at the next day's name it turns
-          // in and fades. It fades out at the very end of the gallery.
           last: to == ids.length && g == groups.length - 1,
-          afterHook: g == 0,
-          before: tops[g],
-          total: total,
-          narrow: narrow,
+          fadeIn: from != 0 && g == 0,
+          afterHook: from == 0 && g == 0,
+          seed: g,
         ),
       );
     }
@@ -190,18 +172,16 @@ class _Block extends StatelessWidget {
     required this.template,
     required this.names,
     required this.last,
+    required this.fadeIn,
     required this.afterHook,
-    required this.before,
-    required this.total,
-    required this.narrow,
+    required this.seed,
   });
   final List<int> ids, dates;
   final int from, to;
   final _Template template;
   final Map<int, String> names;
-  final bool last, afterHook;
-  final double before, total;
-  final List<double> narrow;
+  final bool last, fadeIn, afterHook;
+  final int seed;
 
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
@@ -209,7 +189,7 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) {
     return BakedPaint(
       margin: 12,
-      painter: RiverSide(last: last, afterHook: afterHook, before: before, total: total, narrow: narrow),
+      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
       child: LayoutBuilder(
         builder: (context, box) {
           final w = box.maxWidth;
