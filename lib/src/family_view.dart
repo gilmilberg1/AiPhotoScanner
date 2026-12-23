@@ -12,6 +12,7 @@ import 'layout.dart';
 import 'nasi.dart';
 import 'obsidian.dart';
 import 'people.dart';
+import 'tree_export.dart';
 
 class FamilyView extends StatefulWidget {
   const FamilyView({super.key, required this.people, required this.open});
@@ -27,6 +28,10 @@ class _FamilyViewState extends State<FamilyView> {
   String? focus, nasi;
   List<String> order = const [];
   final canvas = GlobalKey();
+  final shot = GlobalKey();
+  bool exporting = false;
+  FamilyMap? shown;
+  Size? shownView;
   static const orderKey = 'family.order.v1';
   @override
   void initState() {
@@ -281,6 +286,40 @@ class _FamilyViewState extends State<FamilyView> {
     );
   }
 
+  /// Saves the tree as one picture, as it is shown (folded or whole), all of
+  /// it, even what is off the screen; then Android's share sheet opens.
+  Future<void> exportImage() async {
+    final map = shown, view = shownView;
+    if (map == null || view == null) return;
+    final before = camera.value.clone();
+    final b = map.bounds.inflate(18);
+    final scale = math.min(1.0, math.min(view.width / b.width, view.height / b.height));
+    setState(() => exporting = true);
+    camera.value = Matrix4.identity()
+      ..translateByDouble(view.width / 2 - b.center.dx * scale, view.height / 2 - b.center.dy * scale, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+    var done = false;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      await WidgetsBinding.instance.endOfFrame;
+      final tree = await captureTree(shot, fitScale: scale);
+      if (tree == null) return;
+      final png = await composeTreeImage(tree, pixelRatio: (2.6 / scale).clamp(3.0, 6.0));
+      tree.dispose();
+      if (png == null) return;
+      done = await Native.saveAndShareImage(png, 'family-tree');
+    } catch (_) {
+      done = false;
+    } finally {
+      camera.value = before;
+      if (mounted) setState(() => exporting = false);
+    }
+    if (!done && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('לא הצלחתי לשמור את העץ כתמונה')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (error) {
@@ -319,15 +358,23 @@ class _FamilyViewState extends State<FamilyView> {
               framing = null;
               expanded.clear();
             }),
-            label: Text(all ? 'קיפול' : 'כולם', maxLines: 1),
+            label: Text(all ? 'קיפול' : 'כולם', maxLines: 1, overflow: TextOverflow.fade, softWrap: false),
           ),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'שמירה כתמונה',
+          icon: const Icon(Icons.ios_share_rounded),
+          onPressed: exporting ? null : exportImage,
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'מרכוז',
           icon: const Icon(Icons.center_focus_strong),
           onPressed: () => setState(() => framing = null),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'איך משתמשים?',
           icon: const Icon(Icons.help_outline),
           onPressed: () => choose<void>('מפת המשפחה', const [
@@ -360,6 +407,8 @@ class _FamilyViewState extends State<FamilyView> {
           focusSelf: focus != null && focus == f.me,
           order: order,
         );
+        shown = map;
+        shownView = view;
         final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
         if (framing != key) {
           framing = key;
@@ -432,7 +481,7 @@ class _FamilyViewState extends State<FamilyView> {
                           onTap: () => select(id == focus ? null : id),
                         ),
                       ),
-                    if (!all)
+                    if (!all && !exporting)
                       for (final id in map.branches)
                         Positioned(
                           left: map.points[id]!.dx + map.sizes[id]! / 2 - 10,
@@ -465,6 +514,7 @@ class _FamilyViewState extends State<FamilyView> {
         );
       },
     );
+    final picture = RepaintBoundary(key: shot, child: tree);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: Column(
@@ -479,12 +529,12 @@ class _FamilyViewState extends State<FamilyView> {
             child: wide
                 ? Stack(
                     children: [
-                      Positioned.fill(child: tree),
+                      Positioned.fill(child: picture),
                       // On its side the buttons float over the tree's corner.
                       PositionedDirectional(end: 0, top: 0, width: 340, child: toolbar),
                     ],
                   )
-                : tree,
+                : picture,
           ),
           Padding(
             padding: EdgeInsets.only(bottom: wide ? 6 : 32),

@@ -264,6 +264,9 @@ class Native {
   static Future<Ranked> similar(int id) async => _ranked(await _ch.invokeMethod('similar', {'id': id}));
 
   static Future<void> copy(int id) => _ch.invokeMethod('copy', {'id': id});
+  /// Saves [png] to the gallery (Pictures/Kinsight) and opens the share sheet.
+  static Future<bool> saveAndShareImage(List<int> png, String name) async =>
+      await _ch.invokeMethod<bool>('saveAndShareImage', {'png': Uint8List.fromList(png), 'name': name}) ?? false;
   static Future<void> share(List<int> ids) => _ch.invokeMethod('share', {'ids': Int64List.fromList(ids)});
   static Future<bool> open(int id) async => await _ch.invokeMethod<bool>('open', {'id': id}) ?? false;
 

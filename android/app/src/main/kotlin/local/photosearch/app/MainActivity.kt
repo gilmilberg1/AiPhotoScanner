@@ -410,6 +410,32 @@ class MainActivity : FlutterActivity() {
                 }
                 true
             }
+            "saveAndShareImage" -> bg(result) {
+                // A picture the app made (the family tree): into the gallery
+                // under Pictures/Kinsight, then Android's share sheet.
+                val png = call.argument<ByteArray>("png") ?: return@bg false
+                val name = (call.argument<String>("name") ?: "kinsight").replace(Regex("[^A-Za-z0-9_-]"), "")
+                val values = android.content.ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "$name-${System.currentTimeMillis()}.png")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Kinsight")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                    ?: return@bg false
+                contentResolver.openOutputStream(uri)?.use { it.write(png) } ?: return@bg false
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                main.post {
+                    val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uri)
+                    send.type = "image/png"
+                    send.clipData = ClipData.newRawUri("tree", uri)
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(send, null))
+                }
+                true
+            }
             "share" -> {
                 val uris = ArrayList(ids(call).take(100).map { Photos.uri(it) })
                 if (uris.isEmpty()) { result.success(false); return }

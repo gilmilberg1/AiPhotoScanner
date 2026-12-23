@@ -129,6 +129,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     (call) async => null,
   );
   final asked = <String, int>{};
+  final exported = <Uint8List>[];
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('photosearch'), (call) async {
     final a = call.arguments is Map ? call.arguments as Map : const {};
     final what = call.method == 'thumb' || call.method == 'image'
@@ -156,6 +157,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         };
       case 'faceCrop':
         return pic('${a['id']}');
+      case 'saveAndShareImage':
+        exported.add(a['png'] as Uint8List);
+        return true;
       case 'scanState':
         return {
           'running': false,
@@ -495,6 +499,17 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await tester.tap(find.text('משפחה').hitTestable().first);
     await shot('09-family');
     {
+      // The tree as one picture, as it is shown (folded here).
+      await tester.tap(find.byTooltip('שמירה כתמונה').hitTestable().first);
+      for (var i = 0; i < 40 && exported.isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      }
+      expect(exported, isNotEmpty);
+      await tester.runAsync(() => File('test_screens/out/${prefix}09-family-export.png').writeAsBytes(exported.last));
+      await settle(4);
+    }
+    {
       final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
       final folded = (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
       expect(folded.points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
@@ -502,6 +517,16 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await tester.tap(find.text('כולם').hitTestable().first);
     await settle(8);
     await shot('09-family-cousin');
+    {
+      final before = exported.length;
+      await tester.tap(find.byTooltip('שמירה כתמונה').hitTestable().first);
+      for (var i = 0; i < 40 && exported.length == before; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      }
+      await tester.runAsync(() => File('test_screens/out/${prefix}09-family-export-all.png').writeAsBytes(exported.last));
+      await settle(4);
+    }
     // The tree's drags are checked upright; on its side only its look.
     if (!landscape) {
       {
