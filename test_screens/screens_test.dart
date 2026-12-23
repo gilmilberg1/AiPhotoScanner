@@ -219,6 +219,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
                 (3, 'יעל', 15),
                 (8, 'מאור', 40),
                 (9, 'זיו', 30),
+                // Named, but not family: a friend and a neighbour.
+                (2, 'רוני', 12),
+                (5, 'השכן', 9),
               ])
                 {
                   'id': 'demo$id',
@@ -517,6 +520,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await tester.tap(find.text('כולם').hitTestable().first);
     await settle(8);
     await shot('09-family-cousin');
+    if (!landscape) {
+      // The bottom of the whole tree: where people with no tie used to sit.
+      await tester.timedDragFrom(const Offset(40, 380), const Offset(0, -300), const Duration(milliseconds: 600));
+      await settle(6);
+      await shot('09-family-bottom');
+      await tester.tap(find.byTooltip('מרכוז').first);
+      await settle(6);
+    }
     {
       final before = exported.length;
       await tester.tap(find.byTooltip('שמירה כתמונה').hitTestable().first);

@@ -136,6 +136,9 @@ mixin _PeopleTools on State<PeoplePage> {
   int filter = 0, sort = 0;
   String query = '';
   final search = TextEditingController();
+
+  /// Moves to a tab of the people screen (2 is the family).
+  void jump(int i);
   @override
   void dispose() {
     search.dispose();
@@ -365,7 +368,38 @@ mixin _PeopleTools on State<PeoplePage> {
   Future<void> _relation() async {
     final pair = chosen.map(model.people.byId).whereType<PersonInfo>().toList();
     if (pair.length != 2) return;
-    final a = pair.first, b = pair.last;
+    await _relate(pair.first, pair.last);
+  }
+
+  /// "קשר משפחתי" from a person's menu: who the other one is, then how they
+  /// are related. Saving the tie adds both to the family tab.
+  Future<void> _linkFamily(PersonInfo a) async {
+    final b = await pickPerson(context, title: 'מי במשפחה של ${a.name}?', except: a.id);
+    if (!mounted || b == null) return;
+    await _relate(a, b, thenFamily: true);
+  }
+
+  /// The head of the generation is chosen here too, since the family tab
+  /// shows only people who are already in the family.
+  Future<void> _makeNasi(PersonInfo p) async {
+    try {
+      final current = await Native.getPref(nasiKey);
+      if (current == p.id) {
+        if (mounted) jump(2);
+        return;
+      }
+      await Native.setPref(nasiKey, p.id);
+      familyRevision.value++;
+      if (!mounted) return;
+      toast(context, '${p.name} מוצג עכשיו כנשיא הדור');
+      jump(2);
+      await _loadTools();
+    } catch (_) {
+      if (mounted) toast(context, 'השמירה נכשלה. נסו שוב');
+    }
+  }
+
+  Future<void> _relate(PersonInfo a, PersonInfo b, {bool thenFamily = false}) async {
     await shortcuts(context, 'מה הקשר בין ${a.name} ל${b.name}?', [
       for (final k in Kin.values)
         (
@@ -380,6 +414,7 @@ mixin _PeopleTools on State<PeoplePage> {
               if (mounted) {
                 setState(chosen.clear);
                 toast(context, 'הקשר נשמר');
+                if (thenFamily) jump(2);
                 await _loadTools();
               }
             } on FormatException {

@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'actions.dart';
 import 'album.dart';
+import 'assign_person.dart';
 import 'family.dart';
 import 'family_view.dart';
 import 'format.dart';
@@ -76,6 +77,7 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  @override
   void jump(int i) {
     top();
     search.clear();
@@ -94,7 +96,8 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
       (Icons.edit, p.named ? 'שינוי שם' : 'מתן שם', () => askName(context, p)),
       if (p.named) (Icons.account_circle_outlined, 'תמונת פרופיל', () => editProfilePhoto(context, p)),
       (Icons.people, 'תמונות משותפות', () => _toggle(p)),
-      if (p.named) (Icons.family_restroom, 'קשר משפחתי', () => jump(2)),
+      if (p.named) (Icons.family_restroom, 'קשר משפחתי', () => _linkFamily(p)),
+      if (p.named) (Icons.wb_sunny_outlined, 'הגדרה כנשיא הדור', () => _makeNasi(p)),
       if (ready)
         for (final set in [stars, hidden])
           (

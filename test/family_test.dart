@@ -10,7 +10,8 @@ import 'package:photosearch/src/people.dart';
 void main() {
   testWidgets('designation survives remount, follows zoom, links new people and leaves family intact', (tester) async {
     const channel = MethodChannel('photosearch');
-    final raw = const Family(me: 'p1').encode();
+    // p3 is p1's sibling: only family shows in the family tab.
+    final raw = const Family(me: 'p1').edit('p1', 'p3', Kin.sibling).encode();
     final prefs = {Family.key: raw};
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
       if (c.method == 'getPref') return prefs[c.arguments['key']];
@@ -45,11 +46,10 @@ void main() {
     }
 
     await show(2);
-    await tester.longPress(find.text('Name2'));
-    await finish();
-    await tester.tap(find.text('הגדרה כנשיא הדור'));
-    await finish();
-    expect(prefs[nasiKey], 'p2');
+    // Name2 has no family tie, so it is made head of the generation from the
+    // people tab, which saves the same setting.
+    expect(find.text('Name2'), findsNothing);
+    prefs[nasiKey] = 'p2';
     await tester.pumpWidget(const SizedBox());
     await show(2);
     expect(find.text('נשיא הדור'), findsOneWidget);
@@ -95,7 +95,9 @@ void main() {
     await finish();
     expect(prefs[Family.key], raw);
     expect(prefs[nasiKey], '');
-    expect(find.text('Name2'), findsOneWidget);
+    // No longer the head of the generation and with no family tie, Name2
+    // stays in the people tab only.
+    expect(find.text('Name2'), findsNothing);
   });
   test('explicit facts, optional parentage and stable refusals', () {
     final f = Family.decode('{"me":"me","ties":[]}')
@@ -181,11 +183,14 @@ void main() {
     }
 
     await show();
-    await tester.longPress(find.text('Name1'));
-    await tester.pumpAndSettle();
+    // Nobody in the family yet: only people with a tie show here.
+    expect(find.text('Name1'), findsNothing);
     await tester.tap(find.text('זה אני'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('assign-p1')));
+    await tester.pumpAndSettle();
     expect(Family.decode(raw).me, 'p1');
+    expect(find.text('Name2'), findsNothing);
     Future<void> drag() async {
       final a = tester.getCenter(find.text('Name1'));
       final b = tester.getCenter(find.text('Name2'));
@@ -197,8 +202,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await drag();
+    // Someone not yet in the family is linked from the person's menu.
+    await tester.longPress(find.text('Name1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('הגדרת קשר משפחתי'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Name2').last);
+    await tester.pumpAndSettle();
     expect(Family.decode(raw).ties, isEmpty);
+    await tester.ensureVisible(find.text('Name1 — הורה של Name2'));
     await tester.tap(find.text('Name1 — הורה של Name2'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'album.dart';
+import 'assign_person.dart';
 import 'family.dart';
 import 'family_map.dart';
 import 'glass.dart';
@@ -286,6 +287,41 @@ class _FamilyViewState extends State<FamilyView> {
     );
   }
 
+  /// Nobody in the family yet: one tap to say who the user is, or a link
+  /// from the people tab.
+  Widget start(Family f) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.family_restroom, size: 44, color: Aurora.lilac),
+          const SizedBox(height: 12),
+          const Text(
+            'עוד אין כאן אף אחד',
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Aurora.text),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'כאן מופיעים רק בני משפחה. אפשר להתחיל ממך, או לבחור אדם בטאב אנשים ואז "קשר משפחתי".',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Aurora.muted),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: saving
+                ? null
+                : () async {
+                    final me = await pickPerson(context, title: 'מי זה אתה?', among: widget.people);
+                    if (mounted && me != null) await save(f.identify(me.id));
+                  },
+            child: const Text('זה אני'),
+          ),
+        ],
+      ),
+    ),
+  );
+
   /// Saves the tree as one picture, as it is shown (folded or whole), all of
   /// it, even what is off the screen; then Android's share sheet opens.
   Future<void> exportImage() async {
@@ -329,9 +365,18 @@ class _FamilyViewState extends State<FamilyView> {
     }
     final f = family;
     if (f == null) return const Center(child: CircularProgressIndicator());
-    final people = {for (final p in widget.people) p.id: p};
-    if (people.isEmpty) return const Center(child: Text('תנו שמות לאנשים כדי להוסיף אותם למשפחה'));
+    if (widget.people.isEmpty) return const Center(child: Text('תנו שמות לאנשים כדי להוסיף אותם למשפחה'));
+    // Only family: people with a family tie, the user, and the head of the
+    // generation. Everyone else stays in the people tab.
+    final linked = {
+      for (final t in f.ties) ...[t.from, t.to],
+    };
+    final people = {
+      for (final p in widget.people)
+        if (linked.contains(p.id) || p.id == f.me || p.id == nasi) p.id: p,
+    };
     final leader = people.remove(nasi);
+    if (people.isEmpty) return start(f);
     final root = people[focus]?.id ?? people[f.me]?.id;
     final pending = f.suggestions().where((pair) => people.containsKey(pair.$1) && people.containsKey(pair.$2)).length;
     final wide = isLandscape(context);

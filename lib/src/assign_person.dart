@@ -12,8 +12,16 @@ import 'model.dart';
 import 'people.dart';
 
 /// Lets the user choose one of the named people.
-Future<PersonInfo?> pickPerson(BuildContext context, {String title = 'מי בתמונה?'}) {
-  final people = model.people.people;
+Future<PersonInfo?> pickPerson(
+  BuildContext context, {
+  String title = 'מי בתמונה?',
+  String? except,
+  List<PersonInfo>? among,
+}) {
+  final people = [
+    for (final p in among ?? model.people.people)
+      if (p.id != except) p,
+  ];
   if (people.isEmpty) {
     toast(context, 'עוד אין אנשים עם שם. אפשר לתת שם במסך אנשים.');
     return Future.value();
@@ -33,7 +41,10 @@ Future<PersonInfo?> pickPerson(BuildContext context, {String title = 'מי בת�
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Aurora.text)),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Aurora.text),
+            ),
             const SizedBox(height: 14),
             Flexible(
               child: GridView.builder(
