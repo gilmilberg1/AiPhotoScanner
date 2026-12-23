@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'format.dart';
 import 'shortcuts.dart';
 import 'glass.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -65,8 +66,9 @@ void openPhotos(BuildContext context, List<int> ids, int index, {PhotoAction? ac
 }
 
 int gridColumns(BuildContext context) {
-  final width = MediaQuery.sizeOf(context).width;
-  return model.columns ?? (width / 120).floor().clamp(3, 6);
+  // On its side the tabs take the right edge; the rest holds the photos.
+  final width = MediaQuery.sizeOf(context).width - (isLandscape(context) ? sideRailWidth : 0);
+  return model.columns ?? (width / 120).floor().clamp(3, 7);
 }
 
 enum GridHeadings { none, days, months }

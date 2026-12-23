@@ -12,6 +12,7 @@ import 'baked.dart';
 import 'format.dart';
 import 'grid.dart';
 import 'model.dart';
+import 'layout.dart';
 import 'obsidian.dart';
 
 /// Where one photo goes in a group, in dp on a phone 360 wide (scaled to the
@@ -79,6 +80,8 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
   // the list lay out the first block of every day in the gallery up front,
   // and ask for almost every photo at once.
   final rows = <Widget Function()>[];
+  final wide = isLandscape(context);
+  final contentWidth = MediaQuery.sizeOf(context).width - (wide ? sideRailWidth : 0);
   var start = 0;
   while (start < ids.length) {
     final d = DateTime.fromMillisecondsSinceEpoch(dates[start]);
@@ -123,21 +126,41 @@ List<Widget> dayCollage(BuildContext context, List<int> ids, List<int> dates, {b
       continue;
     }
     final groups = _groups(end - start);
-    for (var g = 0; g < groups.length; g++) {
-      final (offset, template) = groups[g];
-      rows.add(
-        () => _Block(
+    // On a phone turned on its side the groups stand side by side, each at
+    // its upright size; the line runs down the right of the first in a row.
+    final perRow = wide ? math.max(2, (contentWidth / 330).floor()) : 1;
+    final rowCount = (groups.length + perRow - 1) ~/ perRow;
+    for (var r = 0; r < rowCount; r++) {
+      final row = [for (var g = r * perRow; g < math.min(groups.length, (r + 1) * perRow); g++) g];
+      final tall = row.map((g) => groups[g].$2.height).reduce(math.max);
+      Widget block(int g, {required bool line}) {
+        final (offset, template) = groups[g];
+        return _Block(
           ids: ids,
           dates: dates,
           from: from + offset,
           to: to,
           template: template,
           names: names,
-          last: to == ids.length && g == groups.length - 1,
-          fadeIn: from != 0 && g == 0,
-          afterHook: from == 0 && g == 0,
-          seed: g,
-        ),
+          last: to == ids.length && r == rowCount - 1,
+          fadeIn: from != 0 && r == 0,
+          afterHook: from == 0 && r == 0,
+          seed: r,
+          line: line,
+          height: perRow > 1 ? tall : null,
+        );
+      }
+
+      rows.add(
+        () => perRow == 1
+            ? block(row.first, line: true)
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < perRow; i++)
+                    Expanded(child: i < row.length ? block(row[i], line: i == 0) : const SizedBox.shrink()),
+                ],
+              ),
       );
     }
     start = end;
@@ -175,6 +198,8 @@ class _Block extends StatelessWidget {
     required this.fadeIn,
     required this.afterHook,
     required this.seed,
+    this.line = true,
+    this.height,
   });
   final List<int> ids, dates;
   final int from, to;
@@ -183,86 +208,93 @@ class _Block extends StatelessWidget {
   final bool last, fadeIn, afterHook;
   final int seed;
 
+  /// Whether the flow line runs down this block's right side, and the block's
+  /// height when it stands beside a taller one (dp on a phone 360 wide).
+  final bool line;
+  final double? height;
+
   static const _caption = TextStyle(fontFamily: 'Heebo', fontSize: 9, color: Obsidian.muted, height: 1.35);
 
   @override
   Widget build(BuildContext context) {
-    return BakedPaint(
-      margin: 12,
-      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth;
-          final k = w / 360;
-          final n = math.min(template.spots.length, to - from);
-          final children = <Widget>[];
-          final captions = <Widget>[];
-          for (var i = 0; i < n; i++) {
-            final s = template.spots[i];
-            final index = from + i;
-            children.add(
+    final body = LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final k = w / 360;
+        final n = math.min(template.spots.length, to - from);
+        final children = <Widget>[];
+        final captions = <Widget>[];
+        for (var i = 0; i < n; i++) {
+          final s = template.spots[i];
+          final index = from + i;
+          children.add(
+            Positioned(
+              left: s.x * k,
+              top: s.y * k,
+              width: s.w * k,
+              height: s.h * k,
+              child: Transform.rotate(
+                angle: s.turn,
+                child: Container(
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: const Color(0x1FF4F1EC), width: 0.6),
+                  ),
+                  child: PhotoTile(ids: ids, index: index, radius: 9, sharp: s.w > 160),
+                ),
+              ),
+            ),
+          );
+          final right = s.captionRight;
+          if (right != null) {
+            final t = DateTime.fromMillisecondsSinceEpoch(dates[index]);
+            final who = names[ids[index]];
+            captions.add(
               Positioned(
-                left: s.x * k,
-                top: s.y * k,
-                width: s.w * k,
-                height: s.h * k,
-                child: Transform.rotate(
-                  angle: s.turn,
-                  child: Container(
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: const Color(0x1FF4F1EC), width: 0.6),
-                    ),
-                    child: PhotoTile(ids: ids, index: index, radius: 9, sharp: s.w > 160),
+                right: w - right * k,
+                top: s.captionTop! * k,
+                width: 84 * k,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${t.hour}:${t.minute.toString().padLeft(2, '0')}',
+                        textDirection: TextDirection.ltr,
+                        style: _caption,
+                      ),
+                      if (who != null) Text(who, maxLines: 2, overflow: TextOverflow.ellipsis, style: _caption),
+                    ],
                   ),
                 ),
               ),
             );
-            final right = s.captionRight;
-            if (right != null) {
-              final t = DateTime.fromMillisecondsSinceEpoch(dates[index]);
-              final who = names[ids[index]];
-              captions.add(
-                Positioned(
-                  right: w - right * k,
-                  top: s.captionTop! * k,
-                  width: 84 * k,
-                  child: Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${t.hour}:${t.minute.toString().padLeft(2, '0')}',
-                          textDirection: TextDirection.ltr,
-                          style: _caption,
-                        ),
-                        if (who != null) Text(who, maxLines: 2, overflow: TextOverflow.ellipsis, style: _caption),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }
           }
-          return SizedBox(
-            height: template.height * k,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // The photos' soft shadows, drawn once as a picture for the
-                  // whole block instead of blurred again on every frame.
-                  Positioned.fill(child: BakedPaint(margin: 24, painter: _TileShadows(template, n))),
-                  ...captions,
-                  ...children,
-                ],
-              ),
+        }
+        return SizedBox(
+          height: (height ?? template.height) * k,
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // The photos' soft shadows, drawn once as a picture for the
+                // whole block instead of blurred again on every frame.
+                Positioned.fill(child: BakedPaint(margin: 24, painter: _TileShadows(template, n))),
+                ...captions,
+                ...children,
+              ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
+    );
+    if (!line) return body;
+    return BakedPaint(
+      margin: 12,
+      painter: RiverSide(last: last, fadeIn: fadeIn, afterHook: afterHook, seed: seed),
+      child: body,
     );
   }
 }

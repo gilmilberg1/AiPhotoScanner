@@ -20,6 +20,7 @@ import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
 import 'model.dart';
+import 'layout.dart';
 import 'obsidian.dart';
 import 'people_page.dart';
 import 'photos_tab.dart';
@@ -357,6 +358,7 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
       listenable: model,
       builder: (context, _) {
         final m = model;
+        final wide = isLandscape(context);
         if (m.pendingAction == 'memories' && m.memories.isNotEmpty) {
           m.pendingAction = null;
           final now = DateTime.now();
@@ -388,7 +390,24 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
             body: Stack(
               children: [
                 const Positioned.fill(child: AuroraBackground()),
-                Positioned.fill(child: _strip(context)),
+                // On its side the tabs run down the right edge, beside the screens.
+                if (wide) ...[
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    right: GlassNavRail.width,
+                    child: ClipRect(child: _strip(context)),
+                  ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: GlassNavRail.width,
+                    child: GlassNavRail(index: tab, position: _pos, onTap: go),
+                  ),
+                ] else
+                  Positioned.fill(child: _strip(context)),
                 const Positioned(top: 0, left: 0, right: 0, child: StatusScrim()),
               ],
             ),
@@ -397,6 +416,8 @@ class AppShellState extends State<AppShell> with WidgetsBindingObserver, SingleT
                 ? null
                 : m.selecting
                 ? SelectionDock(key: ValueKey(m.selected.length))
+                : wide
+                ? null
                 : GlassNavBar(key: const ValueKey('nav'), index: tab, position: _pos, onTap: go),
           ),
         );
@@ -702,6 +723,146 @@ class _BarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BarPainter old) => old.sx != sx || old.moving != moving;
+}
+
+/// The tabs on a phone turned on its side: the same bar of glass, standing
+/// along the right edge with its glowing arc facing the screens. Photos is at
+/// the top, as it is rightmost on the bar; the orb slides up and down.
+class GlassNavRail extends StatelessWidget {
+  const GlassNavRail({super.key, required this.index, required this.onTap, this.position});
+  final int index;
+  final Animation<double>? position;
+  final ValueChanged<int> onTap;
+
+  static const width = sideRailWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <(Widget Function(Color, double), String)>[
+      ((c, s) => LineIconView(LineIcon.photos, color: c, size: s), 'תמונות'),
+      ((c, s) => LineIconView(LineIcon.search, color: c, size: s), 'חיפוש'),
+      ((c, s) => LineIconView(LineIcon.people, color: c, size: s), 'אנשים'),
+      ((c, s) => LineIconView(LineIcon.clean, color: c, size: s), 'ניקוי'),
+    ];
+    return GlassNavBar(index: index, onTap: onTap, position: position)._follow(
+      (context, at) => LayoutBuilder(
+        builder: (context, box) {
+          final h = box.maxHeight;
+          final k = h / 360;
+          final slot = GlassNavBar._slot * k;
+          // Along the bar from its right end, which is the rail's top.
+          double along(double i) => (GlassNavBar._first + GlassNavBar._slot * i) * k;
+          final sx = h - along(at);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _RailPainter(_BarPainter(sx, moving: (at - at.round()).abs() >= 0.001))),
+                ),
+              ),
+              for (var i = 0; i < items.length; i++)
+                Positioned(
+                  left: 0,
+                  width: width,
+                  top: along(i.toDouble()) - slot / 2,
+                  height: slot,
+                  child: GestureDetector(
+                    onLongPress: () => AppShellState.of(context)?.tabMenu(i),
+                    child: _RailItem(
+                      near: (1 - (at - i).abs()).clamp(0.0, 1.0),
+                      icon: items[i].$1,
+                      label: items[i].$2,
+                      arc: _BarPainter.archY(h - along(i.toDouble()), h),
+                      onTap: () => onTap(i),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The bar's painter turned a quarter: its top edge, the arc, faces left.
+class _RailPainter extends CustomPainter {
+  _RailPainter(this.bar);
+  final _BarPainter bar;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(0, size.height);
+    canvas.rotate(-math.pi / 2);
+    bar.paint(canvas, Size(size.height, size.width));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_RailPainter old) => bar.shouldRepaint(old.bar);
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.near,
+    required this.icon,
+    required this.label,
+    required this.arc,
+    required this.onTap,
+  });
+  final double near;
+  final Widget Function(Color, double) icon;
+  final String label;
+  final double arc;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Color.lerp(Obsidian.muted, Colors.white, near)!;
+    final t = Curves.easeOut.transform(near);
+    final size = 25 - 2 * t;
+    // Across the rail: the icon moves into the orb, which sits on the arc.
+    final iconX = arc + 40 + (_BarPainter.lift - 40) * t;
+    final nameX = arc + 40 - 14 * t;
+    return Semantics(
+      button: true,
+      selected: near > 0.5,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final mid = box.maxHeight / 2;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(left: iconX - size / 2, top: mid - size / 2 - 8 * (1 - t), child: icon(c, size)),
+                Positioned(
+                  left: nameX - 30,
+                  width: 60,
+                  top: mid + 14 + 10 * t,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Heebo',
+                      fontSize: 11,
+                      height: 1.35,
+                      fontWeight: near > 0.5 ? FontWeight.w700 : FontWeight.w400,
+                      color: Color.lerp(Obsidian.muted, Obsidian.text, near),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 class _NavItem extends StatelessWidget {

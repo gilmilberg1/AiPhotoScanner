@@ -22,6 +22,7 @@ import 'package:photosearch/src/thumbs.dart';
 
 final dir = Platform.environment['SCREEN_IMAGES'] ?? 'build/screen_images';
 final mockup = Platform.environment['MOCKUP_NAMES'] == '1';
+final landscape = Platform.environment['LANDSCAPE'] == '1';
 Uint8List pic(String name) => File('$dir/$name.jpg').readAsBytesSync();
 
 Future<void> loadFonts() async {
@@ -51,7 +52,7 @@ Map face(int photo) => {
 };
 
 void main() {
-  testWidgets('screens', (tester) => run(tester, '', Brightness.dark));
+  testWidgets('screens', (tester) => run(tester, landscape ? 'land/' : '', Brightness.dark));
 }
 
 Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {bool short = false}) async {
@@ -59,9 +60,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   await tester.runAsync(loadFonts);
   // For comparing with gil's design: the design's screen is 360 by 816.
-  tester.view.physicalSize = mockup ? const Size(720, 1632) : const Size(720, 1600);
+  tester.view.physicalSize = landscape
+      ? const Size(1600, 720)
+      : mockup
+      ? const Size(720, 1632)
+      : const Size(720, 1600);
   tester.view.devicePixelRatio = 2;
-  tester.view.padding = const FakeViewPadding(top: 80);
+  // On its side the phone keeps a slimmer status bar on top.
+  tester.view.padding = landscape ? const FakeViewPadding(top: 48) : const FakeViewPadding(top: 80);
   addTearDown(tester.view.reset);
 
   final kinds = kindPrompts.keys.toList();
@@ -334,6 +340,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     }
   }
 
+  // On its side less fits on a screen: scroll until [f] shows.
+  Future<void> reveal(Finder f) async {
+    for (var i = 0; i < 8 && landscape && f.hitTestable().evaluate().isEmpty; i++) {
+      await tester.dragFrom(const Offset(400, 220), const Offset(0, -120));
+      await settle(2);
+    }
+  }
+
   Future<void> shot(String name) async {
     await settle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$prefix$name.png'));
@@ -351,7 +365,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
   if (Platform.environment['TAB_FRAMES'] == '1') {
     // Frames of the move from photos to search, every 60 ms.
-    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
+    await tester.tap(
+      find.descendant(of: find.byType(landscape ? GlassNavRail : GlassNavBar), matching: find.text('חיפוש')),
+    );
     for (var i = 0; i < 7; i++) {
       await tester.pump(const Duration(milliseconds: 60));
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/frames/f$i.png'));
@@ -359,8 +375,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await shot('frames/settled');
     return;
   }
-  if (mockup) {
-    final bar = find.byType(GlassNavBar);
+  if (mockup && !landscape) {
+    final bar = find.byType(landscape ? GlassNavRail : GlassNavBar);
     final centers = [
       for (final tab in ['תמונות', 'חיפוש', 'אנשים', 'ניקוי'])
         tester.getCenter(find.descendant(of: bar, matching: find.text(tab))).dx,
@@ -375,7 +391,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     tester.view.padding = const FakeViewPadding(top: 80);
     await settle(2);
   }
-  await tester.longPress(find.descendant(of: find.byType(GlassNavBar), matching: find.text('תמונות')));
+  await tester.longPress(
+    find.descendant(of: find.byType(landscape ? GlassNavRail : GlassNavBar), matching: find.text('תמונות')),
+  );
   await shot('01-shortcuts');
   Navigator.of(tester.element(find.text('האלבומים שלי').hitTestable().first)).pop();
   await settle(6);
@@ -419,6 +437,14 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   if (short) return;
   await tester.tap(find.text('כפולות ודומות').hitTestable().first);
   await shot('08-cleanup-dups');
+  if (landscape) {
+    // On its side the groups are below the first screen.
+    for (var i = 0; i < 6 && find.byTooltip('השוואה בהגדלה').hitTestable().evaluate().isEmpty; i++) {
+      await tester.dragFrom(const Offset(400, 200), const Offset(0, -150));
+      await settle(2);
+    }
+    await shot('08-cleanup-dups-groups');
+  }
   await tester.tap(find.byTooltip('השוואה בהגדלה').hitTestable().first);
   await shot('08-compare');
   Navigator.of(tester.element(find.text('השוואה').hitTestable().first)).pop();
@@ -476,87 +502,91 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
     await tester.tap(find.text('כולם').hitTestable().first);
     await settle(8);
     await shot('09-family-cousin');
-    {
-      // Hold a child and drag it sideways: the row keeps the new order.
+    // The tree's drags are checked upright; on its side only its look.
+    if (!landscape) {
+      {
+        // Hold a child and drag it sideways: the row keeps the new order.
+        final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
+        FamilyMap map() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
+        final kid = tester.getCenter(find.text('נועם ישי').hitTestable().first) - const Offset(0, 40);
+        final other = tester.getCenter(find.text('הלל יהונתן').hitTestable().first) - const Offset(0, 40);
+        expect(map().points['p2']!.dx, greaterThan(map().points['p1']!.dx));
+        final g = await tester.startGesture(kid);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (int i = 1; i <= 10; i++) {
+          await g.moveTo(Offset.lerp(kid, other - const Offset(40, 0), i / 10)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await g.up();
+        await settle(8);
+        expect(map().points['p2']!.dx, lessThan(map().points['p1']!.dx));
+        expect(map().points['demo8']!.dx, lessThan(map().points['p2']!.dx));
+        await shot('09-family-dragged');
+        // Dragging a parent sideways moves the whole household along.
+        final parent = tester.getCenter(find.text('שיינא חיה').hitTestable().first) - const Offset(0, 40);
+        final far = tester.getCenter(find.text('זיו').hitTestable().first) - const Offset(0, 40);
+        final h = await tester.startGesture(parent);
+        await tester.pump(const Duration(milliseconds: 700));
+        for (int i = 1; i <= 10; i++) {
+          await h.moveTo(Offset.lerp(parent, far + const Offset(40, 0), i / 10)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await shot('09-family-household-drag');
+        await h.up();
+        await settle(8);
+        expect(map().points['demo6']!.dx, greaterThan(map().points['demo9']!.dx));
+        expect(map().points['demo8']!.dx, greaterThan(map().points['p1']!.dx));
+        await shot('09-family-household');
+        // Every relation of a person, each one tap from being undone.
+        await tester.longPress(find.text('זיו').hitTestable().first);
+        await settle(6);
+        await tester.tap(find.text('הקשרים של זיו').hitTestable().first);
+        await settle(6);
+        await shot('09-family-ties');
+        Navigator.of(tester.element(find.text('הקשרים של זיו').last)).pop();
+        await settle(6);
+      }
+      await tester.tap(find.text('קיפול').hitTestable().first);
+      await settle(8);
+      await tester.tap(find.byKey(const ValueKey('nasi-wave')));
+      await tester.pump();
+      await shot('09-nasi-wave');
+      await tester.pump(const Duration(milliseconds: 3800));
       final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
-      FamilyMap map() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
-      final kid = tester.getCenter(find.text('נועם ישי').hitTestable().first) - const Offset(0, 40);
-      final other = tester.getCenter(find.text('הלל יהונתן').hitTestable().first) - const Offset(0, 40);
-      expect(map().points['p2']!.dx, greaterThan(map().points['p1']!.dx));
-      final g = await tester.startGesture(kid);
-      await tester.pump(const Duration(milliseconds: 700));
-      for (int i = 1; i <= 10; i++) {
-        await g.moveTo(Offset.lerp(kid, other - const Offset(40, 0), i / 10)!);
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await g.up();
+      FamilyMap currentMap() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
+      final overview = currentMap().points.keys.toSet();
+      expect(overview, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
+      await tester.tap(find.text('מיטל').hitTestable().first);
+      await shot('09-self-focus');
+      expect(currentMap().points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
+      expect(find.text('חזרה לעץ'), findsOneWidget);
+      await tester.tap(find.text('מיטל').hitTestable().first);
+      await settle(6);
+      expect(currentMap().points.keys, unorderedEquals(overview));
+      await tester.tap(find.text('יעל').hitTestable().first);
+      await settle(6);
+      expect(currentMap().root, 'demo3');
+      await tester.tap(find.text('מיטל').hitTestable().first);
+      await settle(6);
+      expect(currentMap().root, 'demo1');
+      expect(currentMap().points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
+      await tester.tap(find.text('חזרה לעץ').hitTestable().first);
+      await settle(6);
+      expect(currentMap().points.keys, unorderedEquals(overview));
+      final painter = tester.widget<CustomPaint>(graph).painter as FamilyThreads;
+      final heart = painter.map.hearts.entries.singleWhere((e) => e.value == rose).key;
+      await tester.tapAt(tester.renderObject<RenderBox>(graph).localToGlobal(heart));
       await settle(8);
-      expect(map().points['p2']!.dx, lessThan(map().points['p1']!.dx));
-      expect(map().points['demo8']!.dx, lessThan(map().points['p2']!.dx));
-      await shot('09-family-dragged');
-      // Dragging a parent sideways moves the whole household along.
-      final parent = tester.getCenter(find.text('שיינא חיה').hitTestable().first) - const Offset(0, 40);
-      final far = tester.getCenter(find.text('זיו').hitTestable().first) - const Offset(0, 40);
-      final h = await tester.startGesture(parent);
-      await tester.pump(const Duration(milliseconds: 700));
-      for (int i = 1; i <= 10; i++) {
-        await h.moveTo(Offset.lerp(parent, far + const Offset(40, 0), i / 10)!);
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await shot('09-family-household-drag');
-      await h.up();
-      await settle(8);
-      expect(map().points['demo6']!.dx, greaterThan(map().points['demo9']!.dx));
-      expect(map().points['demo8']!.dx, greaterThan(map().points['p1']!.dx));
-      await shot('09-family-household');
-      // Every relation of a person, each one tap from being undone.
-      await tester.longPress(find.text('זיו').hitTestable().first);
+      expect(tester.widget<AlbumPage>(find.byType(AlbumPage)).ids, [12]);
+      Navigator.of(tester.element(find.byType(AlbumPage))).pop();
       await settle(6);
-      await tester.tap(find.text('הקשרים של זיו').hitTestable().first);
-      await settle(6);
-      await shot('09-family-ties');
-      Navigator.of(tester.element(find.text('הקשרים של זיו').last)).pop();
-      await settle(6);
+      await tester.tap(find.text('הלל יהונתן').hitTestable().first);
+      await shot('09-family-focus');
     }
-    await tester.tap(find.text('קיפול').hitTestable().first);
-    await settle(8);
-    await tester.tap(find.byKey(const ValueKey('nasi-wave')));
-    await tester.pump();
-    await shot('09-nasi-wave');
-    await tester.pump(const Duration(milliseconds: 3800));
-    final graph = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is FamilyThreads);
-    FamilyMap currentMap() => (tester.widget<CustomPaint>(graph).painter as FamilyThreads).map;
-    final overview = currentMap().points.keys.toSet();
-    expect(overview, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
-    await tester.tap(find.text('מיטל').hitTestable().first);
-    await shot('09-self-focus');
-    expect(currentMap().points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
-    expect(find.text('חזרה לעץ'), findsOneWidget);
-    await tester.tap(find.text('מיטל').hitTestable().first);
-    await settle(6);
-    expect(currentMap().points.keys, unorderedEquals(overview));
-    await tester.tap(find.text('יעל').hitTestable().first);
-    await settle(6);
-    expect(currentMap().root, 'demo3');
-    await tester.tap(find.text('מיטל').hitTestable().first);
-    await settle(6);
-    expect(currentMap().root, 'demo1');
-    expect(currentMap().points.keys, unorderedEquals(['demo1', 'demo3', 'p1', 'p2']));
-    await tester.tap(find.text('חזרה לעץ').hitTestable().first);
-    await settle(6);
-    expect(currentMap().points.keys, unorderedEquals(overview));
-    final painter = tester.widget<CustomPaint>(graph).painter as FamilyThreads;
-    final heart = painter.map.hearts.entries.singleWhere((e) => e.value == rose).key;
-    await tester.tapAt(tester.renderObject<RenderBox>(graph).localToGlobal(heart));
-    await settle(8);
-    expect(tester.widget<AlbumPage>(find.byType(AlbumPage)).ids, [12]);
-    Navigator.of(tester.element(find.byType(AlbumPage))).pop();
-    await settle(6);
-    await tester.tap(find.text('הלל יהונתן').hitTestable().first);
-    await shot('09-family-focus');
     await tester.tap(find.descendant(of: find.byType(SegmentedButton<bool>), matching: find.text('אנשים')));
     await settle(6);
   }
+  await reveal(find.text(mockup ? 'הלל יהונתן' : 'נועה'));
   await tester.tap(find.text(mockup ? 'הלל יהונתן' : 'נועה').hitTestable().first);
   await shot('10-person');
   {
@@ -566,6 +596,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
       const Offset(0, -260),
     );
     await settle(3);
+    await reveal(find.descendant(of: find.byType(PersonPage), matching: find.byType(PhotoTile)));
     final tile = find.descendant(of: find.byType(PersonPage), matching: find.byType(PhotoTile)).hitTestable().first;
     final g = await tester.startGesture(tester.getCenter(tile));
     await tester.pump(const Duration(milliseconds: 600));
@@ -597,7 +628,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   Navigator.of(tester.element(find.byType(Scaffold).last)).pop();
   await settle(4);
 
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('חיפוש')));
+  await tester.tap(
+    find.descendant(of: find.byType(landscape ? GlassNavRail : GlassNavBar), matching: find.text('חיפוש')),
+  );
   await shot('11-search');
   await tester.tap(find.byType(TextField).hitTestable());
   await tester.enterText(find.byType(TextField).hitTestable(), 'ים');
@@ -617,6 +650,12 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await shot('13-events');
   await tester.tap(find.text('לפי אירוע').hitTestable().first);
   await settle(3);
+  for (var i = 0; i < 8 && landscape; i++) {
+    final shown = find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).hitTestable();
+    if (shown.evaluate().length >= 5) break;
+    await tester.dragFrom(const Offset(400, 220), const Offset(0, -120));
+    await settle(2);
+  }
   await tester.longPress(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(3));
   await settle(4);
   await tester.tap(find.descendant(of: find.byType(SearchTab), matching: find.byType(PhotoTile)).at(4));
@@ -634,15 +673,20 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await settle(4);
   await tester.tap(find.byTooltip('סיום'));
   await settle(3);
+  await reveal(find.byType(PhotoThumb));
   await tester.tap(find.byType(PhotoThumb).hitTestable().first);
   await shot('14-viewer');
   await tester.tap(find.byTooltip('זיהוי פנים').hitTestable().first);
   await shot('14-faces');
   await tester.tap(find.byTooltip('זיהוי פנים').hitTestable().first);
   await settle(4);
-  await tester.dragFrom(const Offset(180, 600), const Offset(0, -200));
+  await tester.dragFrom(landscape ? const Offset(400, 300) : const Offset(180, 600), const Offset(0, -200));
   await settle(8);
   await shot('15-info');
+  for (var i = 0; i < 6 && landscape && find.byKey(const ValueKey('assign-face')).evaluate().isEmpty; i++) {
+    await tester.dragFrom(const Offset(600, 300), const Offset(0, -150));
+    await settle(2);
+  }
   await tester.ensureVisible(find.byKey(const ValueKey('assign-face')));
   await settle(2);
   await tester.tap(find.byKey(const ValueKey('assign-face')));
@@ -650,12 +694,18 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   await shot('15b-which-face');
   Navigator.of(tester.element(find.text('על מי מדובר?'))).pop();
   await settle(3);
-  Navigator.of(tester.element(find.byType(GlassNavBar))).popUntil((r) => r.isFirst);
+  Navigator.of(tester.element(find.byType(landscape ? GlassNavRail : GlassNavBar))).popUntil((r) => r.isFirst);
   await settle(6);
-  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('תמונות')));
+  await tester.tap(
+    find.descendant(of: find.byType(landscape ? GlassNavRail : GlassNavBar), matching: find.text('תמונות')),
+  );
   await settle(4);
   await tester.tap(find.byTooltip('עוד').first);
   await settle(3);
+  if (landscape) {
+    await tester.ensureVisible(find.text('החיפוש לומד ממך'));
+    await settle(2);
+  }
   await tester.tap(find.text('החיפוש לומד ממך').hitTestable().first);
   await shot('17-learning');
 }

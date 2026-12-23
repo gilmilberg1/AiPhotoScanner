@@ -70,6 +70,10 @@ void main() {
       (call) async => null,
     );
     await tester.binding.setSurfaceSize(const Size(360, 700));
+    // The screen's own size too, so that the layout sees an upright phone.
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     model.columns = 3;
     final ids = List<int>.generate(12, (i) => i + 1);
     int? dropped;

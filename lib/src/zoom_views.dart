@@ -60,9 +60,15 @@ List<Widget> yearSlivers(BuildContext context, List<Span> years, ValueChanged<in
   return [
     SliverPadding(
       padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.l),
-      sliver: SliverList.separated(
+      // One card to a row upright; on its side, two or three.
+      sliver: SliverGrid.builder(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 420,
+          mainAxisSpacing: Gap.m,
+          crossAxisSpacing: Gap.m,
+          childAspectRatio: 1.35,
+        ),
         itemCount: years.length,
-        separatorBuilder: (_, _) => const SizedBox(height: Gap.m),
         itemBuilder: (context, i) {
           final y = years[i];
           final monthsIn = y.ids.map((id) => model.dateOf(id)?.month).toSet().length;
@@ -70,8 +76,7 @@ List<Widget> yearSlivers(BuildContext context, List<Span> years, ValueChanged<in
           for (var k = 1; k <= 3 && y.ids.length > 4; k++) {
             small.add(y.ids[(y.ids.length * k / 4).floor()]);
           }
-          return AspectRatio(
-            aspectRatio: 1.35,
+          return SizedBox.expand(
             child: Material(
               borderRadius: BorderRadius.circular(28),
               clipBehavior: Clip.antiAlias,
@@ -170,8 +175,9 @@ List<Widget> monthSlivers(BuildContext context, List<Span> months, {int? onlyYea
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: Gap.l),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+          // Two to a row upright, more on its side.
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 200,
             mainAxisSpacing: Gap.m,
             crossAxisSpacing: Gap.m,
             childAspectRatio: 0.82,

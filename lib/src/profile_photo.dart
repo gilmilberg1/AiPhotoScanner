@@ -159,8 +159,119 @@ class _ProfilePhotoPageState extends State<ProfilePhotoPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final size = MediaQuery.sizeOf(context);
-    final d = math.min(size.width - 80, 300.0);
+    // On its side the circle stands beside the choices, sized to the height.
+    final wide = size.width > size.height;
+    final d = wide ? math.min(size.height - 130, 300.0) : math.min(size.width - 80, 300.0);
     final own = model.hasOwnCover(widget.person.id);
+    final Widget cropper = Center(
+      child: Container(
+        width: d + 12,
+        height: d + 12,
+        padding: const EdgeInsets.all(5),
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: SweepGradient(colors: [Aurora.lilac, Aurora.violet, Color(0xFF6E8BFF), Aurora.lilac]),
+          boxShadow: [BoxShadow(color: Color(0x668E6BFF), blurRadius: 28)],
+        ),
+        child: ClipOval(
+          child: ColoredBox(
+            color: Aurora.sheet,
+            child: GestureDetector(
+              onScaleStart: (_) => _side0 = _side,
+              onScaleUpdate: (e) {
+                if (_image == null) return;
+                setState(() {
+                  final perPx = _side / d;
+                  _c -= e.focalPointDelta * perPx;
+                  if (e.pointerCount > 1) _side = _side0 / e.scale;
+                  _clamp();
+                });
+              },
+              child: SizedBox.square(
+                dimension: d,
+                child: _image == null
+                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: Aurora.lilac))
+                    : CustomPaint(painter: _Crop(_image!, _c, _side)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final controls = <Widget>[
+      const SizedBox(height: 14),
+      Text('הזז ושנה גודל בשתי אצבעות', style: t.bodyMedium?.copyWith(color: Aurora.muted)),
+      const SizedBox(height: 22),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            'תמונות של ${widget.person.name}',
+            style: t.titleSmall?.copyWith(color: Aurora.text, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      SizedBox(
+        height: 76,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: _options.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, i) {
+            final f = _options[i];
+            final on = f.photo == _face.photo;
+            return GestureDetector(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _open(f);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: on ? Aurora.lilac : Colors.transparent, width: 2),
+                ),
+                child: FaceAvatar(f, size: 64),
+              ),
+            );
+          },
+        ),
+      ),
+      const Spacer(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Row(
+          children: [
+            if (own)
+              Expanded(
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(foregroundColor: Aurora.muted),
+                  onPressed: _automatic,
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                  label: const Text('בחירה אוטומטית'),
+                ),
+              ),
+            if (own) const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Aurora.lilac,
+                  foregroundColor: Aurora.night,
+                  minimumSize: const Size.fromHeight(50),
+                ),
+                onPressed: _image == null ? null : _save,
+                icon: const Icon(Icons.check_rounded),
+                label: const Text('שמירה', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ];
     return Scaffold(
       backgroundColor: Aurora.night,
       appBar: AppBar(
@@ -173,113 +284,19 @@ class _ProfilePhotoPageState extends State<ProfilePhotoPage> {
         child: Column(
           children: [
             const SizedBox(height: 18),
-            Center(
-              child: Container(
-                width: d + 12,
-                height: d + 12,
-                padding: const EdgeInsets.all(5),
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: SweepGradient(colors: [Aurora.lilac, Aurora.violet, Color(0xFF6E8BFF), Aurora.lilac]),
-                  boxShadow: [BoxShadow(color: Color(0x668E6BFF), blurRadius: 28)],
+            if (wide)
+              Expanded(
+                child: Row(
+                  children: [
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: cropper),
+                    Expanded(child: Column(children: controls)),
+                  ],
                 ),
-                child: ClipOval(
-                  child: ColoredBox(
-                    color: Aurora.sheet,
-                    child: GestureDetector(
-                      onScaleStart: (_) => _side0 = _side,
-                      onScaleUpdate: (e) {
-                        if (_image == null) return;
-                        setState(() {
-                          final perPx = _side / d;
-                          _c -= e.focalPointDelta * perPx;
-                          if (e.pointerCount > 1) _side = _side0 / e.scale;
-                          _clamp();
-                        });
-                      },
-                      child: SizedBox.square(
-                        dimension: d,
-                        child: _image == null
-                            ? const Center(child: CircularProgressIndicator(strokeWidth: 2, color: Aurora.lilac))
-                            : CustomPaint(painter: _Crop(_image!, _c, _side)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text('הזז ושנה גודל בשתי אצבעות', style: t.bodyMedium?.copyWith(color: Aurora.muted)),
-            const SizedBox(height: 22),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  'תמונות של ${widget.person.name}',
-                  style: t.titleSmall?.copyWith(color: Aurora.text, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 76,
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                scrollDirection: Axis.horizontal,
-                itemCount: _options.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, i) {
-                  final f = _options[i];
-                  final on = f.photo == _face.photo;
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      _open(f);
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: on ? Aurora.lilac : Colors.transparent, width: 2),
-                      ),
-                      child: FaceAvatar(f, size: 64),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: Row(
-                children: [
-                  if (own)
-                    Expanded(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: Aurora.muted),
-                        onPressed: _automatic,
-                        icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                        label: const Text('בחירה אוטומטית'),
-                      ),
-                    ),
-                  if (own) const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Aurora.lilac,
-                        foregroundColor: Aurora.night,
-                        minimumSize: const Size.fromHeight(50),
-                      ),
-                      onPressed: _image == null ? null : _save,
-                      icon: const Icon(Icons.check_rounded),
-                      label: const Text('שמירה', style: TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+              )
+            else ...[
+              cropper,
+              ...controls,
+            ],
           ],
         ),
       ),

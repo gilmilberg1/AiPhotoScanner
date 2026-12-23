@@ -426,7 +426,12 @@ class FlowDayHeading extends StatelessWidget {
       height: height,
       child: BakedPaint(
         margin: 24,
-        painter: _HeadingFlow(nameWidth: tp.width, first: first, fromMemories: fromMemories),
+        painter: _HeadingFlow(
+          nameWidth: tp.width,
+          first: first,
+          fromMemories: fromMemories,
+          k: MediaQuery.sizeOf(context).shortestSide / 360,
+        ),
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -447,9 +452,12 @@ class FlowDayHeading extends StatelessWidget {
 }
 
 class _HeadingFlow extends CustomPainter {
-  _HeadingFlow({required this.nameWidth, required this.first, required this.fromMemories});
+  _HeadingFlow({required this.nameWidth, required this.first, required this.fromMemories, required this.k});
   final double nameWidth;
   final bool first, fromMemories;
+
+  /// The design's scale: the phone's short side over 360.
+  final double k;
 
   /// A smooth curve through [pts] (Catmull-Rom).
   static Path through(List<Offset> pts) {
@@ -465,7 +473,9 @@ class _HeadingFlow extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
-    final k = w / 360;
+    // Measured from the right, where the memories start, so a wide screen
+    // keeps the design's shape.
+    double fromRight(double x) => w - (360 - x) * k;
     final y = FlowDayHeading.nameMid;
     final right = w - FlowDayHeading.nameRight + 9;
     final left = w - FlowDayHeading.nameRight - nameWidth - 8;
@@ -477,10 +487,10 @@ class _HeadingFlow extends CustomPainter {
         paintFlow(
           canvas,
           through([
-            Offset(161.9 * k, -4),
-            Offset(181.4 * k, 13.9),
-            Offset(209.3 * k, 27.9),
-            Offset(math.max(230.2 * k, left - 40), 31.3),
+            Offset(fromRight(161.9), -4),
+            Offset(fromRight(181.4), 13.9),
+            Offset(fromRight(209.3), 27.9),
+            Offset(math.max(fromRight(230.2), left - 40), 31.3),
             Offset(left, y - 0.7),
           ]),
           Rect.fromLTRB(0, -4, w, y),
@@ -516,7 +526,7 @@ class _HeadingFlow extends CustomPainter {
 
   @override
   bool shouldRepaint(_HeadingFlow old) =>
-      old.nameWidth != nameWidth || old.first != first || old.fromMemories != fromMemories;
+      old.nameWidth != nameWidth || old.first != first || old.fromMemories != fromMemories || old.k != k;
 }
 
 /// The flow line down the right side of a group of photos. Where the line

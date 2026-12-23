@@ -8,6 +8,7 @@ import 'family.dart';
 import 'family_map.dart';
 import 'glass.dart';
 import 'native.dart';
+import 'layout.dart';
 import 'nasi.dart';
 import 'obsidian.dart';
 import 'people.dart';
@@ -294,191 +295,199 @@ class _FamilyViewState extends State<FamilyView> {
     final leader = people.remove(nasi);
     final root = people[focus]?.id ?? people[f.me]?.id;
     final pending = f.suggestions().where((pair) => people.containsKey(pair.$1) && people.containsKey(pair.$2)).length;
+    final wide = isLandscape(context);
+    final toolbar = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (root != null && focus != null)
+          TextButton(
+            onPressed: () => select(null),
+            child: Text(
+              focus == f.me
+                  ? 'חזרה לעץ'
+                  : f.me == null
+                  ? 'חזרה'
+                  : 'חזרה אליי',
+            ),
+          ),
+        if (pending > 0) TextButton(onPressed: () => propose(people), child: Text('הצעות ($pending)')),
+        Flexible(
+          child: TextButton.icon(
+            icon: Icon(all ? Icons.unfold_less : Icons.unfold_more, size: 17),
+            onPressed: () => setState(() {
+              all = !all;
+              framing = null;
+              expanded.clear();
+            }),
+            label: Text(all ? 'קיפול' : 'כולם', maxLines: 1),
+          ),
+        ),
+        IconButton(
+          tooltip: 'מרכוז',
+          icon: const Icon(Icons.center_focus_strong),
+          onPressed: () => setState(() => framing = null),
+        ),
+        IconButton(
+          tooltip: 'איך משתמשים?',
+          icon: const Icon(Icons.help_outline),
+          onPressed: () => choose<void>('מפת המשפחה', const [
+            ListTile(
+              title: Text('לחיצה ארוכה להגדרה כנשיא הדור. לחצו על הדיוקן להארת הקשרים ועל הכיתוב לפתיחת האלבום.'),
+            ),
+            ListTile(
+              title: Text('לחיצה על אדם מעבירה אליו את מרכז המפה. לחיצה ארוכה מאפשרת לסמן ״זה אני״ או לערוך קשר.'),
+            ),
+            ListTile(
+              title: Text(
+                'החזיקו וגררו מאדם לאדם להגדרת קשר. לחצו על קו לתמונות משותפות. אפשר להזיז את המפה ולצבוט להגדלה.',
+              ),
+            ),
+          ]),
+        ),
+      ],
+    );
+    final tree = LayoutBuilder(
+      builder: (context, box) {
+        final header = leader == null ? 0.0 : (box.maxHeight * .205).clamp(76.0, 108.0);
+        final view = Size(box.maxWidth, math.max(1, box.maxHeight - header));
+        final map = FamilyMap(
+          f,
+          people.keys.toList(),
+          root,
+          expanded,
+          all,
+          view,
+          focusSelf: focus != null && focus == f.me,
+          order: order,
+        );
+        final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
+        if (framing != key) {
+          framing = key;
+          // Centred on what is drawn, every time the tree changes:
+          // opening, folding, a branch, another person in the middle.
+          // The user's own pinch or drag stays until the next change.
+          // Readable first: a big tree keeps faces and names readable,
+          // and the rest is a drag or a pinch away.
+          final b = map.bounds;
+          // On its side there is less height, so the tree may start a little smaller.
+          final readable = wide ? .7 : .86;
+          final scale = math.min(1.0, math.max(readable, math.min(view.width / b.width, view.height / b.height)));
+          final dx = view.width / 2 - b.center.dx * scale;
+          final dy = b.height * scale <= view.height ? view.height / 2 - b.center.dy * scale : 8 - b.top * scale;
+          camera.value = Matrix4.identity()
+            ..translateByDouble(dx, dy, 0, 1)
+            ..scaleByDouble(scale, scale, 1, 1);
+        }
+        final viewer = Directionality(
+          textDirection: TextDirection.ltr,
+          child: InteractiveViewer(
+            transformationController: camera,
+            constrained: false,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            minScale: .32,
+            maxScale: 3,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: SizedBox.fromSize(
+                key: canvas,
+                size: map.size,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => shared(map.hit(d.localPosition), people),
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey((root, focus)),
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: const Duration(milliseconds: 650),
+                          builder: (_, progress, _) => CustomPaint(painter: FamilyThreads(map, progress)),
+                        ),
+                      ),
+                    ),
+                    for (final id in map.points.keys)
+                      AnimatedPositioned(
+                        key: ValueKey(id),
+                        duration: const Duration(milliseconds: 310),
+                        curve: Curves.easeOutCubic,
+                        left: map.points[id]!.dx - 46,
+                        top: map.points[id]!.dy - map.sizes[id]! / 2,
+                        width: 92,
+                        child: _Relative(
+                          person: people[id]!,
+                          size: map.sizes[id]!,
+                          self: id == f.me,
+                          selected: id == root,
+                          kin: map.relatives[id],
+                          actions: actions,
+                          edit: edit,
+                          move: (p, at) => move(p, at, map),
+                          household: f
+                              .neighbors(id)
+                              .entries
+                              .any(
+                                (e) =>
+                                    map.points.containsKey(e.key) && (e.value == Kin.parent || e.value == Kin.partner),
+                              ),
+                          onTap: () => select(id == focus ? null : id),
+                        ),
+                      ),
+                    if (!all)
+                      for (final id in map.branches)
+                        Positioned(
+                          left: map.points[id]!.dx + map.sizes[id]! / 2 - 10,
+                          top: map.points[id]!.dy - 49,
+                          child: IconButton.filledTonal(
+                            tooltip: 'ענף ${people[id]!.name}',
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 17,
+                            icon: Icon(expanded.contains(id) ? Icons.unfold_less : Icons.unfold_more),
+                            onPressed: () => setState(() {
+                              if (!expanded.add(id)) expanded.remove(id);
+                            }),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        if (leader == null) return viewer;
+        return NasiScene(
+          person: leader,
+          map: map,
+          camera: camera,
+          height: header,
+          album: () => widget.open(leader),
+          actions: () => actions(leader),
+          child: viewer,
+        );
+      },
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (root != null && focus != null)
-                TextButton(
-                  onPressed: () => select(null),
-                  child: Text(
-                    focus == f.me
-                        ? 'חזרה לעץ'
-                        : f.me == null
-                        ? 'חזרה'
-                        : 'חזרה אליי',
-                  ),
-                ),
-              if (pending > 0) TextButton(onPressed: () => propose(people), child: Text('הצעות ($pending)')),
-              Flexible(
-                child: TextButton.icon(
-                  icon: Icon(all ? Icons.unfold_less : Icons.unfold_more, size: 17),
-                  onPressed: () => setState(() {
-                    all = !all;
-                    framing = null;
-                    expanded.clear();
-                  }),
-                  label: Text(all ? 'קיפול' : 'כולם', maxLines: 1),
-                ),
-              ),
-              IconButton(
-                tooltip: 'מרכוז',
-                icon: const Icon(Icons.center_focus_strong),
-                onPressed: () => setState(() => framing = null),
-              ),
-              IconButton(
-                tooltip: 'איך משתמשים?',
-                icon: const Icon(Icons.help_outline),
-                onPressed: () => choose<void>('מפת המשפחה', const [
-                  ListTile(
-                    title: Text('לחיצה ארוכה להגדרה כנשיא הדור. לחצו על הדיוקן להארת הקשרים ועל הכיתוב לפתיחת האלבום.'),
-                  ),
-                  ListTile(
-                    title: Text(
-                      'לחיצה על אדם מעבירה אליו את מרכז המפה. לחיצה ארוכה מאפשרת לסמן ״זה אני״ או לערוך קשר.',
-                    ),
-                  ),
-                  ListTile(
-                    title: Text(
-                      'החזיקו וגררו מאדם לאדם להגדרת קשר. לחצו על קו לתמונות משותפות. אפשר להזיז את המפה ולצבוט להגדלה.',
-                    ),
-                  ),
-                ]),
-              ),
-            ],
-          ),
+          if (!wide) toolbar,
           if (root == null)
             const Text(
               'לחיצה ארוכה לסימון ״זה אני״ · גרירה בין בועות לקישור',
               style: TextStyle(color: Aurora.muted, fontSize: 12),
             ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final header = leader == null ? 0.0 : (box.maxHeight * .205).clamp(76.0, 108.0);
-                final view = Size(box.maxWidth, math.max(1, box.maxHeight - header));
-                final map = FamilyMap(
-                  f,
-                  people.keys.toList(),
-                  root,
-                  expanded,
-                  all,
-                  view,
-                  focusSelf: focus != null && focus == f.me,
-                  order: order,
-                );
-                final key = '$root/$view/${map.center}/${map.size}/$all/$expanded';
-                if (framing != key) {
-                  framing = key;
-                  // Centred on what is drawn, every time the tree changes:
-                  // opening, folding, a branch, another person in the middle.
-                  // The user's own pinch or drag stays until the next change.
-                  // Readable first: a big tree keeps faces and names readable,
-                  // and the rest is a drag or a pinch away.
-                  final b = map.bounds;
-                  final scale = math.min(1.0, math.max(.86, math.min(view.width / b.width, view.height / b.height)));
-                  final dx = view.width / 2 - b.center.dx * scale;
-                  final dy = b.height * scale <= view.height
-                      ? view.height / 2 - b.center.dy * scale
-                      : 8 - b.top * scale;
-                  camera.value = Matrix4.identity()
-                    ..translateByDouble(dx, dy, 0, 1)
-                    ..scaleByDouble(scale, scale, 1, 1);
-                }
-                final viewer = Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: InteractiveViewer(
-                    transformationController: camera,
-                    constrained: false,
-                    boundaryMargin: const EdgeInsets.all(double.infinity),
-                    minScale: .32,
-                    maxScale: 3,
-                    child: Directionality(
-                      textDirection: TextDirection.rtl,
-                      child: SizedBox.fromSize(
-                        key: canvas,
-                        size: map.size,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTapUp: (d) => shared(map.hit(d.localPosition), people),
-                                child: TweenAnimationBuilder<double>(
-                                  key: ValueKey((root, focus)),
-                                  tween: Tween(begin: 0.0, end: 1.0),
-                                  duration: const Duration(milliseconds: 650),
-                                  builder: (_, progress, _) => CustomPaint(painter: FamilyThreads(map, progress)),
-                                ),
-                              ),
-                            ),
-                            for (final id in map.points.keys)
-                              AnimatedPositioned(
-                                key: ValueKey(id),
-                                duration: const Duration(milliseconds: 310),
-                                curve: Curves.easeOutCubic,
-                                left: map.points[id]!.dx - 46,
-                                top: map.points[id]!.dy - map.sizes[id]! / 2,
-                                width: 92,
-                                child: _Relative(
-                                  person: people[id]!,
-                                  size: map.sizes[id]!,
-                                  self: id == f.me,
-                                  selected: id == root,
-                                  kin: map.relatives[id],
-                                  actions: actions,
-                                  edit: edit,
-                                  move: (p, at) => move(p, at, map),
-                                  household: f
-                                      .neighbors(id)
-                                      .entries
-                                      .any(
-                                        (e) =>
-                                            map.points.containsKey(e.key) &&
-                                            (e.value == Kin.parent || e.value == Kin.partner),
-                                      ),
-                                  onTap: () => select(id == focus ? null : id),
-                                ),
-                              ),
-                            if (!all)
-                              for (final id in map.branches)
-                                Positioned(
-                                  left: map.points[id]!.dx + map.sizes[id]! / 2 - 10,
-                                  top: map.points[id]!.dy - 49,
-                                  child: IconButton.filledTonal(
-                                    tooltip: 'ענף ${people[id]!.name}',
-                                    visualDensity: VisualDensity.compact,
-                                    iconSize: 17,
-                                    icon: Icon(expanded.contains(id) ? Icons.unfold_less : Icons.unfold_more),
-                                    onPressed: () => setState(() {
-                                      if (!expanded.add(id)) expanded.remove(id);
-                                    }),
-                                  ),
-                                ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-                if (leader == null) return viewer;
-                return NasiScene(
-                  person: leader,
-                  map: map,
-                  camera: camera,
-                  height: header,
-                  album: () => widget.open(leader),
-                  actions: () => actions(leader),
-                  child: viewer,
-                );
-              },
-            ),
+            child: wide
+                ? Stack(
+                    children: [
+                      Positioned.fill(child: tree),
+                      // On its side the buttons float over the tree's corner.
+                      PositionedDirectional(end: 0, top: 0, width: 340, child: toolbar),
+                    ],
+                  )
+                : tree,
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 32),
+            padding: EdgeInsets.only(bottom: wide ? 6 : 32),
             child: Wrap(
               spacing: 12,
               alignment: WrapAlignment.center,

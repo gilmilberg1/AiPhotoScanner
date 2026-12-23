@@ -4,6 +4,8 @@ import 'shortcuts.dart';
 
 import 'dart:async';
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'actions.dart';
@@ -13,6 +15,7 @@ import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
 import 'learning.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -630,27 +633,26 @@ class SearchTabState extends State<SearchTab> {
       if (m.filterLabel.isNotEmpty) _chip(Icons.event_rounded, m.filterLabel),
     ];
     final refine = m.mode == Mode.search ? _refineChips(m) : const <(String, String, Widget?)>[];
+    final wide = isLandscape(context);
+    final actions = <Widget>[
+      TextButton.icon(
+        onPressed: () => addAlbum(context, ids),
+        icon: const Icon(Icons.photo_album_outlined),
+        label: const Text('שמירת תוצאות'),
+      ),
+      TextButton.icon(
+        onPressed: () => shortcuts(context, 'הוספה לחיפוש', [
+          for (final q in ['השנה', 'בקיץ שעבר', 'ליד הבית', 'בחו"ל', for (final p in m.people.people) p.name])
+            (Icons.manage_search_rounded, q, () => searchFor('${m.query} $q')),
+        ]),
+        icon: const Icon(Icons.tune),
+        label: const Text('סינון נוסף'),
+      ),
+    ];
     final out = <Widget>[
-      if (ids.isNotEmpty && !m.selecting)
+      if (ids.isNotEmpty && !m.selecting && !wide)
         SliverToBoxAdapter(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              TextButton.icon(
-                onPressed: () => addAlbum(context, ids),
-                icon: const Icon(Icons.photo_album_outlined),
-                label: const Text('שמירת תוצאות'),
-              ),
-              TextButton.icon(
-                onPressed: () => shortcuts(context, 'הוספה לחיפוש', [
-                  for (final q in ['השנה', 'בקיץ שעבר', 'ליד הבית', 'בחו"ל', for (final p in m.people.people) p.name])
-                    (Icons.manage_search_rounded, q, () => searchFor('${m.query} $q')),
-                ]),
-                icon: const Icon(Icons.tune),
-                label: const Text('סינון נוסף'),
-              ),
-            ],
-          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: actions),
         ),
       SliverToBoxAdapter(
         child: Padding(
@@ -667,6 +669,8 @@ class SearchTabState extends State<SearchTab> {
                 ),
               Expanded(child: Text(summary, style: t.titleSmall)),
               ...chips,
+              // On its side the actions share the summary's row.
+              if (wide && ids.isNotEmpty && !m.selecting) ...actions,
             ],
           ),
         ),
@@ -1151,29 +1155,42 @@ class _BestMatches extends StatelessWidget {
   final List<int> ids;
 
   @override
-  Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    final small = (w - 24 - 12) / 3;
-    final big = small * 2 + 6;
-    Widget tile(int i, double size) => SizedBox(
-      width: size,
-      height: size,
-      child: PhotoTile(ids: ids, index: i, radius: 16),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-      child: SizedBox(
-        height: big,
-        child: Row(
-          children: [
-            tile(0, big),
-            const SizedBox(width: 6),
-            Column(children: [tile(1, small), const SizedBox(height: 6), tile(2, small)]),
-          ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final w = box.maxWidth;
+      Widget tile(int i, double size) => SizedBox(
+        width: size,
+        height: size,
+        child: PhotoTile(ids: ids, index: i, radius: 16),
+      );
+      // On its side the screen is low: the three best matches stand in one row.
+      if (w > 600) {
+        final size = math.min((w - 24 - 12) / 3, 220.0);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [for (var i = 0; i < 3; i++) tile(i, size)],
+          ),
+        );
+      }
+      final small = (w - 24 - 12) / 3;
+      final big = small * 2 + 6;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        child: SizedBox(
+          height: big,
+          child: Row(
+            children: [
+              tile(0, big),
+              const SizedBox(width: 6),
+              Column(children: [tile(1, small), const SizedBox(height: 6), tile(2, small)]),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 class _EventHeader extends StatelessWidget {

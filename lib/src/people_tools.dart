@@ -248,101 +248,117 @@ mixin _PeopleTools on State<PeoplePage> {
     },
   );
 
-  Widget _toolbar(PeopleSummary p) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    child: Column(
+  Widget _toolbar(PeopleSummary p) {
+    final searchRow = Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: search,
-                onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'חיפוש לפי שם',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: query.isEmpty
-                      ? null
-                      : TextButton(
-                          onPressed: () => setState(() {
-                            search.clear();
-                            query = '';
-                          }),
-                          child: const Text('נקה'),
-                        ),
-                ),
-              ),
+        Expanded(
+          child: TextField(
+            controller: search,
+            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'חיפוש לפי שם',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: query.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: () => setState(() {
+                        search.clear();
+                        query = '';
+                      }),
+                      child: const Text('נקה'),
+                    ),
             ),
-            PopupMenuButton<int>(
-              tooltip: 'מיון',
-              initialValue: sort,
-              icon: const Icon(Icons.sort),
-              onSelected: (v) {
-                setState(() => sort = v);
-                _save();
-              },
-              itemBuilder: (_) => [
-                for (final (i, label) in ['כמות תמונות', 'שם', 'תמונה אחרונה'].indexed)
-                  PopupMenuItem(value: i, child: Text(label)),
-              ],
-            ),
-            IconButton(
-              tooltip: dense ? 'פנים גדולות' : 'רשת צפופה',
-              icon: Icon(dense ? Icons.bubble_chart : Icons.grid_view),
-              onPressed: () {
-                setState(() => dense = !dense);
-                _save();
-              },
-            ),
-            if (albums.isNotEmpty)
-              IconButton(
-                tooltip: 'אלבומים חכמים',
-                onPressed: _saved,
-                icon: const Icon(Icons.collections_bookmark_outlined),
-              ),
+          ),
+        ),
+        PopupMenuButton<int>(
+          tooltip: 'מיון',
+          initialValue: sort,
+          icon: const Icon(Icons.sort),
+          onSelected: (v) {
+            setState(() => sort = v);
+            _save();
+          },
+          itemBuilder: (_) => [
+            for (final (i, label) in ['כמות תמונות', 'שם', 'תמונה אחרונה'].indexed)
+              PopupMenuItem(value: i, child: Text(label)),
           ],
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final (i, label) in [
-                'הכול',
-                'מועדפים',
-                'משפחה',
-                'ללא שם',
-                if (hidden.isNotEmpty || filter == 4) 'מוסתרים',
-              ].indexed)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: ChoiceChip(
-                    label: Text(label),
-                    showCheckmark: false,
-                    selected: filter == i,
-                    onSelected: (_) => setState(() {
-                      filter = i;
-                      chosen.clear();
-                    }),
-                  ),
-                ),
-            ],
-          ),
+        IconButton(
+          tooltip: dense ? 'פנים גדולות' : 'רשת צפופה',
+          icon: Icon(dense ? Icons.bubble_chart : Icons.grid_view),
+          onPressed: () {
+            setState(() => dense = !dense);
+            _save();
+          },
         ),
-        if (chosen.isEmpty)
-          Text(
-            dense ? 'לחיצה ארוכה לבחירת כמה אנשים' : 'לחיצה ארוכה לבחירה · גרירת בועה לאיחוד',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        if (p.questions.isNotEmpty && chosen.isEmpty)
-          TextButton.icon(
-            onPressed: () => setState(() => review = !review),
-            icon: Icon(review ? Icons.expand_less : Icons.compare_arrows),
-            label: Text(review ? 'סגירת הבדיקה' : 'בדיקת הצעות לאיחוד (${p.questions.length})'),
+        if (albums.isNotEmpty)
+          IconButton(
+            tooltip: 'אלבומים חכמים',
+            onPressed: _saved,
+            icon: const Icon(Icons.collections_bookmark_outlined),
           ),
       ],
-    ),
-  );
+    );
+    final chips = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, label) in [
+            'הכול',
+            'מועדפים',
+            'משפחה',
+            'ללא שם',
+            if (hidden.isNotEmpty || filter == 4) 'מוסתרים',
+          ].indexed)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(
+                label: Text(label),
+                showCheckmark: false,
+                selected: filter == i,
+                onSelected: (_) => setState(() {
+                  filter = i;
+                  chosen.clear();
+                }),
+              ),
+            ),
+        ],
+      ),
+    );
+    // On its side the search and the filters share one row.
+    final wide = isLandscape(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Column(
+        children: [
+          if (wide)
+            Row(
+              children: [
+                Expanded(flex: 5, child: searchRow),
+                const SizedBox(width: 12),
+                Expanded(flex: 6, child: chips),
+              ],
+            )
+          else ...[
+            searchRow,
+            chips,
+          ],
+          if (chosen.isEmpty)
+            Text(
+              dense ? 'לחיצה ארוכה לבחירת כמה אנשים' : 'לחיצה ארוכה לבחירה · גרירת בועה לאיחוד',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (p.questions.isNotEmpty && chosen.isEmpty)
+            TextButton.icon(
+              onPressed: () => setState(() => review = !review),
+              icon: Icon(review ? Icons.expand_less : Icons.compare_arrows),
+              label: Text(review ? 'סגירת הבדיקה' : 'בדיקת הצעות לאיחוד (${p.questions.length})'),
+            ),
+        ],
+      ),
+    );
+  }
 
   MatchPeople _match = MatchPeople.all;
 

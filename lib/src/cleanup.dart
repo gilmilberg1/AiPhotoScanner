@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'actions.dart';
 import 'cleanup_logic.dart';
 import 'format.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'native.dart';
 import 'people.dart';
@@ -339,8 +340,12 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                   ]),
                 ],
               );
+        // On its side the screen is low: a slimmer title and action bar
+        // leave room for the photos.
+        final wide = isLandscape(context);
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: wide ? 46 : null,
             title: Text(const ['כפולות ודומות', 'לא מוצלחות', 'צילומי מסך', 'התקבלו בוואטסאפ'][_tabs.index]),
             actions: [
               if (_before != null && _beforeTab == _tabs.index)
@@ -355,11 +360,11 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
             bottom: s == null || _peopleChips().isEmpty
                 ? null
                 : PreferredSize(
-                    preferredSize: const Size.fromHeight(48),
+                    preferredSize: Size.fromHeight(wide ? 42 : 48),
                     child: Column(
                       children: [
                         SizedBox(
-                          height: 48,
+                          height: wide ? 42 : 48,
                           child: ListView(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: Gap.m, vertical: 6),
@@ -492,6 +497,8 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
   Widget _bottom() {
     final cs = Theme.of(context).colorScheme;
     final n = _selected.length;
+    final wide = isLandscape(context);
+    final tall = wide ? 42.0 : 52.0;
     return AnimatedSize(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
@@ -499,13 +506,15 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
           ? const SizedBox(width: double.infinity)
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
+                padding: wide
+                    ? const EdgeInsets.fromLTRB(Gap.l, 4, Gap.l, 6)
+                    : const EdgeInsets.fromLTRB(Gap.l, Gap.s, Gap.l, Gap.m),
                 child: Row(
                   children: [
                     Tooltip(
                       message: 'בטל את כל הסימונים בלשונית',
                       child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(52, 52)),
+                        style: OutlinedButton.styleFrom(minimumSize: Size(52, tall)),
                         onPressed: _unmarkAll,
                         child: const Text('נקה סימון'),
                       ),
@@ -516,7 +525,7 @@ class _CleanupPageState extends State<CleanupPage> with SingleTickerProviderStat
                         style: FilledButton.styleFrom(
                           backgroundColor: cs.error,
                           foregroundColor: cs.onError,
-                          minimumSize: const Size.fromHeight(52),
+                          minimumSize: Size.fromHeight(tall),
                         ),
                         onPressed: _deleting ? null : _delete,
                         icon: _deleting

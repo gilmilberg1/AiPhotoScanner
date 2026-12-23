@@ -12,6 +12,10 @@ import 'package:photosearch/src/thumbs.dart';
 void main() {
   testWidgets('cleanup screen, memories and a time search', (tester) async {
     await tester.binding.setSurfaceSize(const Size(420, 900));
+    // The screen's own size too, so that the layout sees an upright phone.
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final calls = <MethodCall>[];
     final kinds = kindPrompts.keys.toList();
     Float32List chances(List<String> top) {

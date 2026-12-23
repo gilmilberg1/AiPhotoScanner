@@ -16,6 +16,7 @@ import 'format.dart';
 import 'glass.dart';
 import 'grid.dart';
 import 'memories.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'nasi.dart';
 import 'native.dart';
@@ -156,28 +157,32 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
         final pending = p.questions.where((q) => !deferred.contains(q.group)).toList();
         final s = model.scan;
         final nothing = model.people.people.isEmpty && model.people.groups.isEmpty;
+        final wide = isLandscape(context);
+        final segments = SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('אנשים')),
+            ButtonSegment(value: true, label: Text('משפחה')),
+          ],
+          selected: {familyMode},
+          onSelectionChanged: (s) {
+            setState(() {
+              familyMode = s.single;
+              chosen.clear();
+            });
+            if (!familyMode) _loadTools();
+          },
+        );
+        // On its side the choice between people and family sits in the
+        // title's row, leaving the height for the faces and the tree.
         final title = Column(
           children: [
             ScreenTitle(
               'אנשים',
               subtitle: p.people.isEmpty ? null : 'המשפחה שלנו  ·  ${count(model.people.people.length)} אנשים מזוהים',
-              actions: [if (!widget.embedded) const BackButton()],
+              actions: [if (wide) segments, if (!widget.embedded) const BackButton()],
             ),
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: false, label: Text('אנשים')),
-                ButtonSegment(value: true, label: Text('משפחה')),
-              ],
-              selected: {familyMode},
-              onSelectionChanged: (s) {
-                setState(() {
-                  familyMode = s.single;
-                  chosen.clear();
-                });
-                if (!familyMode) _loadTools();
-              },
-            ),
+            if (!wide) segments,
           ],
         );
         final bottom = SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24));
@@ -417,7 +422,10 @@ class _BubbleCloud extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final k = box.maxWidth / 360;
+        // The pattern is drawn for a phone 360 wide; on its side the patterns
+        // stand side by side, starting from the right.
+        final cols = math.max(1, (box.maxWidth / 360).round());
+        final k = box.maxWidth / (360 * cols);
         final n = people.length;
         int slot(int i) {
           final local = i % slots.length;
@@ -428,7 +436,8 @@ class _BubbleCloud extends StatelessWidget {
 
         Rect bounds(int i) {
           final (x, y, d) = slots[slot(i)];
-          return Rect.fromLTWH(x * k, (y + 498 * (i ~/ 6)) * k, d * k, d * k);
+          final tile = i ~/ 6, col = cols - 1 - tile % cols, row = tile ~/ cols;
+          return Rect.fromLTWH((x + 360 * col) * k, (y + 498 * row) * k, d * k, d * k);
         }
 
         final height = [for (var i = 0; i < n; i++) bounds(i).bottom].reduce(math.max) + 16;
@@ -1081,9 +1090,11 @@ class _PersonPageState extends State<PersonPage> {
   Widget _header(BuildContext context, PersonInfo p, String name, int n, int? since) {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    // On its side the cover is lower, so the photos start on the first screen.
+    final wide = isLandscape(context);
     return SliverAppBar(
       pinned: true,
-      expandedHeight: 300,
+      expandedHeight: wide ? 210 : 300,
       foregroundColor: Colors.white,
       backgroundColor: cs.surface,
       surfaceTintColor: Colors.transparent,
@@ -1182,7 +1193,7 @@ class _PersonPageState extends State<PersonPage> {
                             child: Container(
                               padding: const EdgeInsets.all(3),
                               decoration: BoxDecoration(shape: BoxShape.circle, color: cs.surface),
-                              child: FaceAvatar(p.cover, size: 104),
+                              child: FaceAvatar(p.cover, size: wide ? 84 : 104),
                             ),
                           ),
                           if (p.named)

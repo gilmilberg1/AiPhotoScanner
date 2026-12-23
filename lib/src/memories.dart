@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'format.dart';
 import 'glass.dart';
 import 'model.dart';
+import 'layout.dart';
 import 'obsidian.dart';
 import 'people.dart';
 import 'story.dart';
@@ -85,7 +86,7 @@ class MemoriesStrip extends StatelessWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     // Small pebbles in one row from the right, a few on screen at once, each
     // a little higher or lower than the one beside it.
-    final k = MediaQuery.sizeOf(context).width / 360;
+    final k = designScale(context);
     final w = bubble * k, gap = 12 * k, drop = 8 * k;
     return SizedBox(
       height: height * k,

@@ -11,6 +11,7 @@ import 'format.dart';
 import 'grid.dart';
 import 'learning.dart';
 import 'memories.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'obsidian.dart';
 import 'shell.dart';
@@ -125,7 +126,8 @@ class PhotosTabState extends State<PhotosTab> {
                   hasScrollBody: false,
                   child: EmptyState(icon: Icons.photo_outlined, title: 'אין עדיין תמונות בטלפון'),
                 ),
-              if (gridColumns(context) <= 4)
+              // On its side the days keep their collage, two groups to a row.
+              if (gridColumns(context) <= 4 || (isLandscape(context) && model.columns == null))
                 ...dayCollage(context, ids, m.galleryDates, fromMemories: !m.selecting && m.memories.isNotEmpty)
               else
                 ...photoGrid(context, ids, dates: m.galleryDates, headings: GridHeadings.days),

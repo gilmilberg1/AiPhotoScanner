@@ -9,6 +9,7 @@ import 'cleanup.dart';
 import 'cleanup_logic.dart';
 import 'format.dart';
 import 'glass.dart';
+import 'layout.dart';
 import 'model.dart';
 import 'thumbs.dart';
 import 'ui.dart';
@@ -42,6 +43,75 @@ class CleanupHub extends StatelessWidget {
         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CleanupPage(initialTab: tab)));
     // The rows zigzag down the screen, joined by glowing lines.
     double centerOf(int i) => i.isEven ? 0.62 : 0.38;
+    final wide = isLandscape(context);
+    final Widget hero = SizedBox(
+      height: 150,
+      child: Glass(
+        shape: const FeatureShape.storage(),
+        glow: 0.25,
+        rim: .7,
+        padding: const EdgeInsetsDirectional.fromSTEB(26, 10, 18, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: Aurora.muted)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      bytesText(total),
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        fontFamily: 'Heebo',
+                        fontSize: 36,
+                        height: 1.1,
+                        fontWeight: FontWeight.w800,
+                        color: Aurora.text,
+                        shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 18)],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.check_rounded, size: 16, color: Aurora.lilac),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          m.freedBytes > 0
+                              ? 'פינית עד היום \u2066${bytesText(m.freedBytes)}\u2069'
+                              : 'שום דבר לא נמחק בלי אישור שלך',
+                          style: t.bodySmall?.copyWith(color: Aurora.muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: Gap.s),
+            _Gauge(share: share),
+          ],
+        ),
+      ),
+    );
+    Widget row(int i) {
+      final (icon, color, title, ids, tab) = rows[i];
+      return _Row(
+        seed: i,
+        icon: icon,
+        color: color,
+        title: title,
+        subtitle: ids.isEmpty ? 'אין מה לנקות' : '${count(ids.length)} תמונות · \u2066${bytesText(bytes(ids))}\u2069',
+        ids: ids,
+        onTap: () => open(tab),
+      );
+    }
+
     return CustomScrollView(
       controller: controller,
       slivers: [
@@ -74,92 +144,54 @@ class CleanupHub extends StatelessWidget {
                     action: SizedBox(width: 160, child: LinearProgressIndicator()),
                   ),
           )
-        else ...[
+        else if (wide) ...[
+          // On its side: the space to free on the right, the four kinds of
+          // photos beside it, two by two.
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(22, 8, 22, 0),
-              child: SizedBox(
-                height: 150,
-                child: Glass(
-                  shape: const FeatureShape.storage(),
-                  glow: 0.25,
-                  rim: .7,
-                  padding: const EdgeInsetsDirectional.fromSTEB(26, 10, 18, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('אפשר לפנות עד', style: t.titleSmall?.copyWith(color: Aurora.muted)),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Text(
-                                bytesText(total),
-                                textDirection: TextDirection.ltr,
-                                style: const TextStyle(
-                                  fontFamily: 'Heebo',
-                                  fontSize: 36,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w800,
-                                  color: Aurora.text,
-                                  shadows: [Shadow(color: Color(0x888E6BFF), blurRadius: 18)],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.check_rounded, size: 16, color: Aurora.lilac),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    m.freedBytes > 0
-                                        ? 'פינית עד היום \u2066${bytesText(m.freedBytes)}\u2069'
-                                        : 'שום דבר לא נמחק בלי אישור שלך',
-                                    style: t.bodySmall?.copyWith(color: Aurora.muted),
-                                  ),
-                                ),
+              child: Row(
+                children: [
+                  Expanded(flex: 4, child: hero),
+                  const SizedBox(width: 22),
+                  Expanded(
+                    flex: 7,
+                    child: Column(
+                      children: [
+                        for (var r = 0; r < rows.length; r += 2) ...[
+                          if (r > 0) const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              for (var i = r; i < r + 2; i++) ...[
+                                if (i > r) const SizedBox(width: 12),
+                                Expanded(child: i < rows.length ? row(i) : const SizedBox.shrink()),
                               ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: Gap.s),
-                      _Gauge(share: share),
-                    ],
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24)),
+        ] else ...[
+          SliverToBoxAdapter(
+            child: Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 0), child: hero),
           ),
           SliverToBoxAdapter(child: LinkGap(from: 0.55, to: centerOf(0), height: 36, inset: 10)),
           SliverList.builder(
             itemCount: rows.length,
             itemBuilder: (context, i) {
-              final (icon, color, title, ids, tab) = rows[i];
               return Column(
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 22),
                     child: Align(
                       alignment: i.isEven ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                      child: FractionallySizedBox(
-                        widthFactor: const [.69, .72, .66, .65][i],
-                        child: _Row(
-                          seed: i,
-                          icon: icon,
-                          color: color,
-                          title: title,
-                          subtitle: ids.isEmpty
-                              ? 'אין מה לנקות'
-                              : '${count(ids.length)} תמונות · \u2066${bytesText(bytes(ids))}\u2069',
-                          ids: ids,
-                          onTap: () => open(tab),
-                        ),
-                      ),
+                      child: FractionallySizedBox(widthFactor: const [.69, .72, .66, .65][i], child: row(i)),
                     ),
                   ),
                   if (i < rows.length - 1) LinkGap(from: centerOf(i), to: centerOf(i + 1), height: 25),
