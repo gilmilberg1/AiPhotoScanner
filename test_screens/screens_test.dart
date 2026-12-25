@@ -535,7 +535,9 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         await tester.pump(const Duration(milliseconds: 50));
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
       }
-      await tester.runAsync(() => File('test_screens/out/${prefix}09-family-export-all.png').writeAsBytes(exported.last));
+      await tester.runAsync(
+        () => File('test_screens/out/${prefix}09-family-export-all.png').writeAsBytes(exported.last),
+      );
       await settle(4);
     }
     // The tree's drags are checked upright; on its side only its look.
@@ -744,4 +746,42 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
   await tester.tap(find.text('החיפוש לומד ממך').hitTestable().first);
   await shot('17-learning');
+  if (!landscape && mockup) {
+    // Pinch on an open photo: in, out, and in past full size to close it.
+    Navigator.of(tester.element(find.text('החיפוש לומד ממך').first)).popUntil((r) => r.isFirst);
+    await settle(6);
+    await tester.tap(find.byType(PhotoThumb).hitTestable().first);
+    await settle(8);
+    Future<void> frame(String name) =>
+        expectLater(find.byType(MaterialApp), matchesGoldenFile('out/${prefix}pinch/$name.png'));
+    const c = Offset(180, 400);
+    Future<void> pinch(double from, double to, {String? middle, bool release = true}) async {
+      final a = await tester.startGesture(c - Offset(from / 2, 0), pointer: 91);
+      await tester.pump(const Duration(milliseconds: 16));
+      final b = await tester.startGesture(c + Offset(from / 2, 0), pointer: 92);
+      await tester.pump(const Duration(milliseconds: 16));
+      for (var i = 1; i <= 12; i++) {
+        final d = from + (to - from) * i / 12;
+        await a.moveTo(c - Offset(d / 2, 0));
+        await b.moveTo(c + Offset(d / 2, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        if (i == 8 && middle != null) await frame(middle);
+      }
+      await a.up();
+      await b.up();
+    }
+
+    await frame('0-open');
+    await pinch(80, 240, middle: '1-zooming-in');
+    await settle(4);
+    await frame('2-zoomed-in');
+    await pinch(240, 90, middle: '3-zooming-out');
+    await settle(4);
+    await frame('4-back-to-full');
+    await pinch(260, 110, middle: '5-pinching-to-close');
+    await tester.pump(const Duration(milliseconds: 90));
+    await frame('6-flying-back');
+    await settle(6);
+    await frame('7-closed');
+  }
 }
