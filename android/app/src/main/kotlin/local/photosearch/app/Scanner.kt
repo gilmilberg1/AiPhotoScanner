@@ -82,7 +82,30 @@ object Scanner {
         "videosTotal" to videosTotal,
         "videosDone" to videosDone,
         "videoAccess" to Videos.allowed(ctx),
+        "datesVersion" to datesVersion,
     )
+
+    /** Grows each time photo dates were corrected, so the screens reload them. */
+    @Volatile var datesVersion = 0; private set
+
+    /**
+     * Reads the real date inside photos and videos whose Android date is
+     * missing or doubtful (once per file; kept), then reloads the lists.
+     */
+    private fun fixDates(ctx: Context, photos: List<Library.Item>): List<Library.Item> {
+        val videos = try { Videos.load(ctx); Videos.facts } catch (_: Throwable) { emptyList() }
+        val present = HashSet<Long>(photos.size + videos.size)
+        photos.forEach { present.add(it.id) }
+        videos.forEach { present.add(it.id) }
+        CaptureDates.retain(ctx, present)
+        val changed = CaptureDates.fill(ctx, photos.map { it.facts } + videos) { stop }
+        if (changed == 0) return photos
+        datesVersion++
+        try { Videos.load(ctx) } catch (_: Throwable) {}
+        val again = Library.load(ctx)
+        publish(ctx, true)
+        return again
+    }
 
     @Volatile var videosTotal = 0; private set
     @Volatile var videosDone = 0; private set
@@ -149,7 +172,8 @@ object Scanner {
         lock.setReferenceCounted(false)
         lock.acquire(3 * 60 * 60 * 1000L)
         try {
-            val all = Library.load(ctx)
+            var all = Library.load(ctx)
+            try { all = fixDates(ctx, all) } catch (_: Throwable) {}
             val present = all.mapTo(HashSet(all.size)) { it.id }
             idx.retain(present)
             facts.retain(present)

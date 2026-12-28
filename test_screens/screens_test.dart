@@ -89,6 +89,8 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   final now = DateTime.now();
   // 1-12 in the last weeks, then a year, two and three years back.
   int dateOf(int i) {
+    // How photos copied from another phone looked before the date fix: all on the day of the copy.
+    if (Platform.environment['COPY_DAY'] == '1') return now.subtract(Duration(minutes: i)).millisecondsSinceEpoch;
     // Keep the reference collage at three photos then four, even near midnight.
     if (mockup && i <= 7) {
       final day = now.subtract(Duration(days: i <= 3 ? 0 : 3));
@@ -157,6 +159,10 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
         };
       case 'faceCrop':
         return pic('${a['id']}');
+      case 'backupSave':
+        return {'people': 12, 'photos': 40, 'fixes': 3};
+      case 'backupRestore':
+        return {'peopleAdded': 9, 'peopleJoined': 3, 'ties': 14, 'fixes': 3, 'favorites': 6, 'photos': 40, 'found': 37};
       case 'saveAndShareImage':
         exported.add(a['png'] as Uint8List);
         return true;
@@ -362,6 +368,7 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
 
   await tester.pumpWidget(const PhotoSearchApp());
   await shot('01-photos');
+  if (Platform.environment['COPY_DAY'] == '1') return;
   if (Platform.environment['COUNT_CALLS'] == '1') {
     // What the first photos screen asks the phone for.
     // ignore: avoid_print
@@ -746,9 +753,28 @@ Future<void> run(WidgetTester tester, String prefix, Brightness brightness, {boo
   }
   await tester.tap(find.text('החיפוש לומד ממך').hitTestable().first);
   await shot('17-learning');
+  // Backup for a phone switch: in the menu, the page, and after a restore.
+  Navigator.of(tester.element(find.text('החיפוש לומד ממך').first)).popUntil((r) => r.isFirst);
+  await settle(6);
+  await tester.tap(find.byTooltip('עוד').first);
+  await settle(3);
+  if (landscape) {
+    await tester.ensureVisible(find.text('גיבוי ומעבר טלפון'));
+    await settle(2);
+  }
+  await shot('18a-menu');
+  await tester.tap(find.text('גיבוי ומעבר טלפון').hitTestable().first);
+  await shot('18b-backup');
+  await tester.tap(find.text('שמירת קובץ גיבוי').hitTestable());
+  await shot('18c-saved');
+  await reveal(find.text('בחירת קובץ גיבוי'));
+  await tester.tap(find.text('בחירת קובץ גיבוי').hitTestable());
+  await reveal(find.textContaining('9 אנשים חדשים'));
+  await shot('18d-restored');
+  expect(find.textContaining('9 אנשים חדשים'), findsOneWidget);
   if (!landscape && mockup) {
     // Pinch on an open photo: in, out, and in past full size to close it.
-    Navigator.of(tester.element(find.text('החיפוש לומד ממך').first)).popUntil((r) => r.isFirst);
+    Navigator.of(tester.element(find.text('גיבוי ומעבר טלפון').first)).popUntil((r) => r.isFirst);
     await settle(6);
     await tester.tap(find.byType(PhotoThumb).hitTestable().first);
     await settle(8);

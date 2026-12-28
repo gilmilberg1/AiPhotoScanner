@@ -12,7 +12,7 @@ object Library {
         val id: Long,
         /** Changes when the photo is edited. */
         val stamp: Long,
-        /** When it was taken (or added), in ms. */
+        /** When it was taken, in ms: see [CaptureDates]. */
         val date: Long,
         val size: Long,
         val width: Int,
@@ -21,6 +21,8 @@ object Library {
         val path: String,
         /** File name, lower case. */
         val name: String,
+        /** What Android says, kept for [CaptureDates.fill]. */
+        val facts: CaptureDates.Facts,
     )
 
     @Volatile private var items: List<Item> = emptyList()
@@ -48,16 +50,21 @@ object Library {
                 val size = if (c.isNull(2)) 0L else c.getLong(2)
                 val taken = if (c.isNull(3)) 0L else c.getLong(3)
                 val added = c.getLong(4) * 1000L
+                val name = if (c.isNull(8)) "" else c.getString(8)
+                val stamp = modified * 1_000_003L + size
+                val facts = CaptureDates.Facts(id, stamp, taken, added, modified * 1000L, name, false)
                 out.add(
                     Item(
                         id = id,
-                        stamp = modified * 1_000_003L + size,
-                        date = if (taken > 0) taken else added,
+                        stamp = stamp,
+                        date = CaptureDates.cached(ctx, id, stamp)
+                            ?: CaptureDates.quick(taken, added, modified * 1000L, name),
                         size = size,
                         width = if (c.isNull(5)) 0 else c.getInt(5),
                         height = if (c.isNull(6)) 0 else c.getInt(6),
                         path = (if (c.isNull(7)) "" else c.getString(7)).lowercase(),
-                        name = (if (c.isNull(8)) "" else c.getString(8)).lowercase(),
+                        name = name.lowercase(),
+                        facts = facts,
                     )
                 )
             }

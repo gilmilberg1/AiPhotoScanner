@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'baked.dart';
 
 import 'about.dart';
+import 'backup_page.dart';
 import 'collage.dart';
 import 'format.dart';
 import 'grid.dart';
@@ -251,6 +252,8 @@ class _Menu extends StatelessWidget {
             m.setMemoriesReminder(!m.memoriesReminder);
           case 'learning':
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LearningPage()));
+          case 'backup':
+            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackupPage()));
           case 'about':
             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AboutPage()));
         }
@@ -282,6 +285,10 @@ class _Menu extends StatelessWidget {
           child: ListTile(leading: Icon(Icons.touch_app), title: Text('מדריך מחוות')),
         ),
         const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'backup',
+          child: ListTile(leading: Icon(Icons.phonelink_setup_rounded), title: Text('גיבוי ומעבר טלפון')),
+        ),
         const PopupMenuItem(
           value: 'about',
           child: ListTile(leading: Icon(Icons.info_outline_rounded), title: Text('אודות')),

@@ -69,6 +69,7 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
   final deferred = <String>{};
   @override
   void dispose() {
+    familyRevision.removeListener(_loadTools);
     _scroll.dispose();
     super.dispose();
   }
@@ -147,6 +148,8 @@ class PeoplePageState extends State<PeoplePage> with _PeopleTools {
   void initState() {
     super.initState();
     _loadTools();
+    // A restore from a backup brings pins and saved people searches too.
+    familyRevision.addListener(_loadTools);
     WidgetsBinding.instance.addPostFrameCallback((_) => model.loadPeople());
   }
 

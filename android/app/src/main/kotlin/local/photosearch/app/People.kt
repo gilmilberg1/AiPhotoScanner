@@ -123,6 +123,28 @@ object People {
         check(tmp.renameTo(file(ctx)))
     }
 
+    /** The saved people as they are on disk (for a backup), or null. */
+    @Synchronized fun saved(ctx: Context): JSONObject? {
+        load(ctx)
+        val f = file(ctx)
+        if (!f.exists()) return null
+        return try { JSONObject(f.readText()) } catch (_: Exception) { null }
+    }
+
+    /** Puts [json] in place of the saved people (a restore) and reads it again. */
+    @Synchronized fun replace(ctx: Context, json: JSONObject) {
+        val tmp = File(ctx.filesDir, "people.json.tmp")
+        tmp.writeText(json.toString())
+        check(tmp.renameTo(file(ctx)))
+        persons = LinkedHashMap()
+        loose.clear()
+        next = 1
+        loaded = false
+        changes++
+        lastKey = ""
+        load(ctx)
+    }
+
     /** The current face at each place (same photo, boxes overlapping). */
     private fun resolve(refs: Set<String>, store: FaceStore): List<FaceRec> {
         val out = ArrayList<FaceRec>()

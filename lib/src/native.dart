@@ -45,6 +45,7 @@ class ScanState {
     this.videosTotal = 0,
     this.videosDone = 0,
     this.videoAccess = true,
+    this.datesVersion = 0,
   });
 
   factory ScanState.from(Map m) => ScanState(
@@ -61,7 +62,11 @@ class ScanState {
     videosTotal: (m['videosTotal'] as num?)?.toInt() ?? 0,
     videosDone: (m['videosDone'] as num?)?.toInt() ?? 0,
     videoAccess: m['videoAccess'] != false,
+    datesVersion: (m['datesVersion'] as num?)?.toInt() ?? 0,
   );
+
+  /// Grows when photo dates were corrected from inside the files.
+  final int datesVersion;
 
   final bool running;
   final int total, done, skipped, indexed;
@@ -251,12 +256,7 @@ class Native {
   /// "This is [person]": gives the face in each photo to them by hand (the
   /// face at [box] when given). Returns how many photos had a face.
   static Future<int> assignPerson(String person, List<int> ids, {List<double>? box}) async =>
-      await _ch.invokeMethod<int>('assignPerson', {
-        'person': person,
-        'ids': Int64List.fromList(ids),
-        'box': ?box,
-      }) ??
-      0;
+      await _ch.invokeMethod<int>('assignPerson', {'person': person, 'ids': Int64List.fromList(ids), 'box': ?box}) ?? 0;
   static Future<Uint8List?> faceCrop(int photo, List<double> box, int size) =>
       _ch.invokeMethod<Uint8List>('faceCrop', {'id': photo, 'box': Float32List.fromList(box), 'size': size});
 
@@ -264,9 +264,17 @@ class Native {
   static Future<Ranked> similar(int id) async => _ranked(await _ch.invokeMethod('similar', {'id': id}));
 
   static Future<void> copy(int id) => _ch.invokeMethod('copy', {'id': id});
+
   /// Saves [png] to the gallery (Pictures/Kinsight) and opens the share sheet.
   static Future<bool> saveAndShareImage(List<int> png, String name) async =>
       await _ch.invokeMethod<bool>('saveAndShareImage', {'png': Uint8List.fromList(png), 'name': name}) ?? false;
+
+  /// Saves a backup file where the user chooses; the answer says what is in it, or why not.
+  static Future<Map> backupSave() async => await _ch.invokeMethod<Map>('backupSave') ?? const {'cancelled': true};
+
+  /// Restores a backup file the user picks; the answer says what came back, or why not.
+  static Future<Map> backupRestore() async => await _ch.invokeMethod<Map>('backupRestore') ?? const {'cancelled': true};
+
   static Future<void> share(List<int> ids) => _ch.invokeMethod('share', {'ids': Int64List.fromList(ids)});
   static Future<bool> open(int id) async => await _ch.invokeMethod<bool>('open', {'id': id}) ?? false;
 

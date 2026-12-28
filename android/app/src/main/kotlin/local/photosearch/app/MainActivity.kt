@@ -42,6 +42,8 @@ class MainActivity : FlutterActivity() {
     private var locationResult: MethodChannel.Result? = null
     private var videoResult: MethodChannel.Result? = null
     private var listenResult: MethodChannel.Result? = null
+    /** Waiting for the user to choose where the backup goes (45) or which backup to restore (46). */
+    private var backupResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -459,6 +461,32 @@ class MainActivity : FlutterActivity() {
                 try { startActivity(view); result.success(true) }
                 catch (e: ActivityNotFoundException) { result.success(false) }
             }
+            "backupSave" -> {
+                // The user chooses where the file goes (Drive, the phone, ...).
+                backupResult?.success(mapOf("cancelled" to true))
+                backupResult = result
+                val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val pick = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/zip")
+                    .putExtra(Intent.EXTRA_TITLE, "kinsight-backup-$day.zip")
+                try { startActivityForResult(pick, 45) } catch (e: ActivityNotFoundException) {
+                    backupResult = null
+                    result.success(mapOf("error" to "אין בטלפון אפליקציה לשמירת קבצים"))
+                }
+            }
+            "backupRestore" -> {
+                backupResult?.success(mapOf("cancelled" to true))
+                backupResult = result
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed"))
+                try { startActivityForResult(pick, 46) } catch (e: ActivityNotFoundException) {
+                    backupResult = null
+                    result.success(mapOf("error" to "אין בטלפון אפליקציה לבחירת קבצים"))
+                }
+            }
             "getPref" -> result.success(
                 getSharedPreferences("prefs", MODE_PRIVATE).getString(call.argument<String>("key"), null)
             )
@@ -507,6 +535,28 @@ class MainActivity : FlutterActivity() {
             val heard = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             listenResult?.success(if (resultCode == RESULT_OK) heard ?: "" else "")
             listenResult = null
+            return
+        }
+        if (requestCode == 45 || requestCode == 46) {
+            val result = backupResult ?: return
+            backupResult = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                result.success(mapOf("cancelled" to true))
+                return
+            }
+            val ctx = applicationContext
+            val version = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+            io.execute {
+                val answer: Map<String, Any?> = try {
+                    if (requestCode == 45) Backup.export(ctx, uri, version) else Backup.restore(ctx, uri)
+                } catch (e: Backup.Failure) {
+                    mapOf("error" to e.message)
+                } catch (e: Throwable) {
+                    mapOf("error" to if (requestCode == 45) "השמירה נכשלה" else "השחזור נכשל, ושום דבר לא השתנה")
+                }
+                main.post { result.success(answer) }
+            }
             return
         }
         if (requestCode != 42) return

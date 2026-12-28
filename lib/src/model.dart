@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'cleanup_logic.dart';
 import 'cloud_translate.dart';
+import 'family.dart';
 import 'native.dart';
 import 'people.dart';
 import 'search.dart';
@@ -162,6 +163,17 @@ class AppModel extends ChangeNotifier {
       for (final r in (await Native.getPref('recent') ?? '').split('\n'))
         if (r.trim().isNotEmpty) r,
     ];
+    await _loadCollections();
+    columns = int.tryParse(await Native.getPref('columns') ?? '');
+    memoriesReminder = await Native.getPref('memories') != 'off';
+    covers = _readCovers(await Native.getPref(_coversPref));
+    notifyListeners();
+    unawaited(_loadTokenizer());
+    await _afterInit();
+  }
+
+  /// Favorites, albums and the photos kept in the cleanup, as saved.
+  Future<void> _loadCollections() async {
     try {
       final data = jsonDecode(await Native.getPref('collections.v1') ?? '{}') as Map;
       pins.addAll(List<String>.from(data['pins'] ?? []));
@@ -175,15 +187,25 @@ class AppModel extends ChangeNotifier {
     } catch (_) {
       // A malformed local preference must never stop the app from opening.
     }
-    columns = int.tryParse(await Native.getPref('columns') ?? '');
     keptIds = {
       for (final p in (await Native.getPref('kept') ?? '').split(','))
         if (int.tryParse(p) != null) int.parse(p),
     };
-    memoriesReminder = await Native.getPref('memories') != 'off';
-    covers = _readCovers(await Native.getPref(_coversPref));
+  }
+
+  /// After a restore from a backup: read again what it brought.
+  Future<void> reloadRestored() async {
+    pins.clear();
+    favorites.clear();
+    albums.clear();
+    reviewProgress.clear();
+    await _loadCollections();
+    familyRevision.value++;
+    await loadPeople();
     notifyListeners();
-    unawaited(_loadTokenizer());
+  }
+
+  Future<void> _afterInit() async {
     _scanSub = Native.scanUpdates().listen(_onScan, onError: (_) {});
     Native.onAction(_action);
     final pending = await Native.pendingAction();
@@ -528,6 +550,11 @@ class AppModel extends ChangeNotifier {
       if (mode == Mode.search && query.isNotEmpty && s.indexed > _indexedAtSearch) {
         unawaited(search(query, quiet: true));
       }
+    }
+    // Dates corrected from inside the files (photos copied from another phone).
+    if (s.datesVersion != old.datesVersion && s.running) {
+      unawaited(loadGallery());
+      unawaited(loadMemories());
     }
     if (_stage(old) != _stage(s)) notifyListeners();
   }

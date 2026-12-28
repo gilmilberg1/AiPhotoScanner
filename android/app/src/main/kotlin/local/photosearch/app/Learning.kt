@@ -111,6 +111,19 @@ object Learning {
         save(ctx)
     }
 
+    /** Corrections from a backup: added unless the same photo and words are here already. Returns how many. */
+    @Synchronized fun addAll(ctx: Context, more: List<Fix>): Int {
+        val list = all(ctx) as MutableList<Fix>
+        var n = 0
+        for (f in more) {
+            if (f.queryVec.size != DIM || (f.labelVec != null && f.labelVec.size != DIM)) continue
+            if (list.any { it.photo == f.photo && it.query == f.query }) continue
+            list.add(f); n++
+        }
+        if (n > 0) save(ctx)
+        return n
+    }
+
     @Synchronized fun remove(ctx: Context, photo: Long, query: String) {
         (all(ctx) as MutableList<Fix>).removeAll { it.photo == photo && it.query == query }
         save(ctx)

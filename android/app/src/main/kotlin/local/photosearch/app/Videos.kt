@@ -59,18 +59,26 @@ object Videos {
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.RELATIVE_PATH,
+            MediaStore.Video.Media.DISPLAY_NAME,
         )
         val out = ArrayList<Item>()
+        val facts = ArrayList<CaptureDates.Facts>()
         try {
             ctx.contentResolver.query(collection, cols, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val size = if (c.isNull(2)) 0L else c.getLong(2)
                     val taken = if (c.isNull(3)) 0L else c.getLong(3)
+                    val id = c.getLong(0)
+                    val stamp = c.getLong(1) * 1_000_003L + size
+                    val added = c.getLong(4) * 1000L
+                    val name = if (c.isNull(7)) "" else c.getString(7)
+                    facts.add(CaptureDates.Facts(id, stamp, taken, added, c.getLong(1) * 1000L, name, true))
                     out.add(
                         Item(
-                            id = c.getLong(0),
-                            stamp = c.getLong(1) * 1_000_003L + size,
-                            date = if (taken > 0) taken else c.getLong(4) * 1000L,
+                            id = id,
+                            stamp = stamp,
+                            date = CaptureDates.cached(ctx, id, stamp)
+                                ?: CaptureDates.quick(taken, added, c.getLong(1) * 1000L, name),
                             size = size,
                             duration = if (c.isNull(5)) 0L else c.getLong(5),
                             path = (if (c.isNull(6)) "" else c.getString(6)).lowercase(),
@@ -82,8 +90,12 @@ object Videos {
         out.sortWith(compareByDescending<Item> { it.date }.thenByDescending { it.id })
         items = out
         byId = out.associateBy { it.id }
+        this.facts = facts
         return out
     }
+
+    /** What Android says about each video, for [CaptureDates.fill]. */
+    @Volatile var facts: List<CaptureDates.Facts> = emptyList(); private set
 
     fun frameTimes(durationMs: Long): LongArray = VideoFrames.times(durationMs)
     fun key(id: Long, k: Int): Long = VideoFrames.key(id, k)

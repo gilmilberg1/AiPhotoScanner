@@ -224,7 +224,9 @@ object Photos {
             if (c.moveToFirst()) {
                 fun s(i: Int) = if (c.isNull(i)) null else c.getString(i)
                 fun l(i: Int) = if (c.isNull(i)) null else c.getLong(i)
-                val taken = l(1)?.takeIf { it > 0 } ?: l(2)?.let { it * 1000 }
+                // The same date as everywhere else in the app.
+                val taken = (Library.get(ctx, id)?.date ?: Videos.get(id)?.date)
+                    ?: l(1)?.takeIf { it > 0 } ?: l(2)?.let { it * 1000 }
                 return mapOf(
                     "name" to s(0), "date" to taken, "size" to l(3),
                     "width" to l(4), "height" to l(5), "folder" to s(6),
