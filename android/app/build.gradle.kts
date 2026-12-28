@@ -86,4 +86,6 @@ dependencies {
     implementation("androidx.work:work-runtime:2.10.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
     testImplementation("junit:junit:4.13.2")
+    // Android's own org.json is only a stub in local tests; the backup tests need the real one.
+    testImplementation("org.json:json:20240303")
 }
